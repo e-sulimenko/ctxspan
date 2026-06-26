@@ -1,0 +1,233 @@
+# Идентификаторы узлов — graph-ai
+
+Правила именования узлов в графе. Формат: **`тип:квалификатор`**, разделитель **`:`**.
+
+Идентификатор:
+- **уникален** в пределах одного индексированного репозитория;
+- **стабилен** между перезапусками индексации (если код не менялся);
+- **читаем** человеком и годится для MCP-ответов.
+
+---
+
+## Общий формат
+
+```
+<kind>:<qualifier>
+```
+
+| Часть | Значение |
+|-------|----------|
+| `kind` | Тип узла, lowercase, без пробелов (`fn`, `struct`, `column`, `topic`) |
+| `qualifier` | Путь или имя в пространстве этого типа |
+
+**Примеры:**
+```
+fn:my_crate::routes::users::create_user
+column:public.users.user_id
+topic:user.created
+queue:email.send
+exchange:events
+component:web/src/RegisterForm.tsx#RegisterForm
+env:JWT_SECRET
+route:POST /api/users
+```
+
+---
+
+## Код (Rust)
+
+### Модули и файлы
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `file` | путь от корня репо | `file:server/src/main.rs` |
+| `mod` | crate path | `mod:my_crate::routes::users` |
+| `crate` | имя crate | `crate:server` |
+
+### Символы Rust
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `fn` | `crate::path::name` | `fn:server::routes::users::create_user` |
+| `struct` | `crate::path::Name` | `struct:server::models::User` |
+| `enum` | `crate::path::Name` | `enum:server::models::OrderStatus` |
+| `trait` | `crate::path::Name` | `trait:server::storage::UserRepo` |
+| `impl` | `crate::path::Type` | `impl:server::models::User` |
+| `const` | `crate::path::NAME` | `const:server::config::MAX_RETRIES` |
+| `macro` | `crate::path::name!` | `macro:server::utils::hash_password!` |
+
+**Правила:**
+- Разделитель сегментов пути — `::` (как в Rust).
+- Для символов внутри `impl` метод хранится как `fn:...` (не отдельный kind `method`).
+- Если crate один — префикс crate всё равно указываем для стабильности в monorepo.
+
+### TypeScript / JavaScript (v0.2+)
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `fn` | `file#exportName` | `fn:web/src/api/users.ts#createUser` |
+| `class` | `file#ClassName` | `class:web/src/models/User.ts#User` |
+| `mod` | путь файла без расширения | `mod:web/src/components/UserCard` |
+
+Для default export: `fn:web/src/App.tsx#default`.
+
+---
+
+## React (v0.3)
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `component` | `file#ComponentName` | `component:web/src/RegisterForm.tsx#RegisterForm` |
+| `hook` | `file#hookName` | `hook:web/src/hooks/useAuth.ts#useAuth` |
+
+JSX без отдельного kind: связь `RENDERS` идёт между `component:*` узлами.
+
+---
+
+## API
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `route` | `METHOD path` | `route:POST /api/users` |
+| `route` | (OpenAPI) | `route:GET /users/{id}` |
+
+Метод — uppercase. Путь — как в коде/OpenAPI (нормализуем trailing slash: без `/` в конце, кроме корня).
+
+---
+
+## База данных
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `table` | `schema.table` | `table:public.users` |
+| `column` | `schema.table.column` | `column:public.users.user_id` |
+| `migration` | имя файла | `migration:server/migrations/001_users.sql` |
+
+Схема по умолчанию `public`, если не указана в SQL.
+
+### ClickHouse (v0.3)
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `ch_table` | `db.table` | `ch_table:analytics.events` |
+| `ch_mv` | `db.view_name` | `ch_mv:analytics.events_daily_mv` |
+
+---
+
+## Очереди сообщений
+
+### Kafka
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `topic` | имя топика | `topic:user.created` |
+
+### RabbitMQ
+
+Отдельные kind — **не** сводим к одному «queue»:
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `exchange` | имя exchange | `exchange:events` |
+| `queue` | имя queue | `queue:email.send` |
+| `binding` | `exchange→queue@routing_key` | `binding:events→email.send@email.send` |
+
+Формат binding: `binding:<exchange>→<queue>@<routing_key>`  
+Если routing key пустой: `binding:events→email.send@`.
+
+---
+
+## Конфигурация
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `env` | имя переменной | `env:JWT_SECRET` |
+| `config` | ключ в конфиге | `config:server.port` |
+
+---
+
+## Инфраструктура (позже)
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `service` | имя из docker-compose | `service:postgres` |
+| `k8s` | `kind/name` | `k8s:Deployment/api-server` |
+
+---
+
+## Рёбра
+
+Рёбра **не** имеют глобального строкового id в v0.1. Внутри SQLite:
+
+```
+(src_id, dst_id, edge_kind) → PRIMARY KEY
+```
+
+Для логов и CI diff рёбра можно сериализовать как:
+
+```
+fn:server::create_user -[CALLS]-> fn:server::save_user
+column:public.users.user_id <-[WRITES]- fn:server::save_user
+```
+
+---
+
+## Поиск и MCP
+
+**`find("create_user")`** — ищет по:
+- последнему сегменту qualifier (`create_user`);
+- полному id;
+- kind + name (опционально).
+
+**`blast_radius("column:public.users.user_id")`** — принимает полный id или unambiguous short name.
+
+Если несколько совпадений — ответ с `partial: true` и списком кандидатов, не угадываем.
+
+---
+
+## Monorepo (v0.3+)
+
+При нескольких crate в одном репо префикс crate обязателен:
+
+```
+fn:server::create_user     # crate server
+fn:worker::process_event   # crate worker
+component:web/src/App.tsx#App
+```
+
+---
+
+## Зарезервированные символы
+
+| Символ | Где | Значение |
+|--------|-----|----------|
+| `:` | между kind и qualifier | разделитель типа |
+| `::` | в Rust path | сегмент crate/module |
+| `#` | TS/React | export / component в файле |
+| `.` | SQL, env | schema.table.column |
+| `→` | binding | exchange → queue |
+| `@` | binding | routing key |
+
+**В kind и qualifier не используем пробелы**, кроме `route:POST /api/users` (path содержит `/`, не пробелы в method).
+
+---
+
+## Примеры полной цепочки (blast radius)
+
+```
+column:public.users.user_id
+  ← WRITES ← fn:server::routes::users::create_user
+  ← HANDLES ← route:POST /api/users
+  ← PUBLISHES ← topic:user.created          # demo Kafka
+  ← PUBLISHES ← exchange:events             # demo RabbitMQ (отдельный сценарий)
+  ← CONSUMES  ← fn:worker::handle_user_event
+```
+
+---
+
+## Открыто
+
+- Нормализация path aliases в TS (`@/components` → реальный путь) — при индексации или в id?
+- Версионирование id при rename symbol — новый id, старый не храним (переиндексация).
+
+См. [GOLDEN_GRAPH.md](GOLDEN_GRAPH.md) — формат эталона для CI.
