@@ -148,7 +148,9 @@ CREATE TABLE edges (
 | `env_usage` | Какой код читает env-переменную |
 | `get_context` | Высокоуровневый: запрос → подграф → список файлов |
 
-## Конкуренты (кратко)
+## Конкуренты
+
+Кратко — в таблице ниже; подробно — [LANDSCAPE.md](LANDSCAPE.md).
 
 | Инструмент | Фокус | graph-ai |
 |------------|-------|----------|
@@ -282,7 +284,7 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 ## Ссылки
 
-- [GraphLens](https://github.com/Neko1313/graphlens) — референс
+- [Предыстория и ландшафт](BACKGROUND.md) · [Конкуренты](LANDSCAPE.md)
 - [tree-sitter](https://tree-sitter.github.io/)
 - [Model Context Protocol](https://modelcontextprotocol.io/)
 - [Эталонный граф (golden graph)](GOLDEN_GRAPH.md)

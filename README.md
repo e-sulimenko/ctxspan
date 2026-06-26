@@ -34,9 +34,10 @@ GraphLens — **референс**, не клон. **Не замена Cursor** 
 | [docs/NODE_IDS.md](docs/NODE_IDS.md) | Правила имён узлов (`kind:qualifier`) |
 | [docs/NAMING.md](docs/NAMING.md) | **ctxspan** — рабочее имя, пересмотр перед релизом |
 | [docs/V0.1.md](docs/V0.1.md) | Scope v0.1, критерии готовности |
-| [docs/CONFIG.md](docs/CONFIG.md) | Формат `graph-ai.yaml` |
+| [docs/CONFIG.md](docs/CONFIG.md) | Формат `ctxspan.yaml` |
 | [docs/GOLDEN_GRAPH.md](docs/GOLDEN_GRAPH.md) | Формат эталонного графа для CI (JSON) |
-| [chatgpt.md](chatgpt.md) | Исходный диалог-брейншторм |
+| [docs/BACKGROUND.md](docs/BACKGROUND.md) | Предыстория, граф vs RAG, ограничения |
+| [docs/LANDSCAPE.md](docs/LANDSCAPE.md) | GraphLens, конкуренты, позиция ctxspan |
 
 ## Roadmap (кратко)
 
@@ -50,4 +51,4 @@ GraphLens — **референс**, не клон. **Не замена Cursor** 
 
 Документы для старта v0.1 готовы: [V0.1.md](docs/V0.1.md), [CONFIG.md](docs/CONFIG.md).
 
-Когда решишь начать код — первый шаг: каркас CLI + `graph-ai.yaml`.
+Когда решишь начать код — первый шаг: каркас CLI + `ctxspan.yaml`.
