@@ -292,6 +292,11 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 **Решение:** CI — `fixtures/rust-mini/` в graph-ai; dogfooding — открытый [tokio-rs/mini-redis](https://github.com/tokio-rs/mini-redis).  
 **Подробно:** [V0.1.md](V0.1.md).
 
+### ADR-016: Cargo workspace
+
+**Решение:** Cargo workspace в корне; binary `crates/ctxspan`, библиотеки `ctxspan-core`, `ctxspan-config`, `ctxspan-extract-*`, `ctxspan-mcp`. Один extractor = один crate; новые crates добавлять по мере версии roadmap, не все сразу.  
+**Подробно:** [RUST_WORKSPACE.md](RUST_WORKSPACE.md).
+
 ## Ссылки
 
 - [Предыстория и ландшафт](BACKGROUND.md) · [Конкуренты](LANDSCAPE.md)

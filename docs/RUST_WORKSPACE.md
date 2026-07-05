@@ -1,0 +1,233 @@
+# Rust workspace — структура репозитория
+
+> **Решение:** Cargo **workspace** с отдельными crates.  
+> **ADR:** [KNOWLEDGE_BASE.md § ADR-016](KNOWLEDGE_BASE.md#adr-016-cargo-workspace).  
+> **Статус:** принято; миграция из single-crate — перед задачей 3 (config).
+
+---
+
+## Зачем workspace, а не один crate
+
+| Фактор | Один crate | Workspace |
+|--------|------------|-----------|
+| Roadmap v0.1 → v0.3 | 10+ extractors, MCP, CLI, storage | ✅ изоляция по crate |
+| [EXTRACTORS.md](EXTRACTORS.md), ADR | «язык/фреймворк = отдельный crate» | ✅ напрямую |
+| Время сборки | каждый раз весь монолит | ✅ инкрементально по crates |
+| Тесты | golden + unit в куче | ✅ `cargo test -p ctxspan-extract-rust` |
+| v0.4+ плагины | feature flags hell | ✅ опциональные members / deps |
+| v0.1 сейчас | проще старт | ⚠️ 3–4 crate достаточно, не 15 пустых |
+
+**Вывод:** один crate в корне — нормален на 1–2 дня; для roadmap ctxspan workspace **нужен**.  
+Не создавать сразу все будущие crates — только **скелет v0.1** + зафиксированные имена на v0.2–v0.3.
+
+---
+
+## Принципы
+
+1. **Тонкий binary** — `crates/ctxspan/` только CLI + orchestration (index, query, serve).
+2. **Ядро без extractors** — `ctxspan-core`: IR, SQLite, trait `Extractor`, обход графа.
+3. **Один extractor = один crate** — `ctxspan-extract-rust`, позже `-ts`, `-express`, …
+4. **Зависимости направлены внутрь:** extractors → core; cli → core + config + extractors + mcp.
+5. **Нет циклов:** `core` не знает про clap, rmcp, tree-sitter.
+6. **Workspace root** — только `[workspace]`, без `[package]`.
+
+---
+
+## Дерево репозитория (целевое)
+
+```
+graph-ai/
+  Cargo.toml                 # [workspace]
+  crates/
+    ctxspan/                 # binary `ctxspan` — CLI entry
+    ctxspan-core/            # IR, graph DB, indexer, Extractor trait
+    ctxspan-config/          # ctxspan.yaml
+    ctxspan-extract-rust/    # v0.1
+    ctxspan-mcp/             # v0.1 (rmcp), подключается к core
+    # --- v0.2 ---
+    ctxspan-extract-ts/      # typescript-core
+    ctxspan-extract-sql/     # sql-migrations + pg-queries
+    ctxspan-extract-mongo/   # mongodb-queries
+    ctxspan-extract-env/     # env-vars
+    # --- v0.3 ---
+    ctxspan-extract-express/
+    ctxspan-extract-nestjs/
+    ctxspan-extract-graphql/
+    ctxspan-extract-react/
+  fixtures/
+  docs/
+```
+
+Crates v0.2–v0.3 **не добавлять в workspace**, пока не начата реализация — иначе шум и пустые `Cargo.toml`.
+
+---
+
+## Crates v0.1 (минимальный workspace)
+
+| Crate | Тип | Ответственность |
+|-------|-----|-----------------|
+| **ctxspan-core** | lib | `Node`, `Edge`, `NodeId`, kinds; `GraphStore` (SQLite); `Indexer`; trait `Extractor`; query API (callers, …) |
+| **ctxspan-config** | lib | Parse/load `ctxspan.yaml`, defaults ([CONFIG.md](CONFIG.md)) |
+| **ctxspan-extract-rust** | lib | tree-sitter Rust, узлы + IMPORTS + CALLS |
+| **ctxspan-mcp** | lib | rmcp server, tools → core query API |
+| **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
+
+### Граф зависимостей (v0.1)
+
+```mermaid
+flowchart BT
+  CLI[ctxspan bin]
+  MCP[ctxspan-mcp]
+  RUST[ctxspan-extract-rust]
+  CFG[ctxspan-config]
+  CORE[ctxspan-core]
+
+  CLI --> MCP
+  CLI --> RUST
+  CLI --> CFG
+  CLI --> CORE
+  MCP --> CORE
+  RUST --> CORE
+  CFG --> CORE
+```
+
+---
+
+## Что в каком crate (детально)
+
+### ctxspan-core
+
+```rust
+// Публичный контракт — стабильный между версиями
+pub struct Node { pub id, pub kind, pub name, pub path, ... }
+pub struct Edge { pub src, pub dst, pub kind, pub confidence, ... }
+
+pub trait Extractor {
+    fn name(&self) -> &str;
+    fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult>;
+}
+
+pub struct Indexer { ... }   // register extractors, run pipeline, write GraphStore
+pub struct GraphStore { ... } // rusqlite + load into petgraph for queries
+```
+
+- Схема SQLite — только здесь.
+- `petgraph` — только для query path (`serve`, MCP).
+- Unit-тесты на IR и store без tree-sitter.
+
+### ctxspan-config
+
+- `Config::load(path) -> Config`
+- Defaults: `root=.`, `output=.graph`, `languages=[rust]`
+- Без зависимости от extractors.
+
+### ctxspan-extract-rust
+
+- Единственное место с `tree-sitter-rust`.
+- Возвращает `ExtractResult { nodes, edges }`, не пишет в SQLite напрямую.
+
+### ctxspan-mcp
+
+- Единственное место с `rmcp`.
+- Tools: find, callers, … → делегирует в `ctxspan-core::query`.
+
+### ctxspan (binary)
+
+```rust
+// main.rs — 5 строк
+fn main() -> anyhow::Result<()> { ctxspan::run() }
+
+// lib.rs в том же crate или mod cli
+// match Command::Index => indexer.run(&config, path)
+```
+
+Пользователь по-прежнему: `cargo install --path crates/ctxspan` или `cargo build` из корня workspace.
+
+---
+
+## Когда добавлять новый crate
+
+| Событие | Действие |
+|---------|----------|
+| Старт v0.1 | 4–5 crates (см. таблицу выше) |
+| Новый extractor в roadmap | Новый `ctxspan-extract-*`, member в workspace, optional dep в CLI |
+| Общая логика двух extractors | Вынести в `ctxspan-extract-common` (только если реально дублируется) |
+| v0.4+ Kafka и т.д. | Отдельный crate, не тянуть в core |
+
+---
+
+## Workspace `Cargo.toml` (корень)
+
+```toml
+[workspace]
+resolver = "2"
+members = [
+    "crates/ctxspan",
+    "crates/ctxspan-core",
+    "crates/ctxspan-config",
+    "crates/ctxspan-extract-rust",
+    "crates/ctxspan-mcp",
+]
+
+[workspace.package]
+edition = "2021"
+license = "MIT OR Apache-2.0"
+version = "0.1.0"
+
+[workspace.dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_yaml = "0.9"
+thiserror = "2"
+```
+
+Crates наследуют через `workspace = true`.
+
+---
+
+## Сборка и разработка
+
+```bash
+# из корня — всё
+cargo build
+cargo test --workspace
+
+# один crate
+cargo test -p ctxspan-core
+cargo run -p ctxspan -- --help
+
+# только затронутые (cargo автоматически)
+cargo build -p ctxspan-extract-rust
+```
+
+### CI (позже)
+
+```yaml
+- run: cargo test --workspace
+- run: cargo clippy --workspace -- -D warnings
+```
+
+---
+
+## Миграция с текущего single-crate
+
+**Статус:** ✅ выполнено (2026-07-05). Корневой `src/` удалён, код в `crates/`.
+
+---
+
+## Чего не делать
+
+- ❌ 15 пустых crates «на будущее»
+- ❌ Monorepo с frontend/backend репо пользователя — workspace только **код ctxspan**
+- ❌ `ctxspan-core` → depends on extractors (цикл)
+- ❌ Динамические `.so` plugins в v0.1 — достаточно compile-time optional crates
+
+---
+
+## Связанные документы
+
+- [DEV.md](DEV.md) — workflow
+- [EXTRACTORS.md](EXTRACTORS.md) — список extractors → crates
+- [V0.1.md](V0.1.md) — порядок реализации
+- [STATUS.md](STATUS.md) — текущий шаг миграции

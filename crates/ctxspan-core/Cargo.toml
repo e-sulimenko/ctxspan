@@ -1,0 +1,10 @@
+[package]
+name = "ctxspan-core"
+description = "Graph IR, storage, and extractor traits for ctxspan"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true

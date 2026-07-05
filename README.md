@@ -5,7 +5,8 @@
 
 Граф знаний о коде и системе — для AI-агентов через MCP.
 
-> **Статус:** идея / до MVP  
+> **Статус:** проектирование завершено, старт кода v0.1 — см. [docs/STATUS.md](docs/STATUS.md)  
+> **Для ИИ:** [AGENTS.md](AGENTS.md) · [docs/DEV.md](docs/DEV.md)  
 > Документация: [docs/](docs/)
 
 ## Идея
@@ -25,6 +26,10 @@ GraphLens — **референс**, не клон. **Не замена Cursor** 
 
 | Файл | О чём |
 |------|-------|
+| [AGENTS.md](AGENTS.md) | **Инструкции для любого ИИ** — с чего начать |
+| [docs/STATUS.md](docs/STATUS.md) | **Текущий статус** — сделано / дальше / блокеры |
+| [docs/DEV.md](docs/DEV.md) | Как вести разработку |
+| [docs/RUST_WORKSPACE.md](docs/RUST_WORKSPACE.md) | **Cargo workspace** — crates и зависимости |
 | [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | **Полный обзор проекта** — что это, зачем, как работает |
 | [docs/KNOWLEDGE_BASE.md](docs/KNOWLEDGE_BASE.md) | Видение, архитектура, roadmap, ADR |
 | [docs/USER_STORIES.md](docs/USER_STORIES.md) | User stories по версиям |
@@ -51,6 +56,12 @@ GraphLens — **референс**, не клон. **Не замена Cursor** 
 
 ## Следующие шаги
 
-Документы для старта v0.1 готовы: [V0.1.md](docs/V0.1.md), [CONFIG.md](docs/CONFIG.md).
+См. [docs/STATUS.md](docs/STATUS.md) → раздел «Дальше».
 
-Когда решишь начать код — первый шаг: каркас CLI + `ctxspan.yaml`.
+```bash
+cargo build --workspace
+cargo test --workspace
+cargo run -p ctxspan -- --help
+```
+
+Следующая задача: парсинг `ctxspan.yaml`. Детали: [V0.1.md](docs/V0.1.md).

@@ -1,0 +1,10 @@
+[package]
+name = "ctxspan-extract-rust"
+description = "Rust language extractor for ctxspan (tree-sitter)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ctxspan-core = { path = "../ctxspan-core" }
