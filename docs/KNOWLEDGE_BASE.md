@@ -28,13 +28,18 @@
 
 | Приоритет | Что | Когда |
 |-----------|-----|-------|
-| P0 | **Rust** — модули, функции, traits, impl, вызовы | v0.1 |
+| P0 | **Rust** — модули, функции, traits, impl, вызовы (ядро инструмента) | v0.1 |
 | P1 | **JavaScript / TypeScript** — импорты, функции, классы | v0.2 |
-| P1 | **Axum** — HTTP-роуты → handlers | v0.2 |
-| P2 | **React** — компоненты, импорты, hooks, дерево UI | v0.3 |
-| P2 | SQL migrations, `.env`, Kafka, RabbitMQ, ClickHouse | v0.2–v0.3 |
+| P1 | **PostgreSQL** — migrations, таблицы/колонки, SQL в коде (`pg`, sqlx) | v0.2 |
+| P1 | **MongoDB** — коллекции, запросы в коде (driver, mongoose) | v0.2 |
+| P1 | **Express** — HTTP-роуты → handlers | v0.3 |
+| P1 | **NestJS** — `@Controller` / декораторы → handlers | v0.3 |
+| P1 | **GraphQL** — schema, resolvers, `@Query` / `@Mutation` | v0.3 |
+| P1 | **React** — компоненты, imports, hooks, дерево UI | v0.3 |
+| P2 | `.env`, blast_radius, route_to_data | v0.2–v0.3 |
+| **v0.4+** | Prisma, TypeORM, Next.js, Kafka, RabbitMQ, ClickHouse, Axum, Fastify, OpenAPI-only, monorepo | когда-нибудь |
 
-Старт всегда с одного языка (Rust), остальное — плагинами.
+Старт с Rust (v0.1), целевой продуктовый стек — Node/TS full-stack (v0.2–v0.3). Остальное — плагинами или v0.4+.
 
 ## Слои архитектуры
 
@@ -43,8 +48,8 @@
 ```
 L0  Синтаксис       tree-sitter: символы, импорты, позиции в файле
 L1  Семантика       разрешение ссылок, вызовы (best effort)
-L2  Фреймворки      Axum routes, React components, ORM models
-L3  Платформа       OpenAPI, SQL migrations, docker-compose, Terraform
+L2  Фреймворки      Express, NestJS, GraphQL, React
+L3  Платформа       PostgreSQL, MongoDB migrations, .env
 L4  Runtime         (будущее) traces, metrics — не для MVP
 ```
 
@@ -56,9 +61,9 @@ L4  Runtime         (будущее) traces, metrics — не для MVP
 
 **API:** HttpRoute, GrpcService, GraphQLOperation, OpenAPISpec
 
-**Данные:** SqlTable, SqlColumn, Migration, ClickHouseTable, MaterializedView
+**Данные:** SqlTable, SqlColumn, Migration, MongoCollection, MongoField
 
-**Сообщения:** KafkaTopic, RabbitMQQueue, RabbitMQExchange, EventType
+**Сообщения (v0.4+):** KafkaTopic, RabbitMQQueue, RabbitMQExchange, EventType
 
 **Конфиг:** EnvVar, FeatureFlag, ConfigKey
 
@@ -168,19 +173,24 @@ CREATE TABLE edges (
 - SQLite + MCP (find, callers, callees, references, neighbors)
 - Demo repo + CI на golden graph
 
-### v0.2 — TS/JS + вертикальный срез
+### v0.2 — TS/JS + PostgreSQL + MongoDB
 
-- Адаптер TypeScript/JavaScript
-- Extractors: **Axum**, SQL migrations, **sqlx**, `.env`
-- Tool `blast_radius` на demo-сценарии «удалили колонку user_id»
+- Адаптер TypeScript/JavaScript (`typescript-core`)
+- Extractors: **sql-migrations**, **pg-queries** (Node `pg` / SQL-строки), **mongodb-queries** (driver, mongoose), **env-vars**
+- Tool `blast_radius` на сценарии «удалили колонку / поле коллекции»
 - Инкрементальная индексация
 
-### v0.3 — React + расширения
+### v0.3 — React + Express + NestJS + GraphQL
 
-- Extractor **React** (компоненты, imports, hooks)
-- Связь UI → API (fetch paths, OpenAPI)
-- Kafka, RabbitMQ, ClickHouse (базово)
-- Опциональный semantic search plugin
+- **react-components**, **express-routes**, **nestjs-routes**, **graphql** (schema + resolvers)
+- Связь UI → API (fetch/axios → REST или GraphQL operation)
+- Full-stack demo + golden graph на целевом стеке
+
+### v0.4+ — отложено
+
+- Kafka, RabbitMQ, ClickHouse, embeddings
+- Prisma, TypeORM, Next.js, Fastify, Axum (Rust HTTP demo)
+- OpenAPI как отдельный слой, monorepo multi-root, docker-compose, Terraform
 
 ## Стек
 

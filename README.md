@@ -19,7 +19,7 @@ POST /users → create_user() → таблица users → топик user.creat
 ```
 
 GraphLens — **референс**, не клон. **Не замена Cursor** — слой системных связей поверх кода.  
-Целевой охват: **Rust**, **JS/TS**, **React**. Старт — с Rust.
+Целевой стек: **React**, **Express**, **NestJS**, **GraphQL**, **PostgreSQL**, **MongoDB** (+ Rust для ядра инструмента). Старт — с Rust (v0.1).
 
 ## Документы
 
@@ -45,8 +45,9 @@ GraphLens — **референс**, не клон. **Не замена Cursor** 
 | Версия | Содержание |
 |--------|------------|
 | **v0.1** | Rust, граф кода, MCP, CLI |
-| **v0.2** | JS/TS, Axum + SQL + env, blast_radius |
-| **v0.3** | React, Kafka, RabbitMQ (отдельные demo), поиск по смыслу (опционально) |
+| **v0.2** | JS/TS (язык), **PostgreSQL**, **MongoDB**, env, blast_radius |
+| **v0.3** | **React**, **Express**, **NestJS**, **GraphQL**, UI → API |
+| **v0.4+** | Kafka, RabbitMQ, Prisma, TypeORM, Next.js, Axum, Fastify, ClickHouse, … |
 
 ## Следующие шаги
 

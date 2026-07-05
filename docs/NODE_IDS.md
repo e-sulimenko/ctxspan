@@ -89,9 +89,10 @@ JSX без отдельного kind: связь `RENDERS` идёт между `
 | kind | Формат | Пример |
 |------|--------|--------|
 | `route` | `METHOD path` | `route:POST /api/users` |
-| `route` | (OpenAPI) | `route:GET /users/{id}` |
+| `gql` | `OperationType.name` | `gql:Query.users`, `gql:Mutation.createUser` |
+| `gql_type` | `TypeName` | `gql_type:User` |
 
-Метод — uppercase. Путь — как в коде/OpenAPI (нормализуем trailing slash: без `/` в конце, кроме корня).
+REST: метод — uppercase. GraphQL (v0.3): `Query`, `Mutation`, `Subscription` + имя поля. OpenAPI-only — v0.4+.
 
 ---
 
@@ -105,7 +106,14 @@ JSX без отдельного kind: связь `RENDERS` идёт между `
 
 Схема по умолчанию `public`, если не указана в SQL.
 
-### ClickHouse (v0.3)
+### MongoDB (v0.2)
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `collection` | имя коллекции | `collection:users` |
+| `mongo_field` | `collection.field` | `mongo_field:users.email` |
+
+### ClickHouse (v0.4+)
 
 | kind | Формат | Пример |
 |------|--------|--------|

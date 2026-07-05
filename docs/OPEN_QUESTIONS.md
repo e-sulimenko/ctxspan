@@ -1,7 +1,7 @@
 # Открытые вопросы — graph-ai
 
 > **Статус:** все вопросы ниже закрыты (2025-06-26).  
-> Принятые решения перенесены в [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) (раздел ADR) и в таблицу в конце файла.
+> **Обновление roadmap (2026-07):** целевой стек — React, Express, NestJS, GraphQL, PostgreSQL, MongoDB. Prisma, TypeORM, Next.js, Kafka — **v0.4+**. Актуальная таблица версий — [PROJECT_OVERVIEW.md §8](PROJECT_OVERVIEW.md#8-дорожная-карта), [EXTRACTORS.md](EXTRACTORS.md).
 
 GraphLens использовался как **референс и отправная точка**, а не как цель «сделать то же самое».  
 Целевой охват: **Rust, JavaScript/TypeScript, фреймворки вроде React**. Старт — с **Rust**.
@@ -104,16 +104,16 @@ SQLite — источник правды, petgraph — кэш для запро�
 
 **Решение:** начинаем с **Rust-бэкенда**, фронт — следующим шагом.
 
-**v0.2 vertical slice (бэкенд):**
-- **Axum** (HTTP-роуты → handlers)
-- **SQLx** + **PostgreSQL migrations**
-- **`.env` / `std::env::var`**
+**v0.2 vertical slice (data + TS):**
+- **PostgreSQL** — migrations + pg-queries
+- **MongoDB** — mongodb-queries
+- **`.env` / `process.env`**
 
-**v0.3 (фронт):**
-- **React** — компоненты, импорты, hooks, связи parent → child
-- Позже: связка «React page → API endpoint» через fetch/axios/OpenAPI
+**v0.3 (full-stack):**
+- **React**, **Express**, **NestJS**, **GraphQL**
+- Связка UI → REST/GraphQL → код → PG/Mongo
 
-Express/Prisma — не приоритет; TS покрываем как язык, React — как фреймворк-extractor.
+~~Express/Prisma — не приоритет~~ → **Обновлено:** Express + NestJS + GraphQL — v0.3; Prisma/TypeORM — **v0.4+**.
 
 ---
 
@@ -121,10 +121,10 @@ Express/Prisma — не приоритет; TS покрываем как язы�
 
 **Решение:** эвристики + низкий confidence на старте.
 
-1. **Миграции SQL** — таблицы и колонки (высокий confidence).
-2. **`sqlx::query!` / строковые литералы SQL** — парсинг имён таблиц (средний confidence).
-3. **Prisma/TypeORM** — только schema-файлы в v0.2 TS (средний confidence).
-4. **Ручные аннотации** — опционально позже: `#[graph(reads = "users")]`.
+1. **Миграции SQL** — таблицы и колонки PostgreSQL (высокий confidence).
+2. **SQL-строки** — `pool.query`, pg driver (средний confidence).
+3. **MongoDB** — collection literals, mongoose (средний confidence).
+4. ~~**Prisma/TypeORM**~~ — **v0.4+**, не в scope v0.2–v0.3.
 
 Никогда не выдавать «полный список» без пометки `partial: true`.
 

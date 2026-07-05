@@ -171,8 +171,8 @@ GraphLens используется как **архитектурный рефе�
 |------|----------|----------|-------|
 | L0 | Синтаксис | Символы, импорты, позиции в файле (через tree-sitter) | v0.1 |
 | L1 | Семантика | Разрешение ссылок, граф вызовов | v0.1 |
-| L2 | Фреймворки | Axum routes, React components, ORM models | v0.2–v0.3 |
-| L3 | Платформа | OpenAPI, SQL migrations, docker-compose, Terraform | v0.2–v0.3 |
+| L2 | Фреймворки | Express, NestJS, GraphQL, React | v0.3 |
+| L3 | Платформа | PostgreSQL, MongoDB, env | v0.2–v0.3 |
 | L4 | Runtime | Traces, metrics | будущее |
 
 ### 5.4. Типы узлов (целевой набор)
@@ -1085,6 +1085,71 @@ topic:user.created
 
 ## 8. Дорожная карта
 
+> **Целевой продуктовый стек:** React, Express, NestJS, GraphQL, PostgreSQL, MongoDB.  
+> **v0.4+** — всё остальное (Prisma, TypeORM, Next.js, Kafka, Axum, …) без жёстких сроков.
+
+### Языки, фреймворки и данные по версиям
+
+| Версия | Язык (L0–L1) | Фреймворки (L2) | Данные / системный граф (L3) |
+|--------|--------------|-----------------|------------------------------|
+| **v0.1** | Rust | — | — |
+| **v0.2** | JavaScript / TypeScript | — | **PostgreSQL**, **MongoDB**, env-vars, blast_radius |
+| **v0.3** | TS/JS (доработки) | **React**, **Express**, **NestJS**, **GraphQL** | UI → API; REST + GraphQL → код → PG/Mongo |
+| **v0.4+** | плагины | Next.js, Fastify, Axum, … | Prisma, TypeORM, Kafka, RabbitMQ, ClickHouse, OpenAPI-only, monorepo |
+
+#### Целевой стек — что даёт каждый extractor
+
+| Технология | Extractor | Версия | Что в графе |
+|------------|-----------|--------|-------------|
+| **PostgreSQL** | `sql-migrations`, `pg-queries` | v0.2 | `table`, `column`; `fn --READS/WRITES--> column` из SQL-строк и migrations |
+| **MongoDB** | `mongodb-queries` | v0.2 | `collection`; `fn --READS/WRITES--> collection` из driver/mongoose |
+| **React** | `react-components` | v0.3 | `component`, hooks; `RENDERS`, `USES_HOOK` |
+| **Express** | `express-routes` | v0.3 | `route:GET /path` `--HANDLES-->` handler |
+| **NestJS** | `nestjs-routes` | v0.3 | `@Controller` + `@Get/@Post` → `route` → handler |
+| **GraphQL** | `graphql` | v0.3 | `gql:Query.users`, `gql:Type.User`; `RESOLVES` → fn; связь с PG/Mongo |
+
+Примеры связей:
+
+```
+Express:
+  app.post('/api/users', createUser)
+  → route:POST /api/users --HANDLES--> fn:src/routes/users.ts#createUser
+
+NestJS:
+  @Controller('users') @Post() create()
+  → route:POST /api/users --HANDLES--> fn:users.controller.ts#create
+
+GraphQL:
+  @Query(() => [User]) users() { ... }
+  → gql:Query.users --RESOLVES--> fn:users.resolver.ts#users
+
+React:
+  <RegisterForm /> → <UserCard />
+  → component:...#RegisterForm --RENDERS--> component:...#UserCard
+
+PostgreSQL:
+  pool.query('INSERT INTO users (user_id) ...')
+  → fn:saveUser --WRITES--> column:public.users.user_id
+
+MongoDB:
+  db.collection('users').insertOne(...)
+  → fn:saveUser --WRITES--> collection:users
+```
+
+#### v0.4+ — отложено (не в scope v0.1–v0.3)
+
+| Технология | Почему v0.4+ |
+|------------|-----------|
+| **Prisma / TypeORM** | ORM-слой не нужен: PG/Mongo через raw SQL и driver/mongoose |
+| **Next.js** | Отдельный meta-framework; достаточно React + backend extractors |
+| **Kafka / RabbitMQ** | Очереди — не приоритет целевого стека |
+| **ClickHouse** | Аналитическая БД — не приоритет |
+| **Axum / Fastify** | Альтернативные HTTP-фреймворки; есть Express + NestJS |
+| **OpenAPI-only** | REST покрывается express/nestjs; GraphQL — отдельным extractor |
+| **Embeddings, monorepo multi-root, Terraform** | Инфраструктура и RAG — после core stack |
+
+---
+
 ### v0.1 — Rust, граф кода (текущий фокус)
 
 **Цель:** рабочий граф Rust-кода + CLI + MCP для Cursor.
@@ -1107,32 +1172,48 @@ topic:user.created
 
 **Оценка сроков:** 4–6 недель full-time.
 
-### v0.2 — TypeScript + системный срез
+### v0.2 — TypeScript + PostgreSQL + MongoDB
 
-**Цель:** один вертикальный сценарий через весь стек.
+**Цель:** языковой граф TS/JS и **data layer** целевого стека; blast_radius по колонкам и коллекциям.
 
 **Что добавляется:**
-- Адаптер TypeScript/JavaScript
-- Извлекатели: Axum (HTTP routes), SQL migrations, sqlx (код ↔ БД), env-vars
-- MCP tools: blast_radius, route_to_data, env_usage
+- **typescript-core** — импорты, функции, классы, CALLS
+- **sql-migrations** — таблицы и колонки PostgreSQL из migration-файлов
+- **pg-queries** — `pool.query('SELECT ...')`, SQL-строки в Node/Rust коде → READS/WRITES
+- **mongodb-queries** — `collection('users')`, mongoose model → READS/WRITES на коллекции
+- **env-vars**
+- MCP tools: blast_radius, env_usage (route_to_data — частично, без HTTP до v0.3)
 - Инкрементальная индексация
 
-**Killer question v0.2:** «Что сломается, если удалить колонку `users.user_id`?»
+**Что не входит в v0.2:** React, Express, NestJS, GraphQL.
+
+**Killer question v0.2:** «Что сломается, если удалить колонку `users.user_id` или поле в коллекции `users`?»
 
 **Оценка сроков:** +4–6 недель после v0.1.
 
-### v0.3 — React + расширения
+### v0.3 — React + Express + NestJS + GraphQL
 
-**Цель:** full-stack связи и очереди сообщений.
+**Цель:** full-stack на целевом стеке; цепочки REST/GraphQL → код → PostgreSQL/MongoDB → React.
 
 **Что добавляется:**
-- Extractor React (компоненты, imports, hooks, дерево UI)
-- Связь UI → API (fetch paths, OpenAPI)
-- Kafka, RabbitMQ, ClickHouse (базово)
-- Опциональный semantic search plugin
-- CI с golden graph
+- **react-components** — компоненты, hooks, JSX-дерево
+- **express-routes** — REST → handler
+- **nestjs-routes** — декораторы → handler
+- **graphql** — `.graphql` schema, `@Query`/`@Mutation`, Apollo/NestJS GraphQL → RESOLVES → fn
+- Связь UI → API (fetch/axios → route или gql operation)
+- Full-stack demo + golden graph
+- MCP: route_to_data для REST и GraphQL
 
-**Оценка сроков:** +4–8 недель после v0.2.
+**Оценка сроков:** +6–10 недель после v0.2 (четыре framework extractors).
+
+### v0.4+ — когда-нибудь
+
+- **ORM:** Prisma, TypeORM
+- **Frontend meta:** Next.js
+- **Очереди:** Kafka, RabbitMQ
+- **Другие БД:** ClickHouse
+- **Другие HTTP:** Axum, Fastify
+- **Прочее:** OpenAPI-only слой, embeddings, monorepo multi-root, docker-compose, Terraform
 
 ### Метрики успеха
 
