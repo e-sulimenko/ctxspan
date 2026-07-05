@@ -25,6 +25,7 @@ GraphLens — **референс**, не клон. **Не замена Cursor** 
 
 | Файл | О чём |
 |------|-------|
+| [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | **Полный обзор проекта** — что это, зачем, как работает |
 | [docs/KNOWLEDGE_BASE.md](docs/KNOWLEDGE_BASE.md) | Видение, архитектура, roadmap, ADR |
 | [docs/USER_STORIES.md](docs/USER_STORIES.md) | User stories по версиям |
 | [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | Решения по открытым вопросам (закрыты) |
