@@ -64,4 +64,4 @@ cargo test --workspace
 cargo run -p ctxspan -- --help
 ```
 
-Следующая задача: парсинг `ctxspan.yaml`. Детали: [V0.1.md](docs/V0.1.md).
+Следующая задача: обход файлов. Перед index: `ctxspan init`. Детали: [CONFIG.md](docs/CONFIG.md).

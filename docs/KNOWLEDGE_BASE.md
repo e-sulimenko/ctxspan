@@ -237,7 +237,7 @@ CREATE TABLE edges (
 
 ### ADR-003: Имя — ctxspan (рабочее) (OQ-3, N-9)
 
-**Решение:** рабочее имя **ctxspan**; crate/CLI `ctxspan`, конфиг `ctxspan.yaml`, данные в `.graph/`.  
+**Решение:** рабочее имя **ctxspan**; crate/CLI `ctxspan`, конфиг `.ctxspan/ctxspan.yaml`, данные `.ctxspan/graph.db`.  
 Repo `graph-ai` — до финализации. **Перед релизом** — пересмотр нейминга по [NAMING.md](NAMING.md).  
 **Tagline:** короткий контекст для агента — граф связей кода и системы через MCP.
 

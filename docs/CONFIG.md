@@ -1,11 +1,25 @@
-# Конфиг ctxspan.yaml
+# Конфиг и данные — `.ctxspan/`
 
-> **Продукт:** ctxspan (рабочее имя). Файл конфига: **`ctxspan.yaml`**.
+> **Продукт:** ctxspan. Как `.cursor/` — отдельная служебная папка в корне репозитория.
 
-Файл настроек в **корне индексируемого репозитория**.
+```
+my-repo/
+  .ctxspan/
+    ctxspan.yaml    # конфиг
+    graph.db        # граф после index (SQLite)
+  src/
+```
 
-Путь по умолчанию: `ctxspan.yaml`.  
-Переопределение: `ctxspan --config /path/to/config.yaml index`.
+Инициализация:
+
+```bash
+ctxspan init          # создать .ctxspan/ctxspan.yaml
+ctxspan init --force  # перезаписать конфиг
+ctxspan index
+```
+
+Путь к конфигу по умолчанию: **`.ctxspan/ctxspan.yaml`**.  
+Переопределение: `ctxspan --config /path/to/ctxspan.yaml index`.
 
 ---
 
@@ -13,14 +27,16 @@
 
 ```yaml
 version: 1
-root: .
-output: .graph
+root: ..
 ignore:
   - target/
   - "**/node_modules/"
+  - .ctxspan/
 languages:
   - rust
 ```
+
+`root: ..` — корень репозитория **относительно** `.ctxspan/` (родительская директория).
 
 ---
 
@@ -28,34 +44,26 @@ languages:
 
 | Поле | Default | Комментарий |
 |------|---------|-------------|
-| `version` | — | Обязательно. Сейчас `1` |
-| `root` | `.` | Директория, где лежит yaml |
-| `output` | `.graph` | SQLite: `{output}/graph.db` |
-| `ignore` | `[]` | Плюс `.gitignore` |
+| `version` | `1` | Обязательно |
+| `root` | `..` | Repo root относительно `.ctxspan/` |
+| `ignore` | см. init | Плюс `.gitignore` при index |
 | `languages` | `[rust]` | v0.1 — только rust |
+
+**Граф:** всегда `.ctxspan/graph.db` (рядом с конфигом). Отдельного поля `output` нет.
 
 ---
 
 ## Пример: mini-redis
 
-```yaml
-version: 1
-root: .
-output: .graph
-ignore:
-  - target/
-languages:
-  - rust
-```
-
 ```bash
-cd ~/code/mini-redis
+git clone https://github.com/tokio-rs/mini-redis
+cd mini-redis
+ctxspan init
 ctxspan index
 ctxspan stats
-ctxspan callers set
 ```
 
-`.graph/` — в `.gitignore` клона.
+`.ctxspan/` — добавить в `.gitignore` проекта (или `ctxspan init` напомнит).
 
 ---
 
@@ -73,14 +81,14 @@ ctxspan callers set
 }
 ```
 
-`cwd` — репо, где уже выполнен `index` (есть `.graph/graph.db`).
+`cwd` — репо, где есть `.ctxspan/graph.db` после `index`.
 
 ---
 
 ## Поля v0.2+ (зарезервировано)
 
 ```yaml
-# extractors: [axum-routes, sql-migrations, env-vars]
+# extractors: [pg-queries, mongodb-queries, env-vars]
 # index: { incremental: true }
 # mcp: { result_limit: 50 }
 ```
@@ -90,4 +98,4 @@ ctxspan callers set
 ## Связанные документы
 
 - [V0.1.md](V0.1.md)
-- [NAMING.md](NAMING.md)
+- [DEV.md](DEV.md)

@@ -78,8 +78,8 @@ graph-ai/
 ```bash
 cargo build --workspace
 cargo test --workspace
+cargo run -p ctxspan -- init      # .ctxspan/ctxspan.yaml
 cargo run -p ctxspan -- index .
-cargo run -p ctxspan -- stats
 cargo run -p ctxspan -- serve   # MCP stdio
 ```
 

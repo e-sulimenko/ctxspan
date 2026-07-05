@@ -5,29 +5,24 @@
 
 **Обновлено:** 2026-07-05  
 **Текущая версия:** v0.1 (в разработке)  
-**Фаза:** workspace готов → парсинг config
+**Фаза:** config + init готовы → обход файлов
 
 ---
 
 ## Сделано
 
 ### Документация продукта
-- [x] Видение, архитектура, ADR — [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md)
-- [x] Scope v0.1 — [V0.1.md](V0.1.md)
-- [x] Полный обзор — [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md)
-- [x] Roadmap, RUST_WORKSPACE, ADR-016
+- [x] Видение, архитектура, roadmap, RUST_WORKSPACE
 
 ### Процесс разработки
-- [x] AGENTS.md, DEV.md, STATUS.md, `.cursor/rules/`
+- [x] AGENTS.md, DEV.md, STATUS.md, rustfmt 2 spaces
 
 ### Код (v0.1)
-- [x] Cargo **workspace** — 5 crates ([RUST_WORKSPACE.md](RUST_WORKSPACE.md))
-- [x] `ctxspan` — binary CLI (clap, все команды)
-- [x] `ctxspan-core` — Node, Edge, trait `Extractor`
-- [x] `ctxspan-config` — struct `Config` + defaults (load — задача 3)
-- [x] `ctxspan-extract-rust` — `RustExtractor` stub
-- [x] `ctxspan-mcp` — `serve()` stub
-- [x] `cargo build --workspace`, `cargo test --workspace`
+- [x] Cargo workspace (5 crates)
+- [x] CLI: index, find, callers, … + **`init`**
+- [x] **`.ctxspan/`** — конфиг + graph.db ([CONFIG.md](CONFIG.md))
+- [x] `ctxspan-config`: load/write YAML, `Config::init_at`, тесты
+- [x] `cargo test --workspace`
 
 ---
 
@@ -37,39 +32,24 @@ _Ничего._
 
 ---
 
-## Дальше (строго по порядку, из [V0.1.md](V0.1.md))
+## Дальше
 
 | # | Задача | Статус |
 |---|--------|--------|
-| 1 | `Cargo.toml` + workspace, crate `ctxspan` | ✅ |
-| 2 | Каркас CLI (clap): заглушки команд из V0.1 | ✅ |
-| 2b | **Миграция в Cargo workspace** | ✅ |
-| 3 | Парсинг `ctxspan.yaml` в `ctxspan-config` | ⬜ |
+| 1–2 | Cargo + CLI | ✅ |
+| 2b | Workspace migration | ✅ |
+| 3 | Config: load, init, `.ctxspan/` | ✅ |
 | 4 | Обход файлов + `.gitignore` | ⬜ |
 | 5 | tree-sitter Rust → узлы + IMPORTS | ⬜ |
-| 6 | CALLS (best effort) + SQLite schema | ⬜ |
-| 7 | Команды find / callers / callees / references / stats | ⬜ |
-| 8 | `fixtures/rust-mini/` + golden JSON + `check` | ⬜ |
+| 6 | CALLS + SQLite schema | ⬜ |
+| 7 | find / callers / callees / references / stats | ⬜ |
+| 8 | fixtures/rust-mini + golden + check | ⬜ |
 | 9 | petgraph + neighbors | ⬜ |
-| 10 | rmcp `serve` + MCP tools | ⬜ |
-| 11 | Dogfooding на mini-redis | ⬜ |
-| 12 | README (install), LICENSE | ⬜ |
+| 10 | rmcp serve + MCP tools | ⬜ |
+| 11 | Dogfooding mini-redis | ⬜ |
+| 12 | README install, LICENSE | ⬜ |
 
-**Ближайшая задача:** пункт **3** — `Config::load()` + serde_yaml в `ctxspan-config`.
-
----
-
-## Критерии «v0.1 готова»
-
-См. [V0.1.md](V0.1.md). Все пункты ⬜.
-
----
-
-## Блокеры
-
-| Блокер | Статус |
-|--------|--------|
-| — | нет |
+**Ближайшая задача:** **4** — обход файлов с учётом `Config::repo_root` и `ignore`.
 
 ---
 
@@ -77,8 +57,9 @@ _Ничего._
 
 | Тема | Решение |
 |------|---------|
-| Crate layout | Cargo workspace — [RUST_WORKSPACE.md](RUST_WORKSPACE.md) |
-| Crates v0.1 | ctxspan, ctxspan-core, ctxspan-config, ctxspan-extract-rust, ctxspan-mcp |
+| Данные + конфиг | `.ctxspan/ctxspan.yaml` + `.ctxspan/graph.db` |
+| `root` в yaml | `..` = repo root относительно `.ctxspan/` |
+| Поле `output` | убрано — graph всегда рядом с конфигом |
 
 ---
 
@@ -86,10 +67,10 @@ _Ничего._
 
 **Дата:** 2026-07-05
 
-- Миграция single-crate → workspace `crates/*`
-- Удалён корневой `src/`
-- `ctxspan-core`: Node, Edge, Extractor trait
-- `cargo build --workspace` / `cargo test --workspace` — OK
+- Команда `ctxspan init [--force]`
+- Переход `.graph/` → `.ctxspan/`
+- `Config::load` / `write` (serde_yaml)
+- Обновлены CONFIG.md, V0.1.md
 
 ---
 
@@ -97,6 +78,5 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
-| 2026-07-05 | Docs-only |
-| 2026-07-05 | Задачи 1–2: Cargo + CLI |
-| 2026-07-05 | Задача 2b: workspace migration |
+| 2026-07-05 | Workspace migration |
+| 2026-07-05 | init + `.ctxspan/` + config load |

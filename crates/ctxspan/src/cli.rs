@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Result};
 use clap::{Parser, Subcommand};
-use ctxspan_config::Config;
+use ctxspan_config::{default_config_path, Config, CTXSPAN_DIR};
 use ctxspan_core::Extractor;
 use ctxspan_extract_rust::RustExtractor;
 
@@ -13,7 +13,7 @@ use ctxspan_extract_rust::RustExtractor;
   about = "Graph knowledge base for code and systems (MCP)"
 )]
 pub struct Cli {
-  /// Path to ctxspan.yaml (default: ctxspan.yaml in indexed repo root)
+  /// Path to config (default: .ctxspan/ctxspan.yaml in current repo)
   #[arg(long, global = true)]
   pub config: Option<PathBuf>,
 
@@ -23,9 +23,18 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
+  /// Create .ctxspan/ directory and ctxspan.yaml
+  Init {
+    /// Repository root (where .ctxspan/ will be created)
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Overwrite existing config
+    #[arg(long, short)]
+    force: bool,
+  },
   /// Scan a repository and build the graph
   Index {
-    /// Repository root to index
+    /// Repository root (optional; config root is used when omitted)
     #[arg(default_value = ".")]
     path: PathBuf,
   },
@@ -45,32 +54,55 @@ pub enum Command {
   Check { file: PathBuf },
 }
 
+fn resolve_config_path(explicit: Option<PathBuf>, cwd: &PathBuf) -> PathBuf {
+  explicit.unwrap_or_else(|| default_config_path(cwd))
+}
+
 pub fn run() -> Result<()> {
   let cli = Cli::parse();
-  let config_path = cli
-    .config
-    .clone()
-    .unwrap_or_else(|| PathBuf::from("ctxspan.yaml"));
-  let config_hint = config_path.display().to_string();
-  let _ = Config::default();
+  let cwd = std::env::current_dir()?;
 
-  match cli.command {
-    Command::Index { path } => stub(
-      "index",
-      &format!(
-        "path={path:?}, config={config_hint}, extractor={}",
-        RustExtractor.name()
-      ),
-    ),
-    Command::Find { name } => stub("find", &format!("name={name}, config={config_hint}")),
-    Command::Callers { name } => stub("callers", &format!("name={name}, config={config_hint}")),
-    Command::Callees { name } => stub("callees", &format!("name={name}, config={config_hint}")),
-    Command::References { name } => {
-      stub("references", &format!("name={name}, config={config_hint}"))
+  match &cli.command {
+    Command::Init { path, force } => {
+      let config_path = Config::init_at(path, *force)?;
+      println!("Created {CTXSPAN_DIR}/ (config: {})", config_path.display());
+      println!("Next: ctxspan index");
+      Ok(())
     }
-    Command::Stats => stub("stats", &format!("config={config_hint}")),
-    Command::Serve => ctxspan_mcp::serve(),
-    Command::Check { file } => stub("check", &format!("file={file:?}, config={config_hint}")),
+    other => {
+      let config_path = resolve_config_path(cli.config.clone(), &cwd);
+      let config_hint = config_path.display().to_string();
+      let graph_hint = if config_path.exists() {
+        Config::load(&config_path)
+          .map(|c| c.graph_db_path(&config_path).display().to_string())
+          .unwrap_or_else(|_| format!("{CTXSPAN_DIR}/graph.db"))
+      } else {
+        format!("{CTXSPAN_DIR}/graph.db (run `ctxspan init` first)")
+      };
+
+      match other {
+        Command::Index { path } => stub(
+          "index",
+          &format!(
+            "path={path:?}, config={config_hint}, graph={graph_hint}, extractor={}",
+            RustExtractor.name()
+          ),
+        ),
+        Command::Find { name } => stub("find", &format!("name={name}, config={config_hint}")),
+        Command::Callers { name } => stub("callers", &format!("name={name}, config={config_hint}")),
+        Command::Callees { name } => stub("callees", &format!("name={name}, config={config_hint}")),
+        Command::References { name } => {
+          stub("references", &format!("name={name}, config={config_hint}"))
+        }
+        Command::Stats => stub(
+          "stats",
+          &format!("config={config_hint}, graph={graph_hint}"),
+        ),
+        Command::Serve => ctxspan_mcp::serve(),
+        Command::Check { file } => stub("check", &format!("file={file:?}, config={config_hint}")),
+        Command::Init { .. } => unreachable!(),
+      }
+    }
   }
 }
 
