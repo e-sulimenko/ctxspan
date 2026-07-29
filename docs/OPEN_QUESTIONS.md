@@ -370,6 +370,7 @@ Open core не планируем без traction.
 | N-8 | Dogfooding OSS: mini-redis; CI fixture rust-mini | 2025-06-26 | См. V0.1.md |
 | OQ-22 | Масштаб serve: v0.1 full load; A→B→C по триггерам | 2026-07-29 | Открыт; см. раздел Architecture |
 | N-9 | MCP agent UX post-v0.1 (prompts, resources, …) | 2026-07-29 | Отложено; см. раздел N-9 |
+| N-10 | CALLS: `drop()` → ложный `Drop::drop` | 2026-07-29 | v0.1.1; dogfooding mini-redis |
 
 ---
 
@@ -417,3 +418,32 @@ v0.1 API зафиксирован (6 tools, JSON как CLI). Подсказки
 | **Авто-discovery конфига** | Обход вверх от `cwd` или env `CTXSPAN_CONFIG` (обход бага Cursor `cwd`) |
 
 Связано: [CONFIG.md](CONFIG.md) § MCP, [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-).
+
+---
+
+### N-10: CALLS — `drop()` ложно матчится на `Drop::drop` — ⏸ v0.1.1
+
+**Обнаружено:** dogfooding [mini-redis](https://github.com/tokio-rs/mini-redis) (2026-07-29).
+
+**Симптом:** вызов `drop(state)` (`std::mem::drop`) резолвится в `fn:…::drop` из `impl Drop for …` в том же модуле.
+
+**Пример (mini-redis):**
+
+| Caller | Ложный callee | Источник в коде |
+|--------|---------------|-----------------|
+| `db::set` | `db::drop` | `drop(state);` — освобождение `MutexGuard` |
+| `db::shutdown_purge_task` | `db::drop` | то же |
+
+Итого **2 ложных CALLS из 37** (~95% precision на извлечённых рёбрах). Релиз v0.1 **не блокирует**.
+
+**Варианты исправления (рассмотреть в v0.1.1):**
+
+| Подход | Плюс | Минус |
+|--------|------|-------|
+| Исключить method fn из `impl` блоков как targets для simple-name CALLS | Точечный fix без новых зависимостей | Не покрывает другие homonym-конфликты |
+| Whitelist std intrinsics (`drop`, `size_of`, …) — не резолвить в crate | Просто для частого случая | Список нужно поддерживать |
+| **rust-analyzer** для разрешения вызовов | Полное решение; см. [OQ-5](#oq-5-как-разрешать-ссылки-и-вызовы-в-коде-) | Сложнее, subprocess / crate |
+
+**Связанный backlog (тот же этап v0.1.1+):** method calls, associated fn (`Type::method`) — сейчас пропускаются tree-sitter extractor'ом; rust-analyzer или отдельные эвристики.
+
+**Тест:** golden или unit-тест: `drop(guard)` в модуле с `impl Drop` не даёт CALLS на trait `drop`.

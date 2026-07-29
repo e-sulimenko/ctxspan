@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-07-29  
 **Текущая версия:** v0.1 (в разработке)  
-**Фаза:** MCP serve готов → dogfooding mini-redis
+**Фаза:** dogfooding mini-redis готов → README + LICENSE
 
 ---
 
@@ -33,6 +33,7 @@
 - [x] **petgraph + neighbors:** `MemoryGraph`, CLI `ctxspan neighbors` (BFS, depth, edge-kind filter)
 - [x] **MCP serve:** `GraphSession`, rmcp stdio, 6 tools (find, callers, callees, references, neighbors, stats)
 - [x] **MCP agent hints (10b):** instructions, tool descriptions, `.cursor/rules`, CONFIG § MCP
+- [x] **Dogfooding mini-redis (11):** index 28 файлов < 1 с; stats/find/callers/neighbors; 37 CALLS, precision ~95% на извлечённых рёбрах
 - [x] `cargo test --workspace`
 
 ---
@@ -58,10 +59,10 @@ _Ничего._
 | 9 | petgraph + neighbors | ✅ |
 | 10 | rmcp serve + MCP tools | ✅ |
 | 10b | MCP: подсказки агенту (instructions, rules, CONFIG) | ✅ |
-| 11 | Dogfooding mini-redis | ⬜ |
+| 11 | Dogfooding mini-redis | ✅ |
 | 12 | README install, LICENSE | ⬜ |
 
-**Ближайшая задача:** **11** — dogfooding на mini-redis.
+**Ближайшая задача:** **12** — README install, LICENSE.
 
 ---
 
@@ -83,6 +84,8 @@ _Ничего._
 | petgraph | `MemoryGraph::from_store`; BFS neighbors; default depth 2, max 5; без DEFINES по умолчанию |
 | MCP serve | rmcp 3 stdio; `GraphSession`; 6 tools; JSON как CLI; agent hints в instructions + rule |
 | Масштаб `serve` | v0.1: full load; A→B→C по метрикам — [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-) |
+| Dogfooding mini-redis | 237 nodes / 285 edges / 37 CALLS; index ~0.5 с; method calls не индексируются (ожидаемо v0.1) |
+| Backlog CALLS v0.1.1+ | [N-10](OPEN_QUESTIONS.md#n-10-calls--drop-ложно-матчится-на-dropdrop--v011): `drop()` → `Drop::drop`; method / associated fn — см. OQ-5 |
 
 ---
 
@@ -90,10 +93,12 @@ _Ничего._
 
 **Дата:** 2026-07-29
 
-- **10b:** расширены MCP `instructions` и описания tools; rule § MCP в `.cursor/rules/project.mdc`
-- CONFIG.md: MCP с `--config` (абсолютный путь), таблица tools, ссылка на N-9
-- OPEN_QUESTIONS **N-9**: отложенные MCP UX (prompts, resources, user rules, index/check tools, auto-config)
-- MCP проверен в Cursor: `callers create_user` → JSON
+- **11:** dogfooding на локальном clone `mini-redis/` (в `.gitignore`)
+- Index: 28 `.rs`, 237 узлов, 285 рёбер (37 CALLS), ~0.5 с
+- CLI: `stats`, `find server::run`, `callers server::run` (4 caller — верно), `neighbors server::run --depth 2`
+- Ручная верификация CALLS: `frame::check`→5 callees, `subscribe::apply`→`subscribe_to_channel`, `buffer`→`run`, `main`→`server::run` — OK
+- Ложные CALLS: `db::set`/`shutdown_purge_task` → `drop` — зафиксировано в [N-10](OPEN_QUESTIONS.md#n-10-calls--drop-ложно-матчится-на-dropdrop--v011) (v0.1.1)
+- `serve --config mini-redis/.ctxspan/ctxspan.yaml` — граф загружается
 
 ---
 
@@ -101,6 +106,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-29 | 11: dogfooding mini-redis |
 | 2026-07-29 | 10b: MCP agent hints + N-9 backlog |
 | 2026-07-29 | MCP serve (rmcp) + GraphSession + 6 tools |
 | 2026-07-29 | petgraph + neighbors CLI |
