@@ -1265,7 +1265,8 @@ MongoDB:
 |----------|------------|
 | [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) | Архитектура, roadmap, ADR |
 | [BACKGROUND.md](BACKGROUND.md) | Предыстория, граф vs RAG |
-| [V0.1.md](V0.1.md) | Scope первой версии, критерии готовности |
+| [V0.1.md](V0.1.md) | Scope v0.1 (закрыта) |
+| [V0.2.md](V0.2.md) | Scope v0.2, критерии готовности |
 | [USER_STORIES.md](USER_STORIES.md) | User stories по версиям |
 | [SCENARIOS.md](SCENARIOS.md) | Конкретные сценарии: запрос → ответ |
 | [EXTRACTORS.md](EXTRACTORS.md) | План извлекателей |

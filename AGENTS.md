@@ -8,7 +8,7 @@
 ## Что это за проект
 
 **ctxspan** — CLI на Rust + MCP-сервер. Индексирует репозиторий и строит **граф знаний** (код → API → БД → …) для AI-агентов.  
-Сейчас: **до MVP**, фокус **v0.1** — граф Rust-кода.
+Сейчас: **до MVP**, фокус **v0.2** — системный срез (TS/JS, PG, Mongo, env, blast_radius). v0.1 закрыта.
 
 Краткий обзор: [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
 
@@ -19,7 +19,8 @@
 | Порядок | Файл | Зачем |
 |---------|------|-------|
 | 1 | **[docs/STATUS.md](docs/STATUS.md)** | Что сделано, что дальше, блокеры |
-| 2 | **[docs/V0.1.md](docs/V0.1.md)** | Scope и критерии «готово» для текущей версии |
+| 2 | **[docs/V0.2.md](docs/V0.2.md)** | Scope и критерии «готово» для текущей версии |
+| — | [docs/V0.1.md](docs/V0.1.md) | Закрытая версия (регрессии) |
 | 3 | [docs/DEV.md](docs/DEV.md) | Как вести разработку, коммиты, обновление docs |
 
 | По задаче (не всегда):
@@ -60,13 +61,13 @@ graph-ai/
 
 ---
 
-## Стек v0.1
+## Стек
 
 | Компонент | Выбор |
 |-----------|-------|
 | Язык | Rust |
 | CLI | clap |
-| Парсинг | tree-sitter (Rust grammar) |
+| Парсинг | tree-sitter (Rust, TS/JS; SQL/Mongo эвристики) |
 | Хранение | rusqlite + petgraph |
 | MCP | rmcp, stdio |
 | Лицензия | MIT OR Apache-2.0 |
@@ -88,7 +89,7 @@ cargo run -p ctxspan -- serve   # MCP stdio
 ## Правила для агента
 
 1. **Scope** — только текущая задача из `STATUS.md` → «Дальше». Без «заодно» рефакторинга.
-2. **v0.1** — только Rust code graph. Не добавлять TS, React, Express, SQL, blast_radius без явной просьбы.
+2. **v0.2** — scope в [V0.2.md](docs/V0.2.md). Не добавлять React, Express, NestJS, GraphQL, Kafka без явной просьбы.
 3. **Минимальный diff** — простое решение, конвенции существующего кода.
 4. **Коммиты** — только если пользователь явно попросил.
 5. **Документация** — после сессии **обязательно** обновить [docs/STATUS.md](docs/STATUS.md).
@@ -102,8 +103,8 @@ cargo run -p ctxspan -- serve   # MCP stdio
 
 | Версия | Содержание |
 |--------|------------|
-| **v0.1** | Rust, граф кода, MCP, CLI ← **сейчас** |
-| **v0.2** | JS/TS, PostgreSQL, MongoDB, env, blast_radius |
+| **v0.1** | Rust, граф кода, MCP, CLI ✅ |
+| **v0.2** | JS/TS, PostgreSQL, MongoDB, env, blast_radius ← **сейчас** |
 | **v0.3** | React, Express, NestJS, GraphQL, UI → API |
 | **v0.4+** | Kafka, Prisma, Next.js, Axum, … |
 
@@ -114,5 +115,5 @@ cargo run -p ctxspan -- serve   # MCP stdio
 ## После каждой сессии
 
 1. Обновить **docs/STATUS.md** (сделано / в работе / дальше / блокеры / последняя сессия).
-2. Если менялся scope — **docs/V0.1.md** или roadmap.
+2. Если менялся scope — **docs/V0.2.md** (или V0.1.md для регрессий) или roadmap.
 3. Не полагаться на историю чата — только git и markdown.
