@@ -1,14 +1,41 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
 use crate::discover;
 use crate::extractor::{ExtractContext, ExtractResult, Extractor};
+use crate::hash::hash_file;
+use crate::store::GraphStore;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexPlan {
   pub repo_root: PathBuf,
   pub files: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IndexOptions {
+  pub force: bool,
+  pub incremental: bool,
+}
+
+impl Default for IndexOptions {
+  fn default() -> Self {
+    Self {
+      force: false,
+      incremental: true,
+    }
+  }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexReport {
+  pub files_discovered: usize,
+  pub files_indexed: usize,
+  pub files_skipped: usize,
+  pub nodes: usize,
+  pub edges: usize,
 }
 
 /// Build an index plan: discover Rust source files under `repo_root`.
@@ -20,12 +47,31 @@ pub fn plan(repo_root: &Path, extra_ignore: &[String]) -> Result<IndexPlan> {
   Ok(IndexPlan { repo_root, files })
 }
 
+/// Compute content hashes for all files in the plan.
+pub fn plan_hashes(plan: &IndexPlan) -> Result<HashMap<String, String>> {
+  let mut hashes = HashMap::new();
+  for relative in &plan.files {
+    let absolute = plan.repo_root.join(relative);
+    let hash = hash_file(&absolute)?;
+    hashes.insert(normalize_path(relative), hash);
+  }
+  Ok(hashes)
+}
+
+fn normalize_path(path: &Path) -> String {
+  path.to_string_lossy().replace('\\', "/")
+}
+
 /// Run extractors over an index plan and merge nodes/edges.
 pub fn extract(plan: &IndexPlan, extractors: &[&dyn Extractor]) -> Result<ExtractResult> {
   let ctx = ExtractContext::new(plan.repo_root.clone(), plan.files.clone());
+  extract_with_context(&ctx, extractors)
+}
+
+fn extract_with_context(ctx: &ExtractContext, extractors: &[&dyn Extractor]) -> Result<ExtractResult> {
   let mut merged = ExtractResult::default();
   for extractor in extractors {
-    let result = extractor.extract(&ctx)?;
+    let result = extractor.extract(ctx)?;
     for node in result.nodes {
       if !merged.nodes.iter().any(|n| n.id == node.id) {
         merged.nodes.push(node);
@@ -42,18 +88,244 @@ pub fn extract(plan: &IndexPlan, extractors: &[&dyn Extractor]) -> Result<Extrac
   Ok(merged)
 }
 
-/// Extract graph and persist to SQLite (full replace).
+/// Extract graph and persist to SQLite.
+///
+/// Incremental mode skips unchanged files by content hash. Unchanged callers are not
+/// re-indexed when a callee is renamed in another file until #1.1 (edge invalidation)
+/// or `--force` / touch dependent files.
 pub fn run(
   plan: &IndexPlan,
   extractors: &[&dyn Extractor],
   graph_db_path: &Path,
-) -> Result<ExtractResult> {
-  let result = extract(plan, extractors)?;
+  options: IndexOptions,
+) -> Result<IndexReport> {
+  let file_hashes = plan_hashes(plan)?;
+  let discovered_paths: Vec<String> = plan
+    .files
+    .iter()
+    .map(|p| normalize_path(p))
+    .collect();
+  let files_discovered = discovered_paths.len();
+
+  let mut store = GraphStore::open(graph_db_path)?;
+  let stored_hashes = store.all_file_hashes()?;
+
+  let full_rebuild = options.force
+    || !options.incremental
+    || stored_hashes.is_empty();
+
+  if full_rebuild {
+    let result = extract(plan, extractors)?;
+    let extractor_name = extractors
+      .first()
+      .map(|e| e.name())
+      .unwrap_or("unknown");
+
+    store.replace_all(&result, extractor_name)?;
+
+    let hash_entries: Vec<(String, String)> = file_hashes
+      .iter()
+      .map(|(p, h)| (p.clone(), h.clone()))
+      .collect();
+    store.replace_file_hashes(&hash_entries)?;
+
+    return Ok(IndexReport {
+      files_discovered,
+      files_indexed: files_discovered,
+      files_skipped: 0,
+      nodes: result.nodes.len(),
+      edges: result.edges.len(),
+    });
+  }
+
+  let mut changed_paths = Vec::new();
+  let mut unchanged_paths = Vec::new();
+
+  for path in &discovered_paths {
+    match stored_hashes.get(path) {
+      Some(stored) if stored == file_hashes.get(path).unwrap_or(&String::new()) => {
+        unchanged_paths.push(path.clone());
+      }
+      _ => changed_paths.push(path.clone()),
+    }
+  }
+
+  let removed_paths: Vec<String> = stored_hashes
+    .keys()
+    .filter(|p| !discovered_paths.contains(p))
+    .cloned()
+    .collect();
+
+  let files_indexed = changed_paths.len();
+  let files_skipped = unchanged_paths.len();
+
+  if files_indexed == 0 && removed_paths.is_empty() {
+    return Ok(IndexReport {
+      files_discovered,
+      files_indexed: 0,
+      files_skipped,
+      nodes: store.node_count()?,
+      edges: store.edge_count()?,
+    });
+  }
+
+  let seed_nodes = store.nodes_with_paths(&unchanged_paths)?;
+  let seed_node_ids: Vec<String> = seed_nodes.iter().map(|n| n.id.clone()).collect();
+  let seed_edges = store.edges_touching_nodes(&seed_node_ids)?;
+
+  let changed_files: Vec<PathBuf> = changed_paths
+    .iter()
+    .map(|p| PathBuf::from(p))
+    .collect();
+
+  let ctx = ExtractContext::with_seed(
+    plan.repo_root.clone(),
+    changed_files,
+    seed_nodes,
+    seed_edges,
+  );
+  let result = extract_with_context(&ctx, extractors)?;
+
   let extractor_name = extractors
     .first()
     .map(|e| e.name())
     .unwrap_or("unknown");
-  let mut store = crate::store::GraphStore::open(graph_db_path)?;
-  store.replace_all(&result, extractor_name)?;
-  Ok(result)
+
+  let delete_paths: Vec<String> = changed_paths
+    .iter()
+    .chain(removed_paths.iter())
+    .cloned()
+    .collect();
+  store.delete_by_paths(&delete_paths)?;
+  store.upsert_graph(&result, extractor_name)?;
+
+  if !changed_paths.is_empty() {
+    let hash_entries: Vec<(String, String)> = changed_paths
+      .iter()
+      .filter_map(|p| file_hashes.get(p).map(|h| (p.clone(), h.clone())))
+      .collect();
+    store.upsert_file_hashes(&hash_entries)?;
+  }
+  store.delete_file_hashes(&removed_paths)?;
+
+  Ok(IndexReport {
+    files_discovered,
+    files_indexed,
+    files_skipped,
+    nodes: store.node_count()?,
+    edges: store.edge_count()?,
+  })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::graph::Node;
+  use std::fs;
+  use std::time::{SystemTime, UNIX_EPOCH};
+
+  #[derive(Debug, Default)]
+  struct MockExtractor;
+
+  impl Extractor for MockExtractor {
+    fn name(&self) -> &str {
+      "mock"
+    }
+
+    fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
+      let mut nodes = Vec::new();
+      for file in &ctx.files {
+        let path = normalize_path(file);
+        let id = format!("file:{path}");
+        nodes.push(Node {
+          id,
+          kind: "file".to_owned(),
+          name: None,
+          path: Some(path),
+        });
+      }
+      Ok(ExtractResult {
+        nodes,
+        edges: Vec::new(),
+      })
+    }
+  }
+
+  fn temp_dir() -> PathBuf {
+    let path = std::env::temp_dir().join(format!(
+      "ctxspan-indexer-{}-{}",
+      std::process::id(),
+      SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let _ = fs::remove_dir_all(&path);
+    fs::create_dir_all(&path).unwrap();
+    path
+  }
+
+  fn write(path: &Path, content: &str) {
+    if let Some(parent) = path.parent() {
+      fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(path, content).unwrap();
+  }
+
+  #[test]
+  fn incremental_second_run_skips_unchanged() {
+    let root = temp_dir();
+    write(&root.join("src/a.txt"), "content a");
+    write(&root.join("src/b.txt"), "content b");
+
+    // Use rust files discovery won't work - we need a custom plan
+    let plan = IndexPlan {
+      repo_root: root.clone(),
+      files: vec![PathBuf::from("src/a.txt"), PathBuf::from("src/b.txt")],
+    };
+
+    let db = root.join("graph.db");
+    let extractor: &dyn Extractor = &MockExtractor;
+    let options = IndexOptions::default();
+
+    let report1 = run(&plan, &[extractor], &db, options).unwrap();
+    assert_eq!(report1.files_indexed, 2);
+    assert_eq!(report1.files_skipped, 0);
+
+    let report2 = run(&plan, &[extractor], &db, options).unwrap();
+    assert_eq!(report2.files_indexed, 0);
+    assert_eq!(report2.files_skipped, 2);
+
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn force_reindexes_all() {
+    let root = temp_dir();
+    write(&root.join("src/a.txt"), "content a");
+
+    let plan = IndexPlan {
+      repo_root: root.clone(),
+      files: vec![PathBuf::from("src/a.txt")],
+    };
+
+    let db = root.join("graph.db");
+    let extractor: &dyn Extractor = &MockExtractor;
+
+    run(&plan, &[extractor], &db, IndexOptions::default()).unwrap();
+    let report = run(
+      &plan,
+      &[extractor],
+      &db,
+      IndexOptions {
+        force: true,
+        incremental: true,
+      },
+    )
+    .unwrap();
+    assert_eq!(report.files_indexed, 1);
+    assert_eq!(report.files_skipped, 0);
+
+    let _ = fs::remove_dir_all(&root);
+  }
 }

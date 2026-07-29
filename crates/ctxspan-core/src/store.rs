@@ -1,15 +1,15 @@
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection};
 
-use std::collections::HashMap;
-
 use crate::extractor::ExtractResult;
 use crate::graph::{Edge, Node};
 
-pub const SCHEMA_VERSION: i32 = 1;
+pub const SCHEMA_VERSION: i32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EdgeDirection {
@@ -83,9 +83,34 @@ impl GraphStore {
 
     match version {
       None => {
+        self.conn.execute_batch(
+          "
+          CREATE TABLE IF NOT EXISTS file_hashes (
+            path TEXT PRIMARY KEY,
+            content_hash TEXT NOT NULL,
+            indexed_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_nodes_path ON nodes(path);
+          ",
+        )?;
         self
           .conn
           .execute("INSERT INTO schema_version (version) VALUES (?1)", [SCHEMA_VERSION])?;
+      }
+      Some(1) => {
+        self.conn.execute_batch(
+          "
+          CREATE TABLE IF NOT EXISTS file_hashes (
+            path TEXT PRIMARY KEY,
+            content_hash TEXT NOT NULL,
+            indexed_at INTEGER NOT NULL
+          );
+          CREATE INDEX IF NOT EXISTS idx_nodes_path ON nodes(path);
+          ",
+        )?;
+        self
+          .conn
+          .execute("UPDATE schema_version SET version = ?1", [SCHEMA_VERSION])?;
       }
       Some(v) if v == SCHEMA_VERSION => {}
       Some(v) => {
@@ -105,27 +130,39 @@ impl GraphStore {
     tx.execute("DELETE FROM edges", [])?;
     tx.execute("DELETE FROM nodes", [])?;
 
+    insert_nodes(&tx, &result.nodes)?;
+    insert_edges(&tx, &result.edges, source_extractor)?;
+
+    tx.commit().context("commit graph replace transaction")?;
+    Ok(())
+  }
+
+  pub fn upsert_graph(&mut self, result: &ExtractResult, source_extractor: &str) -> Result<()> {
+    let tx = self
+      .conn
+      .transaction()
+      .context("begin graph upsert transaction")?;
+
     {
-      let mut insert_node = tx.prepare(
-        "INSERT INTO nodes (id, kind, name, path) VALUES (?1, ?2, ?3, ?4)",
+      let mut stmt = tx.prepare(
+        "INSERT INTO nodes (id, kind, name, path) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(id) DO UPDATE SET kind = ?2, name = ?3, path = ?4",
       )?;
       for node in &result.nodes {
-        insert_node.execute(params![
-          node.id,
-          node.kind,
-          node.name,
-          node.path,
-        ])?;
+        stmt.execute(params![node.id, node.kind, node.name, node.path])?;
       }
     }
 
     {
-      let mut insert_edge = tx.prepare(
+      let mut stmt = tx.prepare(
         "INSERT INTO edges (src, dst, kind, confidence, source_extractor)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(src, dst, kind) DO UPDATE SET
+           confidence = ?4,
+           source_extractor = ?5",
       )?;
       for edge in &result.edges {
-        insert_edge.execute(params![
+        stmt.execute(params![
           edge.src,
           edge.dst,
           edge.kind,
@@ -135,8 +172,161 @@ impl GraphStore {
       }
     }
 
-    tx.commit().context("commit graph replace transaction")?;
+    tx.commit().context("commit graph upsert transaction")?;
     Ok(())
+  }
+
+  pub fn delete_by_paths(&mut self, paths: &[String]) -> Result<()> {
+    if paths.is_empty() {
+      return Ok(());
+    }
+
+    let tx = self
+      .conn
+      .transaction()
+      .context("begin delete_by_paths transaction")?;
+
+    for path in paths {
+      tx.execute(
+        "DELETE FROM edges WHERE src IN (SELECT id FROM nodes WHERE path = ?1)
+         OR dst IN (SELECT id FROM nodes WHERE path = ?1)",
+        [path],
+      )?;
+      tx.execute("DELETE FROM nodes WHERE path = ?1", [path])?;
+    }
+
+    tx.commit().context("commit delete_by_paths transaction")?;
+    Ok(())
+  }
+
+  pub fn all_file_hashes(&self) -> Result<HashMap<String, String>> {
+    let mut stmt = self
+      .conn
+      .prepare("SELECT path, content_hash FROM file_hashes")?;
+    let mut rows = stmt.query([])?;
+    let mut out = HashMap::new();
+    while let Some(row) = rows.next()? {
+      let path: String = row.get(0)?;
+      let hash: String = row.get(1)?;
+      out.insert(path, hash);
+    }
+    Ok(out)
+  }
+
+  pub fn upsert_file_hashes(&mut self, entries: &[(String, String)]) -> Result<()> {
+    if entries.is_empty() {
+      return Ok(());
+    }
+
+    let indexed_at = SystemTime::now()
+      .duration_since(UNIX_EPOCH)
+      .unwrap_or_default()
+      .as_secs() as i64;
+
+    let tx = self
+      .conn
+      .transaction()
+      .context("begin file_hashes upsert transaction")?;
+
+    let mut stmt = tx.prepare(
+      "INSERT INTO file_hashes (path, content_hash, indexed_at) VALUES (?1, ?2, ?3)
+       ON CONFLICT(path) DO UPDATE SET content_hash = ?2, indexed_at = ?3",
+    )?;
+    for (path, hash) in entries {
+      stmt.execute(params![path, hash, indexed_at])?;
+    }
+    stmt.finalize()?;
+
+    tx.commit().context("commit file_hashes upsert transaction")?;
+    Ok(())
+  }
+
+  pub fn delete_file_hashes(&mut self, paths: &[String]) -> Result<()> {
+    if paths.is_empty() {
+      return Ok(());
+    }
+
+    let tx = self
+      .conn
+      .transaction()
+      .context("begin file_hashes delete transaction")?;
+
+    for path in paths {
+      tx.execute("DELETE FROM file_hashes WHERE path = ?1", [path])?;
+    }
+
+    tx.commit().context("commit file_hashes delete transaction")?;
+    Ok(())
+  }
+
+  pub fn replace_file_hashes(&mut self, entries: &[(String, String)]) -> Result<()> {
+    let tx = self
+      .conn
+      .transaction()
+      .context("begin file_hashes replace transaction")?;
+
+    tx.execute("DELETE FROM file_hashes", [])?;
+
+    if !entries.is_empty() {
+      let indexed_at = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64;
+      let mut stmt = tx.prepare(
+        "INSERT INTO file_hashes (path, content_hash, indexed_at) VALUES (?1, ?2, ?3)",
+      )?;
+      for (path, hash) in entries {
+        stmt.execute(params![path, hash, indexed_at])?;
+      }
+    }
+
+    tx.commit().context("commit file_hashes replace transaction")?;
+    Ok(())
+  }
+
+  pub fn nodes_with_paths(&self, paths: &[String]) -> Result<Vec<Node>> {
+    if paths.is_empty() {
+      return Ok(Vec::new());
+    }
+
+    let mut nodes = Vec::new();
+    for path in paths {
+      let mut stmt = self.conn.prepare(
+        "SELECT id, kind, name, path FROM nodes WHERE path = ?1 ORDER BY id",
+      )?;
+      let mut rows = stmt.query([path])?;
+      while let Some(row) = rows.next()? {
+        nodes.push(row_to_node(row)?);
+      }
+    }
+    Ok(nodes)
+  }
+
+  pub fn edges_touching_nodes(&self, node_ids: &[String]) -> Result<Vec<Edge>> {
+    if node_ids.is_empty() {
+      return Ok(Vec::new());
+    }
+
+    let mut edges = Vec::new();
+    let mut seen = HashSet::new();
+
+    for id in node_ids {
+      let mut stmt = self.conn.prepare(
+        "SELECT src, dst, kind, confidence FROM edges
+         WHERE src = ?1 OR dst = ?1
+         ORDER BY src, dst, kind",
+      )?;
+      let mut rows = stmt.query([id])?;
+      while let Some(row) = rows.next()? {
+        let edge = row_to_edge(row)?;
+        let key = (edge.src.clone(), edge.dst.clone(), edge.kind.clone());
+        if seen.insert(key) {
+          edges.push(edge);
+        }
+      }
+    }
+
+    Ok(edges)
   }
 
   pub fn node_count(&self) -> Result<usize> {
@@ -336,6 +526,37 @@ impl GraphStore {
   }
 }
 
+fn insert_nodes(tx: &rusqlite::Transaction<'_>, nodes: &[Node]) -> Result<()> {
+  let mut insert_node = tx.prepare(
+    "INSERT INTO nodes (id, kind, name, path) VALUES (?1, ?2, ?3, ?4)",
+  )?;
+  for node in nodes {
+    insert_node.execute(params![node.id, node.kind, node.name, node.path])?;
+  }
+  Ok(())
+}
+
+fn insert_edges(
+  tx: &rusqlite::Transaction<'_>,
+  edges: &[Edge],
+  source_extractor: &str,
+) -> Result<()> {
+  let mut insert_edge = tx.prepare(
+    "INSERT INTO edges (src, dst, kind, confidence, source_extractor)
+     VALUES (?1, ?2, ?3, ?4, ?5)",
+  )?;
+  for edge in edges {
+    insert_edge.execute(params![
+      edge.src,
+      edge.dst,
+      edge.kind,
+      edge.confidence,
+      source_extractor,
+    ])?;
+  }
+  Ok(())
+}
+
 fn row_to_node(row: &rusqlite::Row<'_>) -> Result<Node> {
   Ok(Node {
     id: row.get(0)?,
@@ -380,12 +601,8 @@ mod tests {
     ))
   }
 
-  #[test]
-  fn roundtrip_replace_all() {
-    let path = temp_db_path();
-    let _ = fs::remove_file(&path);
-
-    let result = ExtractResult {
+  fn sample_result() -> ExtractResult {
+    ExtractResult {
       nodes: vec![
         Node {
           id: "fn:demo::a".to_owned(),
@@ -406,7 +623,15 @@ mod tests {
         kind: "CALLS".to_owned(),
         confidence: 0.9,
       }],
-    };
+    }
+  }
+
+  #[test]
+  fn roundtrip_replace_all() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+
+    let result = sample_result();
 
     let mut store = GraphStore::open(&path).unwrap();
     store.replace_all(&result, "rust-core").unwrap();
@@ -417,6 +642,151 @@ mod tests {
     store2.replace_all(&ExtractResult::default(), "rust-core").unwrap();
     assert_eq!(store2.node_count().unwrap(), 0);
     assert_eq!(store2.edge_count().unwrap(), 0);
+
+    let _ = fs::remove_file(&path);
+  }
+
+  #[test]
+  fn file_hashes_roundtrip() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .upsert_file_hashes(&[
+        ("src/lib.rs".to_owned(), "hash1".to_owned()),
+        ("src/main.rs".to_owned(), "hash2".to_owned()),
+      ])
+      .unwrap();
+
+    let hashes = store.all_file_hashes().unwrap();
+    assert_eq!(hashes.len(), 2);
+    assert_eq!(hashes.get("src/lib.rs"), Some(&"hash1".to_owned()));
+
+    store.delete_file_hashes(&["src/main.rs".to_owned()]).unwrap();
+    let hashes = store.all_file_hashes().unwrap();
+    assert_eq!(hashes.len(), 1);
+
+    let _ = fs::remove_file(&path);
+  }
+
+  #[test]
+  fn delete_by_paths_cascades_edges() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+
+    let result = ExtractResult {
+      nodes: vec![
+        Node {
+          id: "fn:demo::a".to_owned(),
+          kind: "fn".to_owned(),
+          name: Some("a".to_owned()),
+          path: Some("src/a.rs".to_owned()),
+        },
+        Node {
+          id: "fn:demo::b".to_owned(),
+          kind: "fn".to_owned(),
+          name: Some("b".to_owned()),
+          path: Some("src/b.rs".to_owned()),
+        },
+      ],
+      edges: vec![Edge {
+        src: "fn:demo::a".to_owned(),
+        dst: "fn:demo::b".to_owned(),
+        kind: "CALLS".to_owned(),
+        confidence: 0.9,
+      }],
+    };
+
+    let mut store = GraphStore::open(&path).unwrap();
+    store.replace_all(&result, "rust-core").unwrap();
+    store
+      .delete_by_paths(&["src/a.rs".to_owned()])
+      .unwrap();
+
+    assert_eq!(store.node_count().unwrap(), 1);
+    assert_eq!(store.edge_count().unwrap(), 0);
+    assert!(store.get_node("fn:demo::b").unwrap().is_some());
+
+    let _ = fs::remove_file(&path);
+  }
+
+  #[test]
+  fn upsert_graph_updates_existing() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+
+    let mut store = GraphStore::open(&path).unwrap();
+    store.replace_all(&sample_result(), "rust-core").unwrap();
+
+    let updated = ExtractResult {
+      nodes: vec![Node {
+        id: "fn:demo::a".to_owned(),
+        kind: "fn".to_owned(),
+        name: Some("a_renamed".to_owned()),
+        path: Some("src/lib.rs".to_owned()),
+      }],
+      edges: vec![],
+    };
+    store.upsert_graph(&updated, "rust-core").unwrap();
+
+    let node = store.get_node("fn:demo::a").unwrap().unwrap();
+    assert_eq!(node.name, Some("a_renamed".to_owned()));
+    assert_eq!(store.node_count().unwrap(), 2);
+
+    let _ = fs::remove_file(&path);
+  }
+
+  #[test]
+  fn v1_schema_migrates_to_v2() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+      "
+      CREATE TABLE schema_version (version INTEGER NOT NULL);
+      INSERT INTO schema_version (version) VALUES (1);
+      CREATE TABLE nodes (
+        id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        name TEXT,
+        path TEXT
+      );
+      CREATE TABLE edges (
+        src TEXT NOT NULL,
+        dst TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        confidence REAL NOT NULL,
+        source_extractor TEXT,
+        PRIMARY KEY (src, dst, kind)
+      );
+      ",
+    )
+    .unwrap();
+    conn.close().unwrap();
+
+    let store = GraphStore::open(&path).unwrap();
+    let hashes = store.all_file_hashes().unwrap();
+    assert!(hashes.is_empty());
+
+    let _ = fs::remove_file(&path);
+  }
+
+  #[test]
+  fn nodes_with_paths_and_edges_touching() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+
+    let mut store = GraphStore::open(&path).unwrap();
+    store.replace_all(&sample_result(), "rust-core").unwrap();
+
+    let nodes = store.nodes_with_paths(&["src/lib.rs".to_owned()]).unwrap();
+    assert_eq!(nodes.len(), 2);
+
+    let ids: Vec<String> = nodes.iter().map(|n| n.id.clone()).collect();
+    let edges = store.edges_touching_nodes(&ids).unwrap();
+    assert_eq!(edges.len(), 1);
 
     let _ = fs::remove_file(&path);
   }

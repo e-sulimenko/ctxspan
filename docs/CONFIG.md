@@ -109,13 +109,17 @@ ctxspan stats
 
 ---
 
-## Поля v0.2+ (зарезервировано)
+## Поля v0.2+
 
 ```yaml
-# extractors: [pg-queries, mongodb-queries, env-vars]
-# index: { incremental: true }
+index:
+  incremental: true   # default; skip unchanged files on re-index
+
+# extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars]
 # mcp: { result_limit: 50 }
 ```
+
+`index --force` на CLI игнорирует hash-кэш и пересобирает граф полностью.
 
 ---
 

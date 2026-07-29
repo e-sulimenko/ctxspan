@@ -99,7 +99,12 @@ impl Extractor for RustExtractor {
       }
     }
 
-    let known_ids: HashSet<String> = nodes.iter().map(|n| n.id.clone()).collect();
+    let known_ids: HashSet<String> = ctx
+      .seed_nodes
+      .iter()
+      .map(|n| n.id.clone())
+      .chain(nodes.iter().map(|n| n.id.clone()))
+      .collect();
 
     for relative in &ctx.files {
       let absolute = repo_root.join(relative);
@@ -131,7 +136,19 @@ impl Extractor for RustExtractor {
       }
     }
 
-    let call_index = CallIndex::build(&nodes, &edges);
+    let call_nodes: Vec<Node> = ctx
+      .seed_nodes
+      .iter()
+      .cloned()
+      .chain(nodes.iter().cloned())
+      .collect();
+    let call_edges: Vec<Edge> = ctx
+      .seed_edges
+      .iter()
+      .cloned()
+      .chain(edges.iter().cloned())
+      .collect();
+    let call_index = CallIndex::build(&call_nodes, &call_edges);
 
     for relative in &ctx.files {
       let absolute = repo_root.join(relative);

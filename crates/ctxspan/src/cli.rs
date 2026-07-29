@@ -5,8 +5,8 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use ctxspan_config::{default_config_path, Config, CTXSPAN_DIR};
 use ctxspan_core::{
-  indexer, GoldenGraph, GraphQuery, GraphStore, DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH,
-  MAX_NEIGHBORS_DEPTH,
+  indexer, GoldenGraph, GraphQuery, GraphStore, IndexOptions, DEFAULT_LIMIT,
+  DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
 use ctxspan_extract_rust::RustExtractor;
 
@@ -41,6 +41,9 @@ pub enum Command {
     /// Repository root (optional; config root is used when omitted)
     #[arg(default_value = ".")]
     path: PathBuf,
+    /// Full rebuild; ignore incremental file hash cache
+    #[arg(long, short)]
+    force: bool,
   },
   /// Find a symbol by name
   Find { name: String },
@@ -87,7 +90,7 @@ pub fn run() -> Result<()> {
       let config_path = resolve_config_path(cli.config.clone(), &cwd);
 
       match other {
-        Command::Index { path } => run_index(&config_path, path),
+        Command::Index { path, force } => run_index(&config_path, path, *force),
         Command::Find { name } => run_find(&config_path, name),
         Command::Callers { name } => run_callers(&config_path, name),
         Command::Callees { name } => run_callees(&config_path, name),
@@ -198,13 +201,15 @@ fn run_check(config_path: &Path, golden_path: &Path) -> Result<()> {
   }
 }
 
-fn run_index(config_path: &PathBuf, path: &PathBuf) -> Result<()> {
+fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
   if !config_path.exists() {
     bail!(
       "config not found at {}; run `ctxspan init` first",
       config_path.display()
     );
   }
+
+  let start = std::time::Instant::now();
 
   let config = Config::load(config_path)?;
   let repo_root = if path.as_os_str() == "." {
@@ -216,12 +221,20 @@ fn run_index(config_path: &PathBuf, path: &PathBuf) -> Result<()> {
 
   let plan = indexer::plan(&repo_root, &config.ignore)?;
   let graph_path = config.graph_db_path(config_path);
-  let result = indexer::run(&plan, &[&RustExtractor], &graph_path)?;
+  let options = IndexOptions {
+    force,
+    incremental: config.index.incremental,
+  };
+  let report = indexer::run(&plan, &[&RustExtractor], &graph_path, options)?;
+  let elapsed_ms = start.elapsed().as_millis();
+
   println!(
-    "Indexed {} files, {} nodes, {} edges → {}",
-    plan.files.len(),
-    result.nodes.len(),
-    result.edges.len(),
+    "Indexed {} files (skipped {}), {} nodes, {} edges in {} ms → {}",
+    report.files_indexed,
+    report.files_skipped,
+    report.nodes,
+    report.edges,
+    elapsed_ms,
     graph_path.display()
   );
   Ok(())

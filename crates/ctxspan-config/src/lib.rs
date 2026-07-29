@@ -13,6 +13,24 @@ pub use paths::{
 pub const CONFIG_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct IndexConfig {
+  #[serde(default = "default_incremental")]
+  pub incremental: bool,
+}
+
+fn default_incremental() -> bool {
+  true
+}
+
+impl Default for IndexConfig {
+  fn default() -> Self {
+    Self {
+      incremental: default_incremental(),
+    }
+  }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Config {
   pub version: u32,
   #[serde(default = "default_root")]
@@ -21,6 +39,8 @@ pub struct Config {
   pub ignore: Vec<String>,
   #[serde(default = "default_languages")]
   pub languages: Vec<String>,
+  #[serde(default)]
+  pub index: IndexConfig,
 }
 
 fn default_root() -> PathBuf {
@@ -49,6 +69,7 @@ impl Config {
         format!("{}/", paths::CTXSPAN_DIR),
       ],
       languages: default_languages(),
+      index: IndexConfig::default(),
     }
   }
 
@@ -128,6 +149,7 @@ mod tests {
 
     let loaded = Config::load(&config_path).unwrap();
     assert_eq!(loaded.version, 1);
+    assert_eq!(loaded.index.incremental, true);
     assert_eq!(loaded.root, PathBuf::from(".."));
     assert!(loaded.ignore.iter().any(|i| i.contains(".ctxspan")));
 

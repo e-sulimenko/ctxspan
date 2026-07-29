@@ -8,6 +8,8 @@ use crate::graph::{Edge, Node};
 pub struct ExtractContext {
   pub repo_root: PathBuf,
   pub files: Vec<PathBuf>,
+  pub seed_nodes: Vec<Node>,
+  pub seed_edges: Vec<Edge>,
 }
 
 impl ExtractContext {
@@ -15,6 +17,22 @@ impl ExtractContext {
     Self {
       repo_root: repo_root.into(),
       files,
+      seed_nodes: Vec::new(),
+      seed_edges: Vec::new(),
+    }
+  }
+
+  pub fn with_seed(
+    repo_root: impl Into<PathBuf>,
+    files: Vec<PathBuf>,
+    seed_nodes: Vec<Node>,
+    seed_edges: Vec<Edge>,
+  ) -> Self {
+    Self {
+      repo_root: repo_root.into(),
+      files,
+      seed_nodes,
+      seed_edges,
     }
   }
 }
