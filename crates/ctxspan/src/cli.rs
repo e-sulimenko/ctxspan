@@ -1,10 +1,10 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use ctxspan_config::{default_config_path, Config, CTXSPAN_DIR};
-use ctxspan_core::indexer;
+use ctxspan_core::{indexer, GraphQuery, DEFAULT_LIMIT};
 use ctxspan_extract_rust::RustExtractor;
 
 #[derive(Parser)]
@@ -72,33 +72,65 @@ pub fn run() -> Result<()> {
     }
     other => {
       let config_path = resolve_config_path(cli.config.clone(), &cwd);
-      let config_hint = config_path.display().to_string();
-      let graph_hint = if config_path.exists() {
-        Config::load(&config_path)
-          .map(|c| c.graph_db_path(&config_path).display().to_string())
-          .unwrap_or_else(|_| format!("{CTXSPAN_DIR}/graph.db"))
-      } else {
-        format!("{CTXSPAN_DIR}/graph.db (run `ctxspan init` first)")
-      };
 
       match other {
         Command::Index { path } => run_index(&config_path, path),
-        Command::Find { name } => stub("find", &format!("name={name}, config={config_hint}")),
-        Command::Callers { name } => stub("callers", &format!("name={name}, config={config_hint}")),
-        Command::Callees { name } => stub("callees", &format!("name={name}, config={config_hint}")),
-        Command::References { name } => {
-          stub("references", &format!("name={name}, config={config_hint}"))
-        }
-        Command::Stats => stub(
-          "stats",
-          &format!("config={config_hint}, graph={graph_hint}"),
-        ),
+        Command::Find { name } => run_find(&config_path, name),
+        Command::Callers { name } => run_callers(&config_path, name),
+        Command::Callees { name } => run_callees(&config_path, name),
+        Command::References { name } => run_references(&config_path, name),
+        Command::Stats => run_stats(&config_path),
         Command::Serve => ctxspan_mcp::serve(),
-        Command::Check { file } => stub("check", &format!("file={file:?}, config={config_hint}")),
+        Command::Check { file } => {
+          let config_hint = config_path.display().to_string();
+          stub("check", &format!("file={file:?}, config={config_hint}"))
+        }
         Command::Init { .. } => unreachable!(),
       }
     }
   }
+}
+
+fn open_graph(config_path: &Path) -> Result<GraphQuery> {
+  if !config_path.exists() {
+    bail!(
+      "config not found at {}; run `ctxspan init` first",
+      config_path.display()
+    );
+  }
+  let config = Config::load(config_path)?;
+  let graph_path = config.graph_db_path(config_path);
+  GraphQuery::open(&graph_path)
+}
+
+fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
+  println!("{}", serde_json::to_string(value)?);
+  Ok(())
+}
+
+fn run_find(config_path: &Path, name: &str) -> Result<()> {
+  let query = open_graph(config_path)?;
+  print_json(&query.find(name, DEFAULT_LIMIT)?)
+}
+
+fn run_callers(config_path: &Path, name: &str) -> Result<()> {
+  let query = open_graph(config_path)?;
+  print_json(&query.callers(name, DEFAULT_LIMIT)?)
+}
+
+fn run_callees(config_path: &Path, name: &str) -> Result<()> {
+  let query = open_graph(config_path)?;
+  print_json(&query.callees(name, DEFAULT_LIMIT)?)
+}
+
+fn run_references(config_path: &Path, name: &str) -> Result<()> {
+  let query = open_graph(config_path)?;
+  print_json(&query.references(name, DEFAULT_LIMIT)?)
+}
+
+fn run_stats(config_path: &Path) -> Result<()> {
+  let query = open_graph(config_path)?;
+  print_json(&query.stats()?)
 }
 
 fn run_index(config_path: &PathBuf, path: &PathBuf) -> Result<()> {

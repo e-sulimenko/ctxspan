@@ -1,0 +1,414 @@
+use std::path::Path;
+
+use anyhow::{bail, Context, Result};
+use serde::Serialize;
+
+use crate::graph::Node;
+use crate::store::{EdgeDirection, GraphStore, IncidentEdge};
+
+pub const DEFAULT_LIMIT: usize = 50;
+
+pub struct GraphQuery {
+  store: GraphStore,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct NodeRef {
+  pub id: String,
+  pub kind: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct EdgeRef {
+  pub id: String,
+  pub kind: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub path: Option<String>,
+  pub edge_kind: String,
+  pub direction: String,
+  pub confidence: f32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct FindResponse {
+  pub query: String,
+  pub partial: bool,
+  pub matches: Vec<NodeRef>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SymbolResponse {
+  pub symbol: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub resolved_id: Option<String>,
+  pub partial: bool,
+  #[serde(skip_serializing_if = "Vec::is_empty")]
+  pub candidates: Vec<NodeRef>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct CallersResponse {
+  #[serde(flatten)]
+  pub symbol: SymbolResponse,
+  pub callers: Vec<NodeRef>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct CalleesResponse {
+  #[serde(flatten)]
+  pub symbol: SymbolResponse,
+  pub callees: Vec<NodeRef>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ReferencesResponse {
+  #[serde(flatten)]
+  pub symbol: SymbolResponse,
+  pub references: Vec<EdgeRef>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct StatsResponse {
+  pub total_nodes: usize,
+  pub total_edges: usize,
+  pub nodes: std::collections::HashMap<String, usize>,
+  pub edges: std::collections::HashMap<String, usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ResolveResult {
+  Unique(String),
+  Ambiguous(Vec<Node>),
+  NotFound,
+}
+
+impl GraphQuery {
+  pub fn open(path: &Path) -> Result<Self> {
+    if !path.is_file() {
+      bail!(
+        "graph database not found at {}; run `ctxspan index` first",
+        path.display()
+      );
+    }
+    let store = GraphStore::open(path)
+      .with_context(|| format!("open graph database {}", path.display()))?;
+    Ok(Self { store })
+  }
+
+  pub fn find(&self, name: &str, limit: usize) -> Result<FindResponse> {
+    let total = self.store.count_matching_nodes(name)?;
+    let matches = self
+      .store
+      .find_nodes(name, limit)?
+      .into_iter()
+      .map(node_ref)
+      .collect();
+    Ok(FindResponse {
+      query: name.to_owned(),
+      partial: total > limit,
+      matches,
+    })
+  }
+
+  pub fn callers(&self, name: &str, limit: usize) -> Result<CallersResponse> {
+    let resolved = resolve_symbol(&self.store, name)?;
+    let symbol = symbol_response(name, &resolved);
+    let callers = match resolved {
+      ResolveResult::Unique(id) => self
+        .store
+        .edges_in(&id, "CALLS")?
+        .into_iter()
+        .take(limit)
+        .map(|(_, node)| node_ref(node))
+        .collect(),
+      _ => Vec::new(),
+    };
+    Ok(CallersResponse { symbol, callers })
+  }
+
+  pub fn callees(&self, name: &str, limit: usize) -> Result<CalleesResponse> {
+    let resolved = resolve_symbol(&self.store, name)?;
+    let symbol = symbol_response(name, &resolved);
+    let callees = match resolved {
+      ResolveResult::Unique(id) => self
+        .store
+        .edges_out(&id, "CALLS")?
+        .into_iter()
+        .take(limit)
+        .map(|(_, node)| node_ref(node))
+        .collect(),
+      _ => Vec::new(),
+    };
+    Ok(CalleesResponse { symbol, callees })
+  }
+
+  pub fn references(&self, name: &str, limit: usize) -> Result<ReferencesResponse> {
+    let resolved = resolve_symbol(&self.store, name)?;
+    let symbol = symbol_response(name, &resolved);
+    let references = match resolved {
+      ResolveResult::Unique(id) => self
+        .store
+        .incident_edges(&id, &["DEFINES"])?
+        .into_iter()
+        .take(limit)
+        .map(edge_ref)
+        .collect(),
+      _ => Vec::new(),
+    };
+    Ok(ReferencesResponse {
+      symbol,
+      references,
+    })
+  }
+
+  pub fn stats(&self) -> Result<StatsResponse> {
+    let stats = self.store.stats()?;
+    Ok(StatsResponse {
+      total_nodes: stats.total_nodes,
+      total_edges: stats.total_edges,
+      nodes: stats.nodes_by_kind,
+      edges: stats.edges_by_kind,
+    })
+  }
+}
+
+fn resolve_symbol(store: &GraphStore, name: &str) -> Result<ResolveResult> {
+  if let Some(node) = store.get_node(name)? {
+    return Ok(ResolveResult::Unique(node.id));
+  }
+
+  let matches = store.find_nodes(name, DEFAULT_LIMIT + 1)?;
+  match matches.len() {
+    0 => Ok(ResolveResult::NotFound),
+    1 => Ok(ResolveResult::Unique(matches[0].id.clone())),
+    _ => Ok(ResolveResult::Ambiguous(matches)),
+  }
+}
+
+fn symbol_response(name: &str, resolved: &ResolveResult) -> SymbolResponse {
+  match resolved {
+    ResolveResult::Unique(id) => SymbolResponse {
+      symbol: name.to_owned(),
+      resolved_id: Some(id.clone()),
+      partial: false,
+      candidates: Vec::new(),
+    },
+    ResolveResult::NotFound => SymbolResponse {
+      symbol: name.to_owned(),
+      resolved_id: None,
+      partial: false,
+      candidates: Vec::new(),
+    },
+    ResolveResult::Ambiguous(nodes) => SymbolResponse {
+      symbol: name.to_owned(),
+      resolved_id: None,
+      partial: true,
+      candidates: nodes.iter().cloned().map(node_ref).collect(),
+    },
+  }
+}
+
+fn node_ref(node: Node) -> NodeRef {
+  NodeRef {
+    id: node.id,
+    kind: node.kind,
+    name: node.name,
+    path: node.path,
+  }
+}
+
+fn edge_ref(incident: IncidentEdge) -> EdgeRef {
+  EdgeRef {
+    id: incident.neighbor.id,
+    kind: incident.neighbor.kind,
+    name: incident.neighbor.name,
+    path: incident.neighbor.path,
+    edge_kind: incident.edge.kind,
+    direction: match incident.direction {
+      EdgeDirection::In => "in".to_owned(),
+      EdgeDirection::Out => "out".to_owned(),
+    },
+    confidence: incident.edge.confidence,
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use crate::extractor::ExtractResult;
+  use crate::graph::{Edge, Node};
+  use std::fs;
+  use std::time::{SystemTime, UNIX_EPOCH};
+
+  fn temp_db_path() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!(
+      "ctxspan-query-{}-{}",
+      std::process::id(),
+      SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ))
+  }
+
+  fn sample_graph() -> ExtractResult {
+    ExtractResult {
+      nodes: vec![
+        Node {
+          id: "mod:demo".to_owned(),
+          kind: "mod".to_owned(),
+          name: Some("demo".to_owned()),
+          path: Some("src/lib.rs".to_owned()),
+        },
+        Node {
+          id: "fn:demo::a".to_owned(),
+          kind: "fn".to_owned(),
+          name: Some("a".to_owned()),
+          path: Some("src/lib.rs".to_owned()),
+        },
+        Node {
+          id: "fn:demo::b".to_owned(),
+          kind: "fn".to_owned(),
+          name: Some("b".to_owned()),
+          path: Some("src/lib.rs".to_owned()),
+        },
+        Node {
+          id: "fn:demo::helper".to_owned(),
+          kind: "fn".to_owned(),
+          name: Some("helper".to_owned()),
+          path: Some("src/other.rs".to_owned()),
+        },
+        Node {
+          id: "fn:other::helper".to_owned(),
+          kind: "fn".to_owned(),
+          name: Some("helper".to_owned()),
+          path: Some("src/more.rs".to_owned()),
+        },
+      ],
+      edges: vec![
+        Edge {
+          src: "mod:demo".to_owned(),
+          dst: "fn:demo::a".to_owned(),
+          kind: "DEFINES".to_owned(),
+          confidence: 1.0,
+        },
+        Edge {
+          src: "fn:demo::a".to_owned(),
+          dst: "fn:demo::b".to_owned(),
+          kind: "CALLS".to_owned(),
+          confidence: 0.9,
+        },
+        Edge {
+          src: "mod:demo".to_owned(),
+          dst: "fn:demo::helper".to_owned(),
+          kind: "IMPORTS".to_owned(),
+          confidence: 0.85,
+        },
+      ],
+    }
+  }
+
+  fn setup_query() -> (std::path::PathBuf, GraphQuery) {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store.replace_all(&sample_graph(), "test").unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+    (path, query)
+  }
+
+  #[test]
+  fn find_by_short_name_and_full_id() {
+    let (path, query) = setup_query();
+
+    let by_name = query.find("b", DEFAULT_LIMIT).unwrap();
+    assert_eq!(by_name.matches.len(), 1);
+    assert_eq!(by_name.matches[0].id, "fn:demo::b");
+    assert!(!by_name.partial);
+
+    let by_id = query.find("fn:demo::a", DEFAULT_LIMIT).unwrap();
+    assert_eq!(by_id.matches.len(), 1);
+    assert_eq!(by_id.matches[0].id, "fn:demo::a");
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn find_ambiguous_sets_partial() {
+    let (path, query) = setup_query();
+
+    let result = query.find("helper", DEFAULT_LIMIT).unwrap();
+    assert_eq!(result.matches.len(), 2);
+    assert!(!result.partial);
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn callers_and_callees() {
+    let (path, query) = setup_query();
+
+    let callers = query.callers("b", DEFAULT_LIMIT).unwrap();
+    assert_eq!(callers.symbol.resolved_id.as_deref(), Some("fn:demo::b"));
+    assert_eq!(callers.callers.len(), 1);
+    assert_eq!(callers.callers[0].id, "fn:demo::a");
+
+    let callees = query.callees("a", DEFAULT_LIMIT).unwrap();
+    assert_eq!(callees.callees.len(), 1);
+    assert_eq!(callees.callees[0].id, "fn:demo::b");
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn ambiguous_symbol_returns_candidates_without_edges() {
+    let (path, query) = setup_query();
+
+    let callers = query.callers("helper", DEFAULT_LIMIT).unwrap();
+    assert!(callers.symbol.partial);
+    assert_eq!(callers.symbol.candidates.len(), 2);
+    assert!(callers.callers.is_empty());
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn references_excludes_defines() {
+    let (path, query) = setup_query();
+
+    let refs = query.references("a", DEFAULT_LIMIT).unwrap();
+    assert!(
+      refs
+        .references
+        .iter()
+        .all(|r| r.edge_kind != "DEFINES")
+    );
+    assert!(
+      refs
+        .references
+        .iter()
+        .any(|r| r.edge_kind == "CALLS" && r.direction == "out")
+    );
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn stats_counts() {
+    let (path, query) = setup_query();
+
+    let stats = query.stats().unwrap();
+    assert_eq!(stats.total_nodes, 5);
+    assert_eq!(stats.total_edges, 3);
+    assert_eq!(stats.nodes.get("fn"), Some(&4));
+    assert_eq!(stats.edges.get("CALLS"), Some(&1));
+
+    let _ = fs::remove_file(path);
+  }
+}

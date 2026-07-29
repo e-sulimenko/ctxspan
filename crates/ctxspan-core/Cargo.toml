@@ -9,4 +9,5 @@ license.workspace = true
 anyhow.workspace = true
 ignore.workspace = true
 rusqlite.workspace = true
+serde.workspace = true
 thiserror.workspace = true

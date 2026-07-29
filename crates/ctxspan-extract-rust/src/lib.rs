@@ -12,6 +12,7 @@ use std::fs;
 use anyhow::{Context, Result};
 use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
 
+use crate::calls::{extract_calls, CallIndex};
 use crate::imports::extract_imports;
 use crate::module::{file_id, mod_id, mod_segments_from_file};
 use crate::parse::parse_source;

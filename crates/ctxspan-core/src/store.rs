@@ -4,9 +4,33 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection};
 
+use std::collections::HashMap;
+
 use crate::extractor::ExtractResult;
+use crate::graph::{Edge, Node};
 
 pub const SCHEMA_VERSION: i32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EdgeDirection {
+  In,
+  Out,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct IncidentEdge {
+  pub edge: Edge,
+  pub neighbor: Node,
+  pub direction: EdgeDirection,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GraphStats {
+  pub nodes_by_kind: HashMap<String, usize>,
+  pub edges_by_kind: HashMap<String, usize>,
+  pub total_nodes: usize,
+  pub total_edges: usize,
+}
 
 pub struct GraphStore {
   conn: Connection,
@@ -128,6 +152,180 @@ impl GraphStore {
       .query_row("SELECT COUNT(*) FROM edges", [], |row| row.get(0))?;
     Ok(count as usize)
   }
+
+  pub fn get_node(&self, id: &str) -> Result<Option<Node>> {
+    let mut stmt = self.conn.prepare(
+      "SELECT id, kind, name, path FROM nodes WHERE id = ?1",
+    )?;
+    let mut rows = stmt.query([id])?;
+    if let Some(row) = rows.next()? {
+      return Ok(Some(row_to_node(row)?));
+    }
+    Ok(None)
+  }
+
+  /// Find nodes by exact id, name, or last qualifier segment. Returns up to `limit` rows.
+  pub fn find_nodes(&self, name: &str, limit: usize) -> Result<Vec<Node>> {
+    let pattern = format!("%::{name}");
+    let mut stmt = self.conn.prepare(
+      "SELECT id, kind, name, path FROM nodes
+       WHERE id = ?1 OR name = ?1 OR id LIKE ?2
+       ORDER BY id
+       LIMIT ?3",
+    )?;
+    let mut rows = stmt.query(params![name, pattern, limit as i64])?;
+    let mut nodes = Vec::new();
+    while let Some(row) = rows.next()? {
+      nodes.push(row_to_node(row)?);
+    }
+    Ok(nodes)
+  }
+
+  pub fn count_matching_nodes(&self, name: &str) -> Result<usize> {
+    let pattern = format!("%::{name}");
+    let count: i64 = self.conn.query_row(
+      "SELECT COUNT(*) FROM nodes WHERE id = ?1 OR name = ?1 OR id LIKE ?2",
+      params![name, pattern],
+      |row| row.get(0),
+    )?;
+    Ok(count as usize)
+  }
+
+  pub fn edges_in(&self, dst: &str, kind: &str) -> Result<Vec<(Edge, Node)>> {
+    let mut stmt = self.conn.prepare(
+      "SELECT e.src, e.dst, e.kind, e.confidence, n.id, n.kind, n.name, n.path
+       FROM edges e
+       JOIN nodes n ON n.id = e.src
+       WHERE e.dst = ?1 AND e.kind = ?2
+       ORDER BY e.src",
+    )?;
+    let mut rows = stmt.query(params![dst, kind])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+      out.push((row_to_edge(row)?, row_to_neighbor_node(row, 4)?));
+    }
+    Ok(out)
+  }
+
+  pub fn edges_out(&self, src: &str, kind: &str) -> Result<Vec<(Edge, Node)>> {
+    let mut stmt = self.conn.prepare(
+      "SELECT e.src, e.dst, e.kind, e.confidence, n.id, n.kind, n.name, n.path
+       FROM edges e
+       JOIN nodes n ON n.id = e.dst
+       WHERE e.src = ?1 AND e.kind = ?2
+       ORDER BY e.dst",
+    )?;
+    let mut rows = stmt.query(params![src, kind])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+      out.push((row_to_edge(row)?, row_to_neighbor_node(row, 4)?));
+    }
+    Ok(out)
+  }
+
+  pub fn incident_edges(
+    &self,
+    id: &str,
+    exclude_kinds: &[&str],
+  ) -> Result<Vec<IncidentEdge>> {
+    let mut out = Vec::new();
+
+    let mut stmt_in = self.conn.prepare(
+      "SELECT e.src, e.dst, e.kind, e.confidence, n.id, n.kind, n.name, n.path
+       FROM edges e
+       JOIN nodes n ON n.id = e.src
+       WHERE e.dst = ?1
+       ORDER BY e.kind, e.src",
+    )?;
+    let mut rows_in = stmt_in.query([id])?;
+    while let Some(row) = rows_in.next()? {
+      let edge = row_to_edge(&row)?;
+      if exclude_kinds.contains(&edge.kind.as_str()) {
+        continue;
+      }
+      out.push(IncidentEdge {
+        edge,
+        neighbor: row_to_neighbor_node(&row, 4)?,
+        direction: EdgeDirection::In,
+      });
+    }
+
+    let mut stmt_out = self.conn.prepare(
+      "SELECT e.src, e.dst, e.kind, e.confidence, n.id, n.kind, n.name, n.path
+       FROM edges e
+       JOIN nodes n ON n.id = e.dst
+       WHERE e.src = ?1
+       ORDER BY e.kind, e.dst",
+    )?;
+    let mut rows_out = stmt_out.query([id])?;
+    while let Some(row) = rows_out.next()? {
+      let edge = row_to_edge(&row)?;
+      if exclude_kinds.contains(&edge.kind.as_str()) {
+        continue;
+      }
+      out.push(IncidentEdge {
+        edge,
+        neighbor: row_to_neighbor_node(&row, 4)?,
+        direction: EdgeDirection::Out,
+      });
+    }
+
+    Ok(out)
+  }
+
+  pub fn stats(&self) -> Result<GraphStats> {
+    let mut nodes_by_kind = HashMap::new();
+    let mut stmt = self.conn.prepare("SELECT kind, COUNT(*) FROM nodes GROUP BY kind")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+      let kind: String = row.get(0)?;
+      let count: i64 = row.get(1)?;
+      nodes_by_kind.insert(kind, count as usize);
+    }
+
+    let mut edges_by_kind = HashMap::new();
+    let mut stmt = self.conn.prepare("SELECT kind, COUNT(*) FROM edges GROUP BY kind")?;
+    let mut rows = stmt.query([])?;
+    while let Some(row) = rows.next()? {
+      let kind: String = row.get(0)?;
+      let count: i64 = row.get(1)?;
+      edges_by_kind.insert(kind, count as usize);
+    }
+
+    Ok(GraphStats {
+      total_nodes: self.node_count()?,
+      total_edges: self.edge_count()?,
+      nodes_by_kind,
+      edges_by_kind,
+    })
+  }
+}
+
+fn row_to_node(row: &rusqlite::Row<'_>) -> Result<Node> {
+  Ok(Node {
+    id: row.get(0)?,
+    kind: row.get(1)?,
+    name: row.get(2)?,
+    path: row.get(3)?,
+  })
+}
+
+fn row_to_edge(row: &rusqlite::Row<'_>) -> Result<Edge> {
+  Ok(Edge {
+    src: row.get(0)?,
+    dst: row.get(1)?,
+    kind: row.get(2)?,
+    confidence: row.get(3)?,
+  })
+}
+
+fn row_to_neighbor_node(row: &rusqlite::Row<'_>, offset: usize) -> Result<Node> {
+  Ok(Node {
+    id: row.get(offset)?,
+    kind: row.get(offset + 1)?,
+    name: row.get(offset + 2)?,
+    path: row.get(offset + 3)?,
+  })
 }
 
 #[cfg(test)]

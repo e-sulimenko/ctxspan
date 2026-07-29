@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-07-29  
 **Текущая версия:** v0.1 (в разработке)  
-**Фаза:** CALLS + SQLite готовы → query API (find / callers / stats)
+**Фаза:** query API готов → fixtures + golden check
 
 ---
 
@@ -28,6 +28,7 @@
 - [x] **CALLS:** best-effort прямые вызовы `foo()`, `crate::path::fn()` в `function_item`
 - [x] **SQLite:** `GraphStore` (schema v1), `indexer::run` → `.ctxspan/graph.db`
 - [x] **`ctxspan index`** — discovery + extract + persist, отчёт с путём к DB
+- [x] **Query API:** `GraphQuery` — `find`, `callers`, `callees`, `references`, `stats` (JSON, limit 50)
 - [x] `cargo test --workspace`
 
 ---
@@ -48,14 +49,14 @@ _Ничего._
 | 4 | Обход файлов + `.gitignore` | ✅ |
 | 5 | tree-sitter Rust → узлы + IMPORTS | ✅ |
 | 6 | CALLS + SQLite schema | ✅ |
-| 7 | find / callers / callees / references / stats | ⬜ |
+| 7 | find / callers / callees / references / stats | ✅ |
 | 8 | fixtures/rust-mini + golden + check | ⬜ |
 | 9 | petgraph + neighbors | ⬜ |
 | 10 | rmcp serve + MCP tools | ⬜ |
 | 11 | Dogfooding mini-redis | ⬜ |
 | 12 | README install, LICENSE | ⬜ |
 
-**Ближайшая задача:** **7** — query API: `find`, `callers`, `callees`, `references`, `stats` из SQLite.
+**Ближайшая задача:** **8** — `fixtures/rust-mini` + golden JSON + `ctxspan check`.
 
 ---
 
@@ -71,6 +72,8 @@ _Ничего._
 | IMPORTS | `use crate::…` / `mod child;` в пределах repo; внешние crate — пропуск |
 | CALLS | same-mod `0.90`, import `0.85`, explicit path `0.95`; method/macro/external — skip |
 | SQLite | schema v1, full replace при index; `rusqlite` bundled |
+| Query API | SQL read из `GraphStore`; resolve по id/name/last segment; `partial` при неоднозначности |
+| `references` v0.1 | инцидентные рёбра кроме `DEFINES` (REFERENCES extractor — позже) |
 | Масштаб `serve` | v0.1: full load; A→B→C по метрикам — [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-) |
 
 ---
@@ -79,11 +82,11 @@ _Ничего._
 
 **Дата:** 2026-07-29
 
-- `ctxspan-core`: `GraphStore` (SQLite schema v1), `indexer::run` (extract + persist)
-- `ctxspan-extract-rust`: `calls.rs`, `CallIndex`, pass 2 для CALLS
-- `ctxspan index` пишет `.ctxspan/graph.db`, выводит путь к DB
-- Unit-тесты: GraphStore roundtrip, 5 сценариев CALLS
-- Зависимость `rusqlite` в workspace
+- `ctxspan-core`: read-методы `GraphStore`, модуль `query::GraphQuery`
+- CLI: `find`, `callers`, `callees`, `references`, `stats` → JSON на stdout
+- Resolve символов: exact id, name, last qualifier; ambiguous → `partial` + `candidates`
+- Unit-тесты query (6 сценариев); ручная проверка на graph-ai repo
+- Зависимости: `serde_json` в workspace
 
 ---
 
@@ -91,6 +94,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-29 | Query API: find / callers / callees / references / stats |
 | 2026-07-29 | CALLS + SQLite graph.db |
 | 2026-07-29 | tree-sitter Rust extractor + IMPORTS |
 | 2026-07-29 | OQ-22 масштабирование serve |
