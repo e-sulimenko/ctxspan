@@ -7,4 +7,9 @@ license.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+ctxspan-config = { path = "../ctxspan-config" }
 ctxspan-core = { path = "../ctxspan-core" }
+rmcp.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true

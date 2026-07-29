@@ -369,6 +369,7 @@ Open core не планируем без traction.
 | N-7 | MCP: rmcp, stdio | 2025-06-26 | Официальный SDK; см. V0.1.md |
 | N-8 | Dogfooding OSS: mini-redis; CI fixture rust-mini | 2025-06-26 | См. V0.1.md |
 | OQ-22 | Масштаб serve: v0.1 full load; A→B→C по триггерам | 2026-07-29 | Открыт; см. раздел Architecture |
+| N-9 | MCP agent UX post-v0.1 (prompts, resources, …) | 2026-07-29 | Отложено; см. раздел N-9 |
 
 ---
 
@@ -396,6 +397,23 @@ Open core не планируем без traction.
 
 ---
 
-### N-6: Спецификация MCP-tools — ⏸ отложено
+### N-6: Спецификация MCP-tools — ⏸ частично закрыто
 
-Черновик не пишем, пока не будет яснее v0.1 API. Библиотека выбрана: **rmcp** (см. [V0.1.md](V0.1.md)).
+v0.1 API зафиксирован (6 tools, JSON как CLI). Подсказки агенту — задача **10b** в [STATUS.md](STATUS.md).  
+Расширения UX — [N-9](#n-9-mcp-agent-ux-post-v01).
+
+---
+
+### N-9: MCP agent UX (post-v0.1) — ⏸ отложено
+
+Не входит в v0.1; не забыть перед/после dogfooding:
+
+| Идея | Зачем |
+|------|-------|
+| **MCP prompts** | Готовые сценарии («impact analysis», «найди entrypoints») |
+| **MCP resources** | Отдавать фрагменты графа / summary без tool call |
+| **User Rules (глобально)** | Подсказка в настройках Cursor для всех репо с ctxspan |
+| **`index` / `check` как MCP tools** | Индекс и golden из агента без shell |
+| **Авто-discovery конфига** | Обход вверх от `cwd` или env `CTXSPAN_CONFIG` (обход бага Cursor `cwd`) |
+
+Связано: [CONFIG.md](CONFIG.md) § MCP, [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-).

@@ -120,6 +120,10 @@ impl GraphQuery {
     Ok(Self { store })
   }
 
+  pub fn store(&self) -> &GraphStore {
+    &self.store
+  }
+
   pub fn find(&self, name: &str, limit: usize) -> Result<FindResponse> {
     let total = self.store.count_matching_nodes(name)?;
     let matches = self
@@ -203,50 +207,61 @@ impl GraphQuery {
     edge_kinds: Option<Vec<String>>,
     limit: usize,
   ) -> Result<NeighborsResponse> {
-    if depth > crate::memory::MAX_NEIGHBORS_DEPTH {
-      anyhow::bail!(
-        "depth {depth} exceeds maximum {}",
-        crate::memory::MAX_NEIGHBORS_DEPTH
-      );
-    }
-
-    let (edge_kind_labels, edge_kind_filter) = effective_edge_kinds(edge_kinds);
-    let resolved = resolve_symbol(&self.store, name)?;
-    let mut symbol = symbol_response(name, &resolved);
-
-    let (nodes, edges, subgraph_partial) = match resolved {
-      ResolveResult::Unique(id) => {
-        let memory = MemoryGraph::from_store(&self.store)?;
-        let subgraph = memory.neighbors(&id, depth, edge_kind_filter.as_ref(), limit)?;
-        (
-          subgraph.nodes.into_iter().map(node_ref).collect(),
-          subgraph
-            .edges
-            .into_iter()
-            .map(|e| SubgraphEdgeRef {
-              src: e.src,
-              dst: e.dst,
-              kind: e.kind,
-              confidence: e.confidence,
-            })
-            .collect(),
-          subgraph.partial,
-        )
-      }
-      _ => (Vec::new(), Vec::new(), false),
-    };
-
-    let partial = symbol.partial || subgraph_partial;
-    symbol.partial = partial;
-
-    Ok(NeighborsResponse {
-      symbol,
-      depth,
-      edge_kinds: edge_kind_labels,
-      nodes,
-      edges,
-    })
+    let memory = MemoryGraph::from_store(&self.store)?;
+    neighbors_with_memory(&self.store, &memory, name, depth, edge_kinds, limit)
   }
+}
+
+pub fn neighbors_with_memory(
+  store: &GraphStore,
+  memory: &MemoryGraph,
+  name: &str,
+  depth: usize,
+  edge_kinds: Option<Vec<String>>,
+  limit: usize,
+) -> Result<NeighborsResponse> {
+  if depth > crate::memory::MAX_NEIGHBORS_DEPTH {
+    anyhow::bail!(
+      "depth {depth} exceeds maximum {}",
+      crate::memory::MAX_NEIGHBORS_DEPTH
+    );
+  }
+
+  let (edge_kind_labels, edge_kind_filter) = effective_edge_kinds(edge_kinds);
+  let resolved = resolve_symbol(store, name)?;
+  let mut symbol = symbol_response(name, &resolved);
+
+  let (nodes, edges, subgraph_partial) = match resolved {
+    ResolveResult::Unique(id) => {
+      let subgraph = memory.neighbors(&id, depth, edge_kind_filter.as_ref(), limit)?;
+      (
+        subgraph.nodes.into_iter().map(node_ref).collect(),
+        subgraph
+          .edges
+          .into_iter()
+          .map(|e| SubgraphEdgeRef {
+            src: e.src,
+            dst: e.dst,
+            kind: e.kind,
+            confidence: e.confidence,
+          })
+          .collect(),
+        subgraph.partial,
+      )
+    }
+    _ => (Vec::new(), Vec::new(), false),
+  };
+
+  let partial = symbol.partial || subgraph_partial;
+  symbol.partial = partial;
+
+  Ok(NeighborsResponse {
+    symbol,
+    depth,
+    edge_kinds: edge_kind_labels,
+    nodes,
+    edges,
+  })
 }
 
 fn resolve_symbol(store: &GraphStore, name: &str) -> Result<ResolveResult> {

@@ -1,0 +1,156 @@
+use std::sync::{Arc, Mutex};
+
+use anyhow::Result;
+use ctxspan_core::{
+  GraphSession, DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH,
+};
+use rmcp::{
+  handler::server::wrapper::Parameters, schemars, tool, tool_handler, tool_router, ServerHandler,
+  ServiceExt,
+};
+
+#[derive(Clone)]
+pub struct CtxspanServer {
+  session: Arc<Mutex<GraphSession>>,
+}
+
+impl CtxspanServer {
+  pub fn new(session: GraphSession) -> Self {
+    Self {
+      session: Arc::new(Mutex::new(session)),
+    }
+  }
+
+  fn with_session<T>(&self, f: impl FnOnce(&GraphSession) -> Result<T>) -> Result<T, String> {
+    let session = self
+      .session
+      .lock()
+      .map_err(|_| "graph session lock poisoned".to_owned())?;
+    f(&session).map_err(|e| e.to_string())
+  }
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct NameParams {
+  #[schemars(description = "Symbol name or node id")]
+  name: String,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct NeighborsParams {
+  #[schemars(description = "Symbol name or node id")]
+  name: String,
+  #[serde(default = "default_neighbors_depth")]
+  #[schemars(description = "Traversal depth in hops (default 2, max 5)")]
+  depth: usize,
+  #[serde(default)]
+  #[schemars(description = "Edge kind filter (default: all except DEFINES)")]
+  edge_kinds: Option<Vec<String>>,
+}
+
+fn default_neighbors_depth() -> usize {
+  DEFAULT_NEIGHBORS_DEPTH
+}
+
+#[tool_router]
+impl CtxspanServer {
+  #[tool(
+    description = "Find Rust symbols by short name or node id (e.g. fn:crate::foo). Use before callers/callees when the exact id is unknown."
+  )]
+  fn find(&self, Parameters(NameParams { name }): Parameters<NameParams>) -> Result<String, String> {
+    self.with_session(|session| {
+      let response = session.find(&name, DEFAULT_LIMIT)?;
+      Ok(serde_json::to_string(&response)?)
+    })
+  }
+
+  #[tool(
+    description = "List functions that CALL this symbol. Prefer over text search for call-graph questions (who depends on X?)."
+  )]
+  fn callers(
+    &self,
+    Parameters(NameParams { name }): Parameters<NameParams>,
+  ) -> Result<String, String> {
+    self.with_session(|session| {
+      let response = session.callers(&name, DEFAULT_LIMIT)?;
+      Ok(serde_json::to_string(&response)?)
+    })
+  }
+
+  #[tool(
+    description = "List functions this symbol CALLS. Use to understand what a function does without reading the whole body."
+  )]
+  fn callees(
+    &self,
+    Parameters(NameParams { name }): Parameters<NameParams>,
+  ) -> Result<String, String> {
+    self.with_session(|session| {
+      let response = session.callees(&name, DEFAULT_LIMIT)?;
+      Ok(serde_json::to_string(&response)?)
+    })
+  }
+
+  #[tool(
+    description = "List incident edges to/from a symbol (except DEFINES). Use for broader usage than CALLS alone."
+  )]
+  fn references(
+    &self,
+    Parameters(NameParams { name }): Parameters<NameParams>,
+  ) -> Result<String, String> {
+    self.with_session(|session| {
+      let response = session.references(&name, DEFAULT_LIMIT)?;
+      Ok(serde_json::to_string(&response)?)
+    })
+  }
+
+  #[tool(
+    description = "BFS subgraph around a symbol (default depth 2). Use for impact analysis and exploring related code."
+  )]
+  fn neighbors(
+    &self,
+    Parameters(NeighborsParams {
+      name,
+      depth,
+      edge_kinds,
+    }): Parameters<NeighborsParams>,
+  ) -> Result<String, String> {
+    if depth > MAX_NEIGHBORS_DEPTH {
+      return Err(format!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}"));
+    }
+    self.with_session(|session| {
+      let response = session.neighbors(&name, depth, edge_kinds, DEFAULT_LIMIT)?;
+      Ok(serde_json::to_string(&response)?)
+    })
+  }
+
+  #[tool(
+    description = "Graph size (nodes/edges by kind). Use to verify index ran or compare before/after changes."
+  )]
+  fn stats(&self) -> Result<String, String> {
+    self.with_session(|session| {
+      let response = session.stats()?;
+      Ok(serde_json::to_string(&response)?)
+    })
+  }
+}
+
+#[tool_handler(
+  name = "ctxspan",
+  version = "0.1.0",
+  instructions = "Rust code knowledge graph (CALLS, IMPORTS). Prefer these tools over grep for call-graph and symbol lookup. Workflow: find → callers/callees for a function; neighbors for impact/related code; stats to check index. Does not return source snippets — use editor read after locating symbols. Graph is static until ctxspan index + MCP reload."
+)]
+impl ServerHandler for CtxspanServer {}
+
+pub async fn run_stdio(server: CtxspanServer) -> Result<()> {
+  use rmcp::transport::stdio;
+
+  let service = server
+    .serve(stdio())
+    .await
+    .map_err(|e| anyhow::anyhow!("serve MCP over stdio: {e}"))?;
+  service
+    .waiting()
+    .await
+    .map_err(|e| anyhow::anyhow!("MCP service stopped: {e}"))?;
+  Ok(())
+}

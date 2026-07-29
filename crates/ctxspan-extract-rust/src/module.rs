@@ -11,33 +11,43 @@ pub fn mod_segments_from_file(crate_dir: &Path, file: &Path) -> Option<Vec<Strin
     })
     .collect();
 
-  if segments.first().map(|s| s.as_str()) != Some("src") {
-    return None;
-  }
-  segments.remove(0);
+  if segments.first().map(|s| s.as_str()) == Some("src") {
+    segments.remove(0);
 
-  if segments == ["lib.rs"] || segments == ["main.rs"] {
-    return Some(Vec::new());
-  }
+    if segments == ["lib.rs"] || segments == ["main.rs"] {
+      return Some(Vec::new());
+    }
 
-  if segments.is_empty() {
-    return None;
-  }
+    if segments.is_empty() {
+      return None;
+    }
 
-  if segments.last().map(|s| s.as_str()) == Some("mod.rs") {
-    segments.pop();
+    if segments.last().map(|s| s.as_str()) == Some("mod.rs") {
+      segments.pop();
+      return Some(segments);
+    }
+
+    if let Some(last) = segments.last_mut() {
+      if let Some(stem) = last.strip_suffix(".rs") {
+        *last = stem.to_owned();
+      } else {
+        return None;
+      }
+    }
+
     return Some(segments);
   }
 
-  if let Some(last) = segments.last_mut() {
-    if let Some(stem) = last.strip_suffix(".rs") {
-      *last = stem.to_owned();
-    } else {
+  // Integration tests: `tests/foo.rs` (each file is its own binary root).
+  if segments.first().map(|s| s.as_str()) == Some("tests") {
+    if segments.len() != 2 {
       return None;
     }
+    let stem = segments[1].strip_suffix(".rs")?;
+    return Some(vec!["__tests__".to_owned(), stem.to_owned()]);
   }
 
-  Some(segments)
+  None
 }
 
 pub fn mod_id(crate_name: &str, segments: &[String]) -> String {
@@ -85,6 +95,10 @@ mod tests {
     assert_eq!(
       mod_segments_from_file(crate_dir, &Path::new("/repo/demo/src/foo/bar.rs")),
       Some(vec!["foo".to_owned(), "bar".to_owned()])
+    );
+    assert_eq!(
+      mod_segments_from_file(crate_dir, &Path::new("/repo/demo/tests/golden.rs")),
+      Some(vec!["__tests__".to_owned(), "golden".to_owned()])
     );
   }
 

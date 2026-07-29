@@ -98,7 +98,7 @@ pub fn run() -> Result<()> {
           depth,
           edge_kinds,
         } => run_neighbors(&config_path, name, *depth, edge_kinds),
-        Command::Serve => ctxspan_mcp::serve(),
+        Command::Serve => ctxspan_mcp::serve(&config_path),
         Command::Check { file } => run_check(&config_path, file),
         Command::Init { .. } => unreachable!(),
       }

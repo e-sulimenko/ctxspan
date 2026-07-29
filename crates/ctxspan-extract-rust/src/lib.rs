@@ -47,8 +47,10 @@ impl Extractor for RustExtractor {
       let (crate_dir, crate_name) = cargo::crate_for_file(&absolute, &crates)
         .with_context(|| format!("no Cargo.toml found for {}", relative.display()))?;
 
-      let mod_segments = mod_segments_from_file(&crate_dir, &absolute)
-        .with_context(|| format!("unsupported module layout for {}", relative.display()))?;
+      let mod_segments = match mod_segments_from_file(&crate_dir, &absolute) {
+        Some(segments) => segments,
+        None => continue,
+      };
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let file_node_id = file_id(relative);
       let mod_node_id = mod_id(&crate_name, &mod_segments);
@@ -110,8 +112,10 @@ impl Extractor for RustExtractor {
 
       let (crate_dir, crate_name) = cargo::crate_for_file(&absolute, &crates)
         .with_context(|| format!("no Cargo.toml found for {}", relative.display()))?;
-      let mod_segments = mod_segments_from_file(&crate_dir, &absolute)
-        .with_context(|| format!("unsupported module layout for {}", relative.display()))?;
+      let mod_segments = match mod_segments_from_file(&crate_dir, &absolute) {
+        Some(segments) => segments,
+        None => continue,
+      };
       let mod_node_id = mod_id(&crate_name, &mod_segments);
 
       let imports = extract_imports(
@@ -140,8 +144,10 @@ impl Extractor for RustExtractor {
 
       let (crate_dir, crate_name) = cargo::crate_for_file(&absolute, &crates)
         .with_context(|| format!("no Cargo.toml found for {}", relative.display()))?;
-      let mod_segments = mod_segments_from_file(&crate_dir, &absolute)
-        .with_context(|| format!("unsupported module layout for {}", relative.display()))?;
+      let mod_segments = match mod_segments_from_file(&crate_dir, &absolute) {
+        Some(segments) => segments,
+        None => continue,
+      };
       let mod_node_id = mod_id(&crate_name, &mod_segments);
 
       let calls = extract_calls(

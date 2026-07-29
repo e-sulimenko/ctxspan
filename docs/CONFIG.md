@@ -69,19 +69,43 @@ ctxspan stats
 
 ## MCP в Cursor
 
+Подключение (путь к бинарнику и конфигу — **абсолютные**; `cwd` в Cursor может игнорироваться):
+
 ```json
 {
   "mcpServers": {
     "ctxspan": {
       "command": "/path/to/ctxspan",
-      "args": ["serve"],
-      "cwd": "/path/to/indexed/repo"
+      "args": [
+        "serve",
+        "--config",
+        "/path/to/repo/.ctxspan/ctxspan.yaml"
+      ]
     }
   }
 }
 ```
 
-`cwd` — репо, где есть `.ctxspan/graph.db` после `index`.
+Перед `serve`: `ctxspan init` и `ctxspan index` в том же репо. После переиндексации — **Reload** MCP в Cursor.
+
+### Tools (6)
+
+| Tool | Когда использовать |
+|------|-------------------|
+| `find` | Поиск символа по имени или id |
+| `callers` | Кто вызывает функцию (рефакторинг, breaking change) |
+| `callees` | Кого вызывает функция (понять логику fn) |
+| `references` | Все инцидентные рёбра кроме DEFINES |
+| `neighbors` | BFS вокруг символа — impact, связанный код |
+| `stats` | Размер графа, проверка что index прошёл |
+
+Ответы — JSON (как CLI), лимит 50. Не дублирует grep по тексту — только граф вызовов/импортов.
+
+### Подсказки агенту
+
+- **Server instructions** — в `ctxspan-mcp` (`#[tool_handler]`).
+- **Cursor rule** — `.cursor/rules/project.mdc` § MCP.
+- Post-v0.1 (prompts, resources, …): [OPEN_QUESTIONS.md § N-9](OPEN_QUESTIONS.md#n-9-mcp-agent-ux-post-v01).
 
 ---
 

@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-07-29  
 **Текущая версия:** v0.1 (в разработке)  
-**Фаза:** petgraph + neighbors готовы → MCP serve
+**Фаза:** MCP serve готов → dogfooding mini-redis
 
 ---
 
@@ -31,6 +31,8 @@
 - [x] **Query API:** `GraphQuery` — `find`, `callers`, `callees`, `references`, `stats` (JSON, limit 50)
 - [x] **Fixtures + golden:** `fixtures/rust-mini/`, `fixtures/golden/v0.1-rust.json`, `ctxspan check`
 - [x] **petgraph + neighbors:** `MemoryGraph`, CLI `ctxspan neighbors` (BFS, depth, edge-kind filter)
+- [x] **MCP serve:** `GraphSession`, rmcp stdio, 6 tools (find, callers, callees, references, neighbors, stats)
+- [x] **MCP agent hints (10b):** instructions, tool descriptions, `.cursor/rules`, CONFIG § MCP
 - [x] `cargo test --workspace`
 
 ---
@@ -54,11 +56,12 @@ _Ничего._
 | 7 | find / callers / callees / references / stats | ✅ |
 | 8 | fixtures/rust-mini + golden + check | ✅ |
 | 9 | petgraph + neighbors | ✅ |
-| 10 | rmcp serve + MCP tools | ⬜ |
+| 10 | rmcp serve + MCP tools | ✅ |
+| 10b | MCP: подсказки агенту (instructions, rules, CONFIG) | ✅ |
 | 11 | Dogfooding mini-redis | ⬜ |
 | 12 | README install, LICENSE | ⬜ |
 
-**Ближайшая задача:** **10** — rmcp `serve` + MCP tools (find, callers, callees, references, neighbors).
+**Ближайшая задача:** **11** — dogfooding на mini-redis.
 
 ---
 
@@ -78,6 +81,7 @@ _Ничего._
 | `references` v0.1 | инцидентные рёбра кроме `DEFINES` (REFERENCES extractor — позже) |
 | Golden graph | JSON subset в git; `check` — минимум рёбер/узлов, `allow_extra_*` default true |
 | petgraph | `MemoryGraph::from_store`; BFS neighbors; default depth 2, max 5; без DEFINES по умолчанию |
+| MCP serve | rmcp 3 stdio; `GraphSession`; 6 tools; JSON как CLI; agent hints в instructions + rule |
 | Масштаб `serve` | v0.1: full load; A→B→C по метрикам — [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-) |
 
 ---
@@ -86,11 +90,10 @@ _Ничего._
 
 **Дата:** 2026-07-29
 
-- `ctxspan-core::memory`: `MemoryGraph` (petgraph), BFS `neighbors`
-- `GraphStore::all_nodes` / `all_edges` для загрузки в RAM
-- CLI: `ctxspan neighbors NAME [--depth N] [--edge-kind KIND]`
-- Unit-тесты memory (4) + query neighbors; integration test на `rust-mini`
-- Зависимость `petgraph` в workspace
+- **10b:** расширены MCP `instructions` и описания tools; rule § MCP в `.cursor/rules/project.mdc`
+- CONFIG.md: MCP с `--config` (абсолютный путь), таблица tools, ссылка на N-9
+- OPEN_QUESTIONS **N-9**: отложенные MCP UX (prompts, resources, user rules, index/check tools, auto-config)
+- MCP проверен в Cursor: `callers create_user` → JSON
 
 ---
 
@@ -98,6 +101,8 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-29 | 10b: MCP agent hints + N-9 backlog |
+| 2026-07-29 | MCP serve (rmcp) + GraphSession + 6 tools |
 | 2026-07-29 | petgraph + neighbors CLI |
 | 2026-07-29 | fixtures/rust-mini + golden + ctxspan check |
 | 2026-07-29 | Query API: find / callers / callees / references / stats |
