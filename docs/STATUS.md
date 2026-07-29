@@ -4,8 +4,8 @@
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
 **Обновлено:** 2026-07-29  
-**Текущая версия:** v0.1 (в разработке)  
-**Фаза:** dogfooding mini-redis готов → README + LICENSE
+**Текущая версия:** v0.1  
+**Фаза:** v0.1 готова (критерии [V0.1.md](V0.1.md) выполнены)
 
 ---
 
@@ -34,6 +34,7 @@
 - [x] **MCP serve:** `GraphSession`, rmcp stdio, 6 tools (find, callers, callees, references, neighbors, stats)
 - [x] **MCP agent hints (10b):** instructions, tool descriptions, `.cursor/rules`, CONFIG § MCP
 - [x] **Dogfooding mini-redis (11):** index 28 файлов < 1 с; stats/find/callers/neighbors; 37 CALLS, precision ~95% на извлечённых рёбрах
+- [x] **README + LICENSE (12):** install, quick start, MCP snippet; LICENSE-MIT + LICENSE-APACHE
 - [x] `cargo test --workspace`
 
 ---
@@ -60,9 +61,9 @@ _Ничего._
 | 10 | rmcp serve + MCP tools | ✅ |
 | 10b | MCP: подсказки агенту (instructions, rules, CONFIG) | ✅ |
 | 11 | Dogfooding mini-redis | ✅ |
-| 12 | README install, LICENSE | ⬜ |
+| 12 | README install, LICENSE | ✅ |
 
-**Ближайшая задача:** **12** — README install, LICENSE.
+**Ближайшая задача:** v0.1 закрыта. Следующий scope — v0.2 (см. [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md)).
 
 ---
 
@@ -93,12 +94,9 @@ _Ничего._
 
 **Дата:** 2026-07-29
 
-- **11:** dogfooding на локальном clone `mini-redis/` (в `.gitignore`)
-- Index: 28 `.rs`, 237 узлов, 285 рёбер (37 CALLS), ~0.5 с
-- CLI: `stats`, `find server::run`, `callers server::run` (4 caller — верно), `neighbors server::run --depth 2`
-- Ручная верификация CALLS: `frame::check`→5 callees, `subscribe::apply`→`subscribe_to_channel`, `buffer`→`run`, `main`→`server::run` — OK
-- Ложные CALLS: `db::set`/`shutdown_purge_task` → `drop` — зафиксировано в [N-10](OPEN_QUESTIONS.md#n-10-calls--drop-ложно-матчится-на-dropdrop--v011) (v0.1.1)
-- `serve --config mini-redis/.ctxspan/ctxspan.yaml` — граф загружается
+- **12:** README (install, quick start, MCP snippet, CLI table); LICENSE-MIT + LICENSE-APACHE (Sulimenko Erik)
+- Проверено: `cargo install --path crates/ctxspan`, fixture index/stats/check, `cargo test --workspace`
+- Критерии «v0.1 готова» в [V0.1.md](V0.1.md) — все чекбоксы ✅
 
 ---
 
@@ -106,6 +104,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-29 | 12: README + LICENSE; v0.1 criteria complete |
 | 2026-07-29 | 11: dogfooding mini-redis |
 | 2026-07-29 | 10b: MCP agent hints + N-9 backlog |
 | 2026-07-29 | MCP serve (rmcp) + GraphSession + 6 tools |
