@@ -8,4 +8,5 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 ignore.workspace = true
+rusqlite.workspace = true
 thiserror.workspace = true

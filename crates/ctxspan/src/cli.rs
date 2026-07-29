@@ -118,13 +118,14 @@ fn run_index(config_path: &PathBuf, path: &PathBuf) -> Result<()> {
   };
 
   let plan = indexer::plan(&repo_root, &config.ignore)?;
-  let result = indexer::extract(&plan, &[&RustExtractor])?;
+  let graph_path = config.graph_db_path(config_path);
+  let result = indexer::run(&plan, &[&RustExtractor], &graph_path)?;
   println!(
-    "Indexed {} files, {} nodes, {} edges in {}",
+    "Indexed {} files, {} nodes, {} edges → {}",
     plan.files.len(),
     result.nodes.len(),
     result.edges.len(),
-    plan.repo_root.display()
+    graph_path.display()
   );
   Ok(())
 }

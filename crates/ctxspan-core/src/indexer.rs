@@ -41,3 +41,19 @@ pub fn extract(plan: &IndexPlan, extractors: &[&dyn Extractor]) -> Result<Extrac
   }
   Ok(merged)
 }
+
+/// Extract graph and persist to SQLite (full replace).
+pub fn run(
+  plan: &IndexPlan,
+  extractors: &[&dyn Extractor],
+  graph_db_path: &Path,
+) -> Result<ExtractResult> {
+  let result = extract(plan, extractors)?;
+  let extractor_name = extractors
+    .first()
+    .map(|e| e.name())
+    .unwrap_or("unknown");
+  let mut store = crate::store::GraphStore::open(graph_db_path)?;
+  store.replace_all(&result, extractor_name)?;
+  Ok(result)
+}

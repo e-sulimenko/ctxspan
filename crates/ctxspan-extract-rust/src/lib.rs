@@ -1,4 +1,5 @@
 mod cargo;
+mod calls;
 mod imports;
 mod module;
 mod parse;
@@ -125,6 +126,36 @@ impl Extractor for RustExtractor {
       }
     }
 
+    let call_index = CallIndex::build(&nodes, &edges);
+
+    for relative in &ctx.files {
+      let absolute = repo_root.join(relative);
+      let absolute = absolute
+        .canonicalize()
+        .with_context(|| format!("resolve {}", absolute.display()))?;
+      let source = fs::read_to_string(&absolute)
+        .with_context(|| format!("read {}", absolute.display()))?;
+      let tree = parse_source(&source)?;
+
+      let (crate_dir, crate_name) = cargo::crate_for_file(&absolute, &crates)
+        .with_context(|| format!("no Cargo.toml found for {}", relative.display()))?;
+      let mod_segments = mod_segments_from_file(&crate_dir, &absolute)
+        .with_context(|| format!("unsupported module layout for {}", relative.display()))?;
+      let mod_node_id = mod_id(&crate_name, &mod_segments);
+
+      let calls = extract_calls(
+        &source,
+        &tree,
+        &crate_name,
+        &mod_segments,
+        &mod_node_id,
+        &call_index,
+      );
+      for edge in calls {
+        push_edge(&mut edges, edge);
+      }
+    }
+
     Ok(ExtractResult { nodes, edges })
   }
 }
@@ -215,6 +246,51 @@ mod tests {
   fn external_use_creates_no_edge() {
     let result = extract_repo(&[("src/lib.rs", "use std::io;\npub fn f() {}")]);
     assert!(!result.edges.iter().any(|e| e.kind == "IMPORTS"));
+  }
+
+  #[test]
+  fn calls_same_module() {
+    let result = extract_repo(&[("src/lib.rs", "fn a() { b(); }\nfn b() {}")]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::b"
+    }));
+  }
+
+  #[test]
+  fn calls_via_import() {
+    let result = extract_repo(&[(
+      "src/lib.rs",
+      "mod child;\nuse crate::child::helper;\nfn a() { helper(); }",
+    ), ("src/child.rs", "pub fn helper() {}")]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::child::helper"
+    }));
+  }
+
+  #[test]
+  fn calls_explicit_crate_path() {
+    let result = extract_repo(&[(
+      "src/lib.rs",
+      "mod child;\nfn a() { crate::child::helper(); }",
+    ), ("src/child.rs", "pub fn helper() {}")]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::child::helper"
+    }));
+  }
+
+  #[test]
+  fn external_call_creates_no_edge() {
+    let result = extract_repo(&[("src/lib.rs", "fn a() { std::mem::drop(1); }")]);
+    assert!(!result.edges.iter().any(|e| e.kind == "CALLS"));
+  }
+
+  #[test]
+  fn method_call_creates_no_edge() {
+    let result = extract_repo(&[(
+      "src/lib.rs",
+      "struct S;\nimpl S { fn m(&self) {} }\nfn a() { S.m(); }",
+    )]);
+    assert!(!result.edges.iter().any(|e| e.kind == "CALLS"));
   }
 
   #[test]

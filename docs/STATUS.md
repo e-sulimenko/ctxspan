@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-07-29  
 **Текущая версия:** v0.1 (в разработке)  
-**Фаза:** tree-sitter Rust готов → CALLS + SQLite
+**Фаза:** CALLS + SQLite готовы → query API (find / callers / stats)
 
 ---
 
@@ -25,7 +25,9 @@
 - [x] `ctxspan-config`: load/write YAML, `Config::init_at`, тесты
 - [x] **Обход файлов:** `discover::rust_files` + `indexer::plan` (ignore + `.gitignore`, только `.rs`)
 - [x] **tree-sitter Rust:** `RustExtractor` — узлы `file`/`mod`/`fn`/… + рёбра `DEFINES`/`IMPORTS`
-- [x] **`ctxspan index`** — discovery + extract, отчёт: files / nodes / edges
+- [x] **CALLS:** best-effort прямые вызовы `foo()`, `crate::path::fn()` в `function_item`
+- [x] **SQLite:** `GraphStore` (schema v1), `indexer::run` → `.ctxspan/graph.db`
+- [x] **`ctxspan index`** — discovery + extract + persist, отчёт с путём к DB
 - [x] `cargo test --workspace`
 
 ---
@@ -45,7 +47,7 @@ _Ничего._
 | 3 | Config: load, init, `.ctxspan/` | ✅ |
 | 4 | Обход файлов + `.gitignore` | ✅ |
 | 5 | tree-sitter Rust → узлы + IMPORTS | ✅ |
-| 6 | CALLS + SQLite schema | ⬜ |
+| 6 | CALLS + SQLite schema | ✅ |
 | 7 | find / callers / callees / references / stats | ⬜ |
 | 8 | fixtures/rust-mini + golden + check | ⬜ |
 | 9 | petgraph + neighbors | ⬜ |
@@ -53,7 +55,7 @@ _Ничего._
 | 11 | Dogfooding mini-redis | ⬜ |
 | 12 | README install, LICENSE | ⬜ |
 
-**Ближайшая задача:** **6** — рёбра CALLS + запись графа в `.ctxspan/graph.db` (SQLite).
+**Ближайшая задача:** **7** — query API: `find`, `callers`, `callees`, `references`, `stats` из SQLite.
 
 ---
 
@@ -67,6 +69,8 @@ _Ничего._
 | Обход файлов | crate `ignore` (как ripgrep); config ignore + `.gitignore` |
 | Module path | file-based layout (`src/lib.rs` → `mod:crate`) |
 | IMPORTS | `use crate::…` / `mod child;` в пределах repo; внешние crate — пропуск |
+| CALLS | same-mod `0.90`, import `0.85`, explicit path `0.95`; method/macro/external — skip |
+| SQLite | schema v1, full replace при index; `rusqlite` bundled |
 | Масштаб `serve` | v0.1: full load; A→B→C по метрикам — [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-) |
 
 ---
@@ -75,11 +79,11 @@ _Ничего._
 
 **Дата:** 2026-07-29
 
-- `ctxspan-extract-rust`: tree-sitter, `RustExtractor`, модули cargo/module/parse/symbols/imports/resolve
-- Узлы: `file:`, `mod:`, `fn:`, `struct:`, `enum:`, `trait:`, `impl:`; рёбра `DEFINES`, `IMPORTS`
-- `indexer::extract` в core; `ctxspan index` выводит files/nodes/edges
-- Зависимости: `tree-sitter`, `tree-sitter-rust`, `tree-sitter-language`
-- Unit-тесты: single file, imports между модулями, внешний use, smoke на graph-ai
+- `ctxspan-core`: `GraphStore` (SQLite schema v1), `indexer::run` (extract + persist)
+- `ctxspan-extract-rust`: `calls.rs`, `CallIndex`, pass 2 для CALLS
+- `ctxspan index` пишет `.ctxspan/graph.db`, выводит путь к DB
+- Unit-тесты: GraphStore roundtrip, 5 сценариев CALLS
+- Зависимость `rusqlite` в workspace
 
 ---
 
@@ -87,6 +91,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-29 | CALLS + SQLite graph.db |
 | 2026-07-29 | tree-sitter Rust extractor + IMPORTS |
 | 2026-07-29 | OQ-22 масштабирование serve |
 | 2026-07-29 | Обход файлов + index discovery |

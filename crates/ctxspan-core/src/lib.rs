@@ -2,8 +2,10 @@ pub mod discover;
 pub mod extractor;
 pub mod graph;
 pub mod indexer;
+pub mod store;
 
 pub use discover::rust_files;
 pub use extractor::{ExtractContext, ExtractResult, Extractor};
 pub use graph::{Edge, Node};
-pub use indexer::{extract, plan, IndexPlan};
+pub use indexer::{extract, plan, run, IndexPlan};
+pub use store::GraphStore;
