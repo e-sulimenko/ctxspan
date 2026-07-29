@@ -5,6 +5,7 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use ctxspan_config::{default_config_path, Config, CTXSPAN_DIR};
 use ctxspan_core::indexer;
+use ctxspan_extract_rust::RustExtractor;
 
 #[derive(Parser)]
 #[command(
@@ -117,9 +118,12 @@ fn run_index(config_path: &PathBuf, path: &PathBuf) -> Result<()> {
   };
 
   let plan = indexer::plan(&repo_root, &config.ignore)?;
+  let result = indexer::extract(&plan, &[&RustExtractor])?;
   println!(
-    "Scanned {} Rust files in {}",
+    "Indexed {} files, {} nodes, {} edges in {}",
     plan.files.len(),
+    result.nodes.len(),
+    result.edges.len(),
     plan.repo_root.display()
   );
   Ok(())

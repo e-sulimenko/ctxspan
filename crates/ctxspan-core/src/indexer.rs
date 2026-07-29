@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 
 use crate::discover;
+use crate::extractor::{ExtractContext, ExtractResult, Extractor};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexPlan {
@@ -17,4 +18,26 @@ pub fn plan(repo_root: &Path, extra_ignore: &[String]) -> Result<IndexPlan> {
     .unwrap_or_else(|_| repo_root.to_path_buf());
   let files = discover::rust_files(&repo_root, extra_ignore)?;
   Ok(IndexPlan { repo_root, files })
+}
+
+/// Run extractors over an index plan and merge nodes/edges.
+pub fn extract(plan: &IndexPlan, extractors: &[&dyn Extractor]) -> Result<ExtractResult> {
+  let ctx = ExtractContext::new(plan.repo_root.clone(), plan.files.clone());
+  let mut merged = ExtractResult::default();
+  for extractor in extractors {
+    let result = extractor.extract(&ctx)?;
+    for node in result.nodes {
+      if !merged.nodes.iter().any(|n| n.id == node.id) {
+        merged.nodes.push(node);
+      }
+    }
+    for edge in result.edges {
+      if !merged.edges.iter().any(|e| {
+        e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind
+      }) {
+        merged.edges.push(edge);
+      }
+    }
+  }
+  Ok(merged)
 }

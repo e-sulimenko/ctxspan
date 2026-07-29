@@ -8,3 +8,6 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 ctxspan-core = { path = "../ctxspan-core" }
+tree-sitter.workspace = true
+tree-sitter-language.workspace = true
+tree-sitter-rust.workspace = true

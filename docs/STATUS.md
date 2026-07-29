@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-07-29  
 **Текущая версия:** v0.1 (в разработке)  
-**Фаза:** обход файлов готов → tree-sitter Rust
+**Фаза:** tree-sitter Rust готов → CALLS + SQLite
 
 ---
 
@@ -24,7 +24,8 @@
 - [x] **`.ctxspan/`** — конфиг + graph.db ([CONFIG.md](CONFIG.md))
 - [x] `ctxspan-config`: load/write YAML, `Config::init_at`, тесты
 - [x] **Обход файлов:** `discover::rust_files` + `indexer::plan` (ignore + `.gitignore`, только `.rs`)
-- [x] **`ctxspan index`** — сканирует репо, печатает количество файлов
+- [x] **tree-sitter Rust:** `RustExtractor` — узлы `file`/`mod`/`fn`/… + рёбра `DEFINES`/`IMPORTS`
+- [x] **`ctxspan index`** — discovery + extract, отчёт: files / nodes / edges
 - [x] `cargo test --workspace`
 
 ---
@@ -43,7 +44,7 @@ _Ничего._
 | 2b | Workspace migration | ✅ |
 | 3 | Config: load, init, `.ctxspan/` | ✅ |
 | 4 | Обход файлов + `.gitignore` | ✅ |
-| 5 | tree-sitter Rust → узлы + IMPORTS | ⬜ |
+| 5 | tree-sitter Rust → узлы + IMPORTS | ✅ |
 | 6 | CALLS + SQLite schema | ⬜ |
 | 7 | find / callers / callees / references / stats | ⬜ |
 | 8 | fixtures/rust-mini + golden + check | ⬜ |
@@ -52,7 +53,7 @@ _Ничего._
 | 11 | Dogfooding mini-redis | ⬜ |
 | 12 | README install, LICENSE | ⬜ |
 
-**Ближайшая задача:** **5** — tree-sitter Rust: узлы `file:`, `mod:`, `fn:` и рёбра IMPORTS.
+**Ближайшая задача:** **6** — рёбра CALLS + запись графа в `.ctxspan/graph.db` (SQLite).
 
 ---
 
@@ -64,6 +65,8 @@ _Ничего._
 | `root` в yaml | `..` = repo root относительно `.ctxspan/` |
 | Поле `output` | убрано — graph всегда рядом с конфигом |
 | Обход файлов | crate `ignore` (как ripgrep); config ignore + `.gitignore` |
+| Module path | file-based layout (`src/lib.rs` → `mod:crate`) |
+| IMPORTS | `use crate::…` / `mod child;` в пределах repo; внешние crate — пропуск |
 | Масштаб `serve` | v0.1: full load; A→B→C по метрикам — [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-) |
 
 ---
@@ -72,8 +75,11 @@ _Ничего._
 
 **Дата:** 2026-07-29
 
-- **OQ-22** в OPEN_QUESTIONS.md: три варианта эскалации (incremental serve, snapshot, lazy load), триггеры, порядок внедрения
-- Ссылка из ADR-004 в KNOWLEDGE_BASE.md
+- `ctxspan-extract-rust`: tree-sitter, `RustExtractor`, модули cargo/module/parse/symbols/imports/resolve
+- Узлы: `file:`, `mod:`, `fn:`, `struct:`, `enum:`, `trait:`, `impl:`; рёбра `DEFINES`, `IMPORTS`
+- `indexer::extract` в core; `ctxspan index` выводит files/nodes/edges
+- Зависимости: `tree-sitter`, `tree-sitter-rust`, `tree-sitter-language`
+- Unit-тесты: single file, imports между модулями, внешний use, smoke на graph-ai
 
 ---
 
@@ -81,6 +87,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-29 | tree-sitter Rust extractor + IMPORTS |
 | 2026-07-29 | OQ-22 масштабирование serve |
 | 2026-07-29 | Обход файлов + index discovery |
 | 2026-07-05 | Workspace migration |

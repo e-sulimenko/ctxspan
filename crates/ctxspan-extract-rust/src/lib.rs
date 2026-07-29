@@ -1,5 +1,20 @@
-use anyhow::Result;
-use ctxspan_core::{ExtractContext, ExtractResult, Extractor};
+mod cargo;
+mod imports;
+mod module;
+mod parse;
+mod resolve;
+mod symbols;
+
+use std::collections::HashSet;
+use std::fs;
+
+use anyhow::{Context, Result};
+use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+
+use crate::imports::extract_imports;
+use crate::module::{file_id, mod_id, mod_segments_from_file};
+use crate::parse::parse_source;
+use crate::symbols::{extract_symbols, CONFIDENCE};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RustExtractor;
@@ -9,7 +24,213 @@ impl Extractor for RustExtractor {
     "rust-core"
   }
 
-  fn extract(&self, _ctx: &ExtractContext) -> Result<ExtractResult> {
-    anyhow::bail!("rust-core: not implemented yet. See docs/EXTRACTORS.md.")
+  fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
+    let repo_root = ctx
+      .repo_root
+      .canonicalize()
+      .unwrap_or_else(|_| ctx.repo_root.clone());
+    let crates = cargo::discover_crates(&repo_root)?;
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+
+    for relative in &ctx.files {
+      let absolute = repo_root.join(relative);
+      let absolute = absolute
+        .canonicalize()
+        .with_context(|| format!("resolve {}", absolute.display()))?;
+      let source = fs::read_to_string(&absolute)
+        .with_context(|| format!("read {}", absolute.display()))?;
+      let tree = parse_source(&source)?;
+
+      let (crate_dir, crate_name) = cargo::crate_for_file(&absolute, &crates)
+        .with_context(|| format!("no Cargo.toml found for {}", relative.display()))?;
+
+      let mod_segments = mod_segments_from_file(&crate_dir, &absolute)
+        .with_context(|| format!("unsupported module layout for {}", relative.display()))?;
+      let file_path = relative.to_string_lossy().replace('\\', "/");
+      let file_node_id = file_id(relative);
+      let mod_node_id = mod_id(&crate_name, &mod_segments);
+
+      push_node(
+        &mut nodes,
+        Node {
+          id: file_node_id.clone(),
+          kind: "file".to_owned(),
+          name: relative.file_name().map(|n| n.to_string_lossy().into_owned()),
+          path: Some(file_path.clone()),
+        },
+      );
+      push_node(
+        &mut nodes,
+        Node {
+          id: mod_node_id.clone(),
+          kind: "mod".to_owned(),
+          name: mod_segments.last().cloned().or_else(|| Some(crate_name.clone())),
+          path: Some(file_path.clone()),
+        },
+      );
+      push_edge(
+        &mut edges,
+        Edge {
+          src: file_node_id,
+          dst: mod_node_id.clone(),
+          kind: "DEFINES".to_owned(),
+          confidence: CONFIDENCE,
+        },
+      );
+
+      let symbols = extract_symbols(
+        &source,
+        &tree,
+        &crate_name,
+        &mod_segments,
+        &file_path,
+        &mod_node_id,
+      );
+      for node in symbols.nodes {
+        push_node(&mut nodes, node);
+      }
+      for edge in symbols.edges {
+        push_edge(&mut edges, edge);
+      }
+    }
+
+    let known_ids: HashSet<String> = nodes.iter().map(|n| n.id.clone()).collect();
+
+    for relative in &ctx.files {
+      let absolute = repo_root.join(relative);
+      let absolute = absolute
+        .canonicalize()
+        .with_context(|| format!("resolve {}", absolute.display()))?;
+      let source = fs::read_to_string(&absolute)
+        .with_context(|| format!("read {}", absolute.display()))?;
+      let tree = parse_source(&source)?;
+
+      let (crate_dir, crate_name) = cargo::crate_for_file(&absolute, &crates)
+        .with_context(|| format!("no Cargo.toml found for {}", relative.display()))?;
+      let mod_segments = mod_segments_from_file(&crate_dir, &absolute)
+        .with_context(|| format!("unsupported module layout for {}", relative.display()))?;
+      let mod_node_id = mod_id(&crate_name, &mod_segments);
+
+      let imports = extract_imports(
+        &source,
+        &tree,
+        &crate_name,
+        &mod_segments,
+        &mod_node_id,
+        &known_ids,
+      );
+      for edge in imports.edges {
+        push_edge(&mut edges, edge);
+      }
+    }
+
+    Ok(ExtractResult { nodes, edges })
+  }
+}
+
+fn push_node(nodes: &mut Vec<Node>, node: Node) {
+  if !nodes.iter().any(|n| n.id == node.id) {
+    nodes.push(node);
+  }
+}
+
+fn push_edge(edges: &mut Vec<Edge>, edge: Edge) {
+  if !edges.iter().any(|e| {
+    e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind
+  }) {
+    edges.push(edge);
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::fs;
+  use std::path::{Path, PathBuf};
+
+  fn write(path: &Path, content: &str) {
+    if let Some(parent) = path.parent() {
+      fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(path, content).unwrap();
+  }
+
+  fn extract_repo(files: &[(&str, &str)]) -> ExtractResult {
+    let tmp = std::env::temp_dir().join(format!(
+      "ctxspan-extract-{}-{}",
+      std::process::id(),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+    write(
+      &tmp.join("Cargo.toml"),
+      "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    );
+    for (rel, content) in files {
+      write(&tmp.join(rel), content);
+    }
+    let ctx = ExtractContext::new(
+      &tmp,
+      files
+        .iter()
+        .map(|(rel, _)| PathBuf::from(*rel))
+        .collect(),
+    );
+    let result = RustExtractor.extract(&ctx).unwrap();
+    let _ = fs::remove_dir_all(&tmp);
+    result
+  }
+
+  #[test]
+  fn single_file_function() {
+    let result = extract_repo(&[("src/lib.rs", "pub fn greet() {}")]);
+    assert!(result.nodes.iter().any(|n| n.id == "fn:demo::greet"));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "DEFINES" && e.src == "mod:demo" && e.dst == "fn:demo::greet"
+    }));
+  }
+
+  #[test]
+  fn imports_between_modules() {
+    let result = extract_repo(&[
+      ("src/lib.rs", "mod child;\npub fn parent() {}\nuse crate::child::helper;"),
+      ("src/child.rs", "pub fn helper() {}"),
+    ]);
+    assert!(result.nodes.iter().any(|n| n.id == "mod:demo::child"));
+    assert!(result.nodes.iter().any(|n| n.id == "fn:demo::child::helper"));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "IMPORTS" && e.src == "mod:demo" && e.dst == "mod:demo::child"
+    }));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "IMPORTS" && e.src == "mod:demo" && e.dst == "fn:demo::child::helper"
+    }));
+  }
+
+  #[test]
+  fn external_use_creates_no_edge() {
+    let result = extract_repo(&[("src/lib.rs", "use std::io;\npub fn f() {}")]);
+    assert!(!result.edges.iter().any(|e| e.kind == "IMPORTS"));
+  }
+
+  #[test]
+  fn smoke_graph_ai_workspace() {
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+      .parent()
+      .unwrap()
+      .parent()
+      .unwrap()
+      .to_path_buf();
+    let ctx = ExtractContext::new(
+      &repo_root,
+      vec![PathBuf::from("crates/ctxspan/src/cli.rs")],
+    );
+    let result = RustExtractor.extract(&ctx).unwrap();
+    assert!(!result.nodes.is_empty());
+    assert!(result.nodes.iter().any(|n| n.kind == "fn"));
   }
 }
