@@ -1,11 +1,11 @@
 # Status — ctxspan
 
-> **Живой документ.** Обновляять в конце каждой сессии разработки (человеком или агентом).  
+> **Живой документ.** Обновлять в конце каждой сессии разработки (человеком или агентом).  
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
 **Обновлено:** 2026-07-29  
 **Текущая версия:** v0.1 (в разработке)  
-**Фаза:** fixtures + golden check готовы → petgraph + neighbors
+**Фаза:** petgraph + neighbors готовы → MCP serve
 
 ---
 
@@ -30,6 +30,7 @@
 - [x] **`ctxspan index`** — discovery + extract + persist, отчёт с путём к DB
 - [x] **Query API:** `GraphQuery` — `find`, `callers`, `callees`, `references`, `stats` (JSON, limit 50)
 - [x] **Fixtures + golden:** `fixtures/rust-mini/`, `fixtures/golden/v0.1-rust.json`, `ctxspan check`
+- [x] **petgraph + neighbors:** `MemoryGraph`, CLI `ctxspan neighbors` (BFS, depth, edge-kind filter)
 - [x] `cargo test --workspace`
 
 ---
@@ -52,12 +53,12 @@ _Ничего._
 | 6 | CALLS + SQLite schema | ✅ |
 | 7 | find / callers / callees / references / stats | ✅ |
 | 8 | fixtures/rust-mini + golden + check | ✅ |
-| 9 | petgraph + neighbors | ⬜ |
+| 9 | petgraph + neighbors | ✅ |
 | 10 | rmcp serve + MCP tools | ⬜ |
 | 11 | Dogfooding mini-redis | ⬜ |
 | 12 | README install, LICENSE | ⬜ |
 
-**Ближайшая задача:** **9** — petgraph + `neighbors`.
+**Ближайшая задача:** **10** — rmcp `serve` + MCP tools (find, callers, callees, references, neighbors).
 
 ---
 
@@ -76,6 +77,7 @@ _Ничего._
 | Query API | SQL read из `GraphStore`; resolve по id/name/last segment; `partial` при неоднозначности |
 | `references` v0.1 | инцидентные рёбра кроме `DEFINES` (REFERENCES extractor — позже) |
 | Golden graph | JSON subset в git; `check` — минимум рёбер/узлов, `allow_extra_*` default true |
+| petgraph | `MemoryGraph::from_store`; BFS neighbors; default depth 2, max 5; без DEFINES по умолчанию |
 | Масштаб `serve` | v0.1: full load; A→B→C по метрикам — [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-) |
 
 ---
@@ -84,11 +86,11 @@ _Ничего._
 
 **Дата:** 2026-07-29
 
-- `fixtures/rust-mini/` — crate `rust_mini`, 8 CALLS + 2 IMPORTS сценария
-- `fixtures/golden/v0.1-rust.json` — эталон для регрессии extractors
-- `ctxspan-core::golden` — загрузка JSON, `CheckReport`, проверка рёбер/узлов
-- CLI: `ctxspan check` → `OK` / `FAIL` + diff
-- Integration test `crates/ctxspan/tests/golden.rs`
+- `ctxspan-core::memory`: `MemoryGraph` (petgraph), BFS `neighbors`
+- `GraphStore::all_nodes` / `all_edges` для загрузки в RAM
+- CLI: `ctxspan neighbors NAME [--depth N] [--edge-kind KIND]`
+- Unit-тесты memory (4) + query neighbors; integration test на `rust-mini`
+- Зависимость `petgraph` в workspace
 
 ---
 
@@ -96,6 +98,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-29 | petgraph + neighbors CLI |
 | 2026-07-29 | fixtures/rust-mini + golden + ctxspan check |
 | 2026-07-29 | Query API: find / callers / callees / references / stats |
 | 2026-07-29 | CALLS + SQLite graph.db |

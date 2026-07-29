@@ -164,6 +164,30 @@ impl GraphStore {
     Ok(None)
   }
 
+  pub fn all_nodes(&self) -> Result<Vec<Node>> {
+    let mut stmt = self.conn.prepare(
+      "SELECT id, kind, name, path FROM nodes ORDER BY id",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut nodes = Vec::new();
+    while let Some(row) = rows.next()? {
+      nodes.push(row_to_node(row)?);
+    }
+    Ok(nodes)
+  }
+
+  pub fn all_edges(&self) -> Result<Vec<Edge>> {
+    let mut stmt = self.conn.prepare(
+      "SELECT src, dst, kind, confidence FROM edges ORDER BY src, dst, kind",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut edges = Vec::new();
+    while let Some(row) = rows.next()? {
+      edges.push(row_to_edge(row)?);
+    }
+    Ok(edges)
+  }
+
   pub fn get_node(&self, id: &str) -> Result<Option<Node>> {
     let mut stmt = self.conn.prepare(
       "SELECT id, kind, name, path FROM nodes WHERE id = ?1",

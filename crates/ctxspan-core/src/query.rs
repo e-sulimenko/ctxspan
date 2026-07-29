@@ -4,6 +4,7 @@ use anyhow::{bail, Context, Result};
 use serde::Serialize;
 
 use crate::graph::Node;
+use crate::memory::{effective_edge_kinds, MemoryGraph};
 use crate::store::{EdgeDirection, GraphStore, IncidentEdge};
 
 pub const DEFAULT_LIMIT: usize = 50;
@@ -79,6 +80,24 @@ pub struct StatsResponse {
   pub total_edges: usize,
   pub nodes: std::collections::HashMap<String, usize>,
   pub edges: std::collections::HashMap<String, usize>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SubgraphEdgeRef {
+  pub src: String,
+  pub dst: String,
+  pub kind: String,
+  pub confidence: f32,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct NeighborsResponse {
+  #[serde(flatten)]
+  pub symbol: SymbolResponse,
+  pub depth: usize,
+  pub edge_kinds: Vec<String>,
+  pub nodes: Vec<NodeRef>,
+  pub edges: Vec<SubgraphEdgeRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -174,6 +193,58 @@ impl GraphQuery {
       total_edges: stats.total_edges,
       nodes: stats.nodes_by_kind,
       edges: stats.edges_by_kind,
+    })
+  }
+
+  pub fn neighbors(
+    &self,
+    name: &str,
+    depth: usize,
+    edge_kinds: Option<Vec<String>>,
+    limit: usize,
+  ) -> Result<NeighborsResponse> {
+    if depth > crate::memory::MAX_NEIGHBORS_DEPTH {
+      anyhow::bail!(
+        "depth {depth} exceeds maximum {}",
+        crate::memory::MAX_NEIGHBORS_DEPTH
+      );
+    }
+
+    let (edge_kind_labels, edge_kind_filter) = effective_edge_kinds(edge_kinds);
+    let resolved = resolve_symbol(&self.store, name)?;
+    let mut symbol = symbol_response(name, &resolved);
+
+    let (nodes, edges, subgraph_partial) = match resolved {
+      ResolveResult::Unique(id) => {
+        let memory = MemoryGraph::from_store(&self.store)?;
+        let subgraph = memory.neighbors(&id, depth, edge_kind_filter.as_ref(), limit)?;
+        (
+          subgraph.nodes.into_iter().map(node_ref).collect(),
+          subgraph
+            .edges
+            .into_iter()
+            .map(|e| SubgraphEdgeRef {
+              src: e.src,
+              dst: e.dst,
+              kind: e.kind,
+              confidence: e.confidence,
+            })
+            .collect(),
+          subgraph.partial,
+        )
+      }
+      _ => (Vec::new(), Vec::new(), false),
+    };
+
+    let partial = symbol.partial || subgraph_partial;
+    symbol.partial = partial;
+
+    Ok(NeighborsResponse {
+      symbol,
+      depth,
+      edge_kinds: edge_kind_labels,
+      nodes,
+      edges,
     })
   }
 }
@@ -408,6 +479,20 @@ mod tests {
     assert_eq!(stats.total_edges, 3);
     assert_eq!(stats.nodes.get("fn"), Some(&4));
     assert_eq!(stats.edges.get("CALLS"), Some(&1));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn neighbors_from_resolved_symbol() {
+    let (path, query) = setup_query();
+
+    let result = query.neighbors("b", 1, None, DEFAULT_LIMIT).unwrap();
+    assert_eq!(result.symbol.resolved_id.as_deref(), Some("fn:demo::b"));
+    assert!(result.nodes.iter().any(|n| n.id == "fn:demo::a"));
+    assert!(result.edges.iter().any(|e| {
+      e.src == "fn:demo::a" && e.dst == "fn:demo::b" && e.kind == "CALLS"
+    }));
 
     let _ = fs::remove_file(path);
   }

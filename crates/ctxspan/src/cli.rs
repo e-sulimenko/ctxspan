@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use ctxspan_config::{default_config_path, Config, CTXSPAN_DIR};
-use ctxspan_core::{indexer, GoldenGraph, GraphQuery, GraphStore, DEFAULT_LIMIT};
+use ctxspan_core::{
+  indexer, GoldenGraph, GraphQuery, GraphStore, DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH,
+  MAX_NEIGHBORS_DEPTH,
+};
 use ctxspan_extract_rust::RustExtractor;
 
 #[derive(Parser)]
@@ -49,6 +52,16 @@ pub enum Command {
   References { name: String },
   /// Show graph statistics
   Stats,
+  /// Explore neighbors around a symbol
+  Neighbors {
+    name: String,
+    /// Traversal depth in hops (default 2, max 5)
+    #[arg(long, default_value_t = DEFAULT_NEIGHBORS_DEPTH)]
+    depth: usize,
+    /// Edge kind filter (repeatable; default: all except DEFINES)
+    #[arg(long = "edge-kind")]
+    edge_kinds: Vec<String>,
+  },
   /// Run MCP server (stdio)
   Serve,
   /// Compare graph against a golden JSON file
@@ -80,6 +93,11 @@ pub fn run() -> Result<()> {
         Command::Callees { name } => run_callees(&config_path, name),
         Command::References { name } => run_references(&config_path, name),
         Command::Stats => run_stats(&config_path),
+        Command::Neighbors {
+          name,
+          depth,
+          edge_kinds,
+        } => run_neighbors(&config_path, name, *depth, edge_kinds),
         Command::Serve => ctxspan_mcp::serve(),
         Command::Check { file } => run_check(&config_path, file),
         Command::Init { .. } => unreachable!(),
@@ -128,6 +146,24 @@ fn run_references(config_path: &Path, name: &str) -> Result<()> {
 fn run_stats(config_path: &Path) -> Result<()> {
   let query = open_graph(config_path)?;
   print_json(&query.stats()?)
+}
+
+fn run_neighbors(
+  config_path: &Path,
+  name: &str,
+  depth: usize,
+  edge_kinds: &[String],
+) -> Result<()> {
+  if depth > MAX_NEIGHBORS_DEPTH {
+    bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
+  }
+  let query = open_graph(config_path)?;
+  let kinds = if edge_kinds.is_empty() {
+    None
+  } else {
+    Some(edge_kinds.to_vec())
+  };
+  print_json(&query.neighbors(name, depth, kinds, DEFAULT_LIMIT)?)
 }
 
 fn run_check(config_path: &Path, golden_path: &Path) -> Result<()> {
