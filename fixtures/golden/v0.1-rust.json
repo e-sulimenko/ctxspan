@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "description": "rust-mini: CALLS, IMPORTS, key nodes for v0.1 regression",
+  "nodes": [
+    {
+      "id": "fn:rust_mini::create_user",
+      "kind": "fn",
+      "name": "create_user",
+      "path": "src/lib.rs"
+    },
+    {
+      "id": "struct:rust_mini::LegacyConfig",
+      "kind": "struct",
+      "name": "LegacyConfig",
+      "path": "src/lib.rs"
+    }
+  ],
+  "edges": [
+    {
+      "src": "fn:rust_mini::a",
+      "dst": "fn:rust_mini::b",
+      "kind": "CALLS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:rust_mini::checkout",
+      "dst": "fn:rust_mini::create_user",
+      "kind": "CALLS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:rust_mini::create_user",
+      "dst": "fn:rust_mini::save_user",
+      "kind": "CALLS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:rust_mini::entry",
+      "dst": "fn:rust_mini::checkout",
+      "kind": "CALLS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:rust_mini::entry",
+      "dst": "fn:rust_mini::orders::process",
+      "kind": "CALLS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:rust_mini::orders::process",
+      "dst": "fn:rust_mini::create_user",
+      "kind": "CALLS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:rust_mini::via_import",
+      "dst": "fn:rust_mini::child::helper",
+      "kind": "CALLS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:rust_mini::via_explicit",
+      "dst": "fn:rust_mini::child::explicit",
+      "kind": "CALLS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "mod:rust_mini",
+      "dst": "mod:rust_mini::child",
+      "kind": "IMPORTS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "mod:rust_mini",
+      "dst": "mod:rust_mini::orders",
+      "kind": "IMPORTS",
+      "min_confidence": 0.85
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

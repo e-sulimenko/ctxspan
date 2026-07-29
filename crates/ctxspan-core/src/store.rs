@@ -153,6 +153,17 @@ impl GraphStore {
     Ok(count as usize)
   }
 
+  pub fn get_edge(&self, src: &str, dst: &str, kind: &str) -> Result<Option<f32>> {
+    let mut stmt = self.conn.prepare(
+      "SELECT confidence FROM edges WHERE src = ?1 AND dst = ?2 AND kind = ?3",
+    )?;
+    let mut rows = stmt.query(params![src, dst, kind])?;
+    if let Some(row) = rows.next()? {
+      return Ok(Some(row.get(0)?));
+    }
+    Ok(None)
+  }
+
   pub fn get_node(&self, id: &str) -> Result<Option<Node>> {
     let mut stmt = self.conn.prepare(
       "SELECT id, kind, name, path FROM nodes WHERE id = ?1",

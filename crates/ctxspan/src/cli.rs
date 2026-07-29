@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use ctxspan_config::{default_config_path, Config, CTXSPAN_DIR};
-use ctxspan_core::{indexer, GraphQuery, DEFAULT_LIMIT};
+use ctxspan_core::{indexer, GoldenGraph, GraphQuery, GraphStore, DEFAULT_LIMIT};
 use ctxspan_extract_rust::RustExtractor;
 
 #[derive(Parser)]
@@ -81,10 +81,7 @@ pub fn run() -> Result<()> {
         Command::References { name } => run_references(&config_path, name),
         Command::Stats => run_stats(&config_path),
         Command::Serve => ctxspan_mcp::serve(),
-        Command::Check { file } => {
-          let config_hint = config_path.display().to_string();
-          stub("check", &format!("file={file:?}, config={config_hint}"))
-        }
+        Command::Check { file } => run_check(&config_path, file),
         Command::Init { .. } => unreachable!(),
       }
     }
@@ -133,6 +130,38 @@ fn run_stats(config_path: &Path) -> Result<()> {
   print_json(&query.stats()?)
 }
 
+fn run_check(config_path: &Path, golden_path: &Path) -> Result<()> {
+  if !config_path.exists() {
+    bail!(
+      "config not found at {}; run `ctxspan init` first",
+      config_path.display()
+    );
+  }
+  let config = Config::load(config_path)?;
+  let graph_path = config.graph_db_path(config_path);
+  if !graph_path.is_file() {
+    bail!(
+      "graph database not found at {}; run `ctxspan index` first",
+      graph_path.display()
+    );
+  }
+
+  let store = GraphStore::open(&graph_path)
+    .with_context(|| format!("open graph database {}", graph_path.display()))?;
+  let golden = GoldenGraph::load(golden_path)?;
+  let report = golden.check(&store)?;
+  if report.passed {
+    println!("OK {}", golden_path.display());
+    Ok(())
+  } else {
+    eprintln!("FAIL {}", golden_path.display());
+    for err in &report.errors {
+      eprintln!("  {err}");
+    }
+    bail!("golden check failed with {} error(s)", report.errors.len());
+  }
+}
+
 fn run_index(config_path: &PathBuf, path: &PathBuf) -> Result<()> {
   if !config_path.exists() {
     bail!(
@@ -160,10 +189,6 @@ fn run_index(config_path: &PathBuf, path: &PathBuf) -> Result<()> {
     graph_path.display()
   );
   Ok(())
-}
-
-fn stub(command: &str, detail: &str) -> Result<()> {
-  bail!("{command}: not implemented yet ({detail}). See docs/V0.1.md and docs/STATUS.md.");
 }
 
 #[cfg(test)]

@@ -1,11 +1,11 @@
 # Status — ctxspan
 
-> **Живой документ.** Обновлять в конце каждой сессии разработки (человеком или агентом).  
+> **Живой документ.** Обновляять в конце каждой сессии разработки (человеком или агентом).  
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
 **Обновлено:** 2026-07-29  
 **Текущая версия:** v0.1 (в разработке)  
-**Фаза:** query API готов → fixtures + golden check
+**Фаза:** fixtures + golden check готовы → petgraph + neighbors
 
 ---
 
@@ -29,6 +29,7 @@
 - [x] **SQLite:** `GraphStore` (schema v1), `indexer::run` → `.ctxspan/graph.db`
 - [x] **`ctxspan index`** — discovery + extract + persist, отчёт с путём к DB
 - [x] **Query API:** `GraphQuery` — `find`, `callers`, `callees`, `references`, `stats` (JSON, limit 50)
+- [x] **Fixtures + golden:** `fixtures/rust-mini/`, `fixtures/golden/v0.1-rust.json`, `ctxspan check`
 - [x] `cargo test --workspace`
 
 ---
@@ -50,13 +51,13 @@ _Ничего._
 | 5 | tree-sitter Rust → узлы + IMPORTS | ✅ |
 | 6 | CALLS + SQLite schema | ✅ |
 | 7 | find / callers / callees / references / stats | ✅ |
-| 8 | fixtures/rust-mini + golden + check | ⬜ |
+| 8 | fixtures/rust-mini + golden + check | ✅ |
 | 9 | petgraph + neighbors | ⬜ |
 | 10 | rmcp serve + MCP tools | ⬜ |
 | 11 | Dogfooding mini-redis | ⬜ |
 | 12 | README install, LICENSE | ⬜ |
 
-**Ближайшая задача:** **8** — `fixtures/rust-mini` + golden JSON + `ctxspan check`.
+**Ближайшая задача:** **9** — petgraph + `neighbors`.
 
 ---
 
@@ -74,6 +75,7 @@ _Ничего._
 | SQLite | schema v1, full replace при index; `rusqlite` bundled |
 | Query API | SQL read из `GraphStore`; resolve по id/name/last segment; `partial` при неоднозначности |
 | `references` v0.1 | инцидентные рёбра кроме `DEFINES` (REFERENCES extractor — позже) |
+| Golden graph | JSON subset в git; `check` — минимум рёбер/узлов, `allow_extra_*` default true |
 | Масштаб `serve` | v0.1: full load; A→B→C по метрикам — [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-) |
 
 ---
@@ -82,11 +84,11 @@ _Ничего._
 
 **Дата:** 2026-07-29
 
-- `ctxspan-core`: read-методы `GraphStore`, модуль `query::GraphQuery`
-- CLI: `find`, `callers`, `callees`, `references`, `stats` → JSON на stdout
-- Resolve символов: exact id, name, last qualifier; ambiguous → `partial` + `candidates`
-- Unit-тесты query (6 сценариев); ручная проверка на graph-ai repo
-- Зависимости: `serde_json` в workspace
+- `fixtures/rust-mini/` — crate `rust_mini`, 8 CALLS + 2 IMPORTS сценария
+- `fixtures/golden/v0.1-rust.json` — эталон для регрессии extractors
+- `ctxspan-core::golden` — загрузка JSON, `CheckReport`, проверка рёбер/узлов
+- CLI: `ctxspan check` → `OK` / `FAIL` + diff
+- Integration test `crates/ctxspan/tests/golden.rs`
 
 ---
 
@@ -94,6 +96,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-29 | fixtures/rust-mini + golden + ctxspan check |
 | 2026-07-29 | Query API: find / callers / callees / references / stats |
 | 2026-07-29 | CALLS + SQLite graph.db |
 | 2026-07-29 | tree-sitter Rust extractor + IMPORTS |
