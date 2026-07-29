@@ -1,0 +1,122 @@
+use std::path::{Path, PathBuf};
+
+use anyhow::Result;
+use ignore::gitignore::GitignoreBuilder;
+use ignore::WalkBuilder;
+
+/// Discover `.rs` files under `repo_root`, respecting `.gitignore` and `extra_ignore` patterns.
+///
+/// Returns paths relative to `repo_root`, sorted for deterministic output.
+pub fn rust_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathBuf>> {
+  let repo_root = repo_root
+    .canonicalize()
+    .unwrap_or_else(|_| repo_root.to_path_buf());
+
+  let mut custom_ignore_builder = GitignoreBuilder::new(&repo_root);
+  for pattern in extra_ignore {
+    custom_ignore_builder.add_line(None, pattern)?;
+  }
+  let custom_ignore = custom_ignore_builder.build()?;
+
+  let mut builder = WalkBuilder::new(&repo_root);
+  builder
+    .git_ignore(true)
+    .git_global(true)
+    .git_exclude(true)
+    .hidden(false)
+    .follow_links(false)
+    .require_git(false);
+
+  let mut files = Vec::new();
+  for entry in builder.build() {
+    let entry = match entry {
+      Ok(entry) => entry,
+      Err(_) => continue,
+    };
+
+    let path = entry.path();
+    let is_dir = entry.file_type().is_some_and(|ft| ft.is_dir());
+    if custom_ignore
+      .matched_path_or_any_parents(path, is_dir)
+      .is_ignore()
+    {
+      continue;
+    }
+
+    if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+      continue;
+    }
+
+    if path.extension().is_none_or(|ext| ext != "rs") {
+      continue;
+    }
+
+    let relative = path
+      .strip_prefix(&repo_root)
+      .unwrap_or(path)
+      .to_path_buf();
+    files.push(relative);
+  }
+
+  files.sort();
+  Ok(files)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::fs;
+
+  fn write_file(path: &Path, content: &str) {
+    if let Some(parent) = path.parent() {
+      fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(path, content).unwrap();
+  }
+
+  #[test]
+  fn ignores_target_directory() {
+    let tmp = std::env::temp_dir().join(format!("ctxspan-discover-target-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    write_file(&tmp.join("src/a.rs"), "fn a() {}\n");
+    write_file(&tmp.join("target/x.rs"), "fn x() {}\n");
+
+    let files = rust_files(&tmp, &["target/".to_owned()]).unwrap();
+    assert_eq!(files, vec![PathBuf::from("src/a.rs")]);
+
+    let _ = fs::remove_dir_all(&tmp);
+  }
+
+  #[test]
+  fn respects_gitignore() {
+    let tmp = std::env::temp_dir().join(format!("ctxspan-discover-gitignore-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    write_file(&tmp.join("src/kept.rs"), "fn kept() {}\n");
+    write_file(&tmp.join("src/ignored.rs"), "fn ignored() {}\n");
+    write_file(&tmp.join(".gitignore"), "src/ignored.rs\n");
+
+    let files = rust_files(&tmp, &[]).unwrap();
+    assert_eq!(files, vec![PathBuf::from("src/kept.rs")]);
+
+    let _ = fs::remove_dir_all(&tmp);
+  }
+
+  #[test]
+  fn ignores_ctxspan_directory() {
+    let tmp = std::env::temp_dir().join(format!("ctxspan-discover-ctxspan-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    write_file(&tmp.join("src/a.rs"), "fn a() {}\n");
+    write_file(&tmp.join(".ctxspan/cache.rs"), "fn cache() {}\n");
+
+    let files = rust_files(&tmp, &[".ctxspan/".to_owned()]).unwrap();
+    assert_eq!(files, vec![PathBuf::from("src/a.rs")]);
+
+    let _ = fs::remove_dir_all(&tmp);
+  }
+}

@@ -1,10 +1,10 @@
+use std::fs;
 use std::path::PathBuf;
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use ctxspan_config::{default_config_path, Config, CTXSPAN_DIR};
-use ctxspan_core::Extractor;
-use ctxspan_extract_rust::RustExtractor;
+use ctxspan_core::indexer;
 
 #[derive(Parser)]
 #[command(
@@ -81,13 +81,7 @@ pub fn run() -> Result<()> {
       };
 
       match other {
-        Command::Index { path } => stub(
-          "index",
-          &format!(
-            "path={path:?}, config={config_hint}, graph={graph_hint}, extractor={}",
-            RustExtractor.name()
-          ),
-        ),
+        Command::Index { path } => run_index(&config_path, path),
         Command::Find { name } => stub("find", &format!("name={name}, config={config_hint}")),
         Command::Callers { name } => stub("callers", &format!("name={name}, config={config_hint}")),
         Command::Callees { name } => stub("callees", &format!("name={name}, config={config_hint}")),
@@ -104,6 +98,31 @@ pub fn run() -> Result<()> {
       }
     }
   }
+}
+
+fn run_index(config_path: &PathBuf, path: &PathBuf) -> Result<()> {
+  if !config_path.exists() {
+    bail!(
+      "config not found at {}; run `ctxspan init` first",
+      config_path.display()
+    );
+  }
+
+  let config = Config::load(config_path)?;
+  let repo_root = if path.as_os_str() == "." {
+    config.repo_root(config_path)?
+  } else {
+    fs::canonicalize(path)
+      .with_context(|| format!("resolve repository root {}", path.display()))?
+  };
+
+  let plan = indexer::plan(&repo_root, &config.ignore)?;
+  println!(
+    "Scanned {} Rust files in {}",
+    plan.files.len(),
+    plan.repo_root.display()
+  );
+  Ok(())
 }
 
 fn stub(command: &str, detail: &str) -> Result<()> {

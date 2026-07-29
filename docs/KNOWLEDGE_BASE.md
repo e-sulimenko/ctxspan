@@ -245,6 +245,8 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 **Решение:** SQLite — persistence; petgraph — in-memory для traversals при serve.
 
+**Масштабирование** (когда full load перестаёт хватать): [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-).
+
 ### ADR-005: Resolution (OQ-5)
 
 **Решение:** v0.1 = tree-sitter + mod/use; rust-analyzer — если точность < 80%.
