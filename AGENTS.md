@@ -95,7 +95,8 @@ cargo run -p ctxspan -- serve   # MCP stdio
 5. **Документация** — после сессии **обязательно** обновить [docs/STATUS.md](docs/STATUS.md).
 6. **Решения** — архитектурные изменения → ADR в [docs/KNOWLEDGE_BASE.md](docs/KNOWLEDGE_BASE.md) или `docs/adr/`.
 7. **Имена узлов** — строго [docs/NODE_IDS.md](docs/NODE_IDS.md) (`kind:qualifier`).
-8. **Язык общения с пользователем** — русский, если он пишет по-русски.
+8. **Тесты** — unit в crate **+** E2E в `crates/ctxspan/tests/` при изменении index/CLI/extractors; golden JSON при новых узлах/рёбрах. См. [docs/DEV.md § Тестирование](docs/DEV.md#тестирование).
+9. **Язык общения с пользователем** — русский, если он пишет по-русски.
 
 ---
 

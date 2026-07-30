@@ -37,8 +37,10 @@ golden/
   v0.3-rabbitmq-email-send.json
 ```
 
-CI: `graph-ai index . && graph-ai check golden/v0.1-rust-callers.json`  
+CI: `graph-ai index . && graph-ai check golden/v0.1-rust.json`  
 Команда `check` сравнивает SQLite после индексации с JSON-эталоном.
+
+**Автотесты:** E2E в `crates/ctxspan/tests/` (`golden*.rs`, `regression.rs`) — `init` → `index fixture` → `check golden`. Изоляция через `tests/common/mod.rs` (temp `.ctxspan`, не workspace). При новом сценарии — JSON здесь **и** тест. См. [DEV.md § Тестирование](DEV.md#тестирование).
 
 ---
 

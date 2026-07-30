@@ -61,7 +61,7 @@
 
 1. Соответствует scope [V0.2.md](V0.2.md) (не тянет v0.3+).
 2. `cargo build` и `cargo test` проходят; `ctxspan check fixtures/golden/v0.1-rust.json` — без регрессии.
-3. Для extractors / graph — эталон обновлён или добавлен ([GOLDEN_GRAPH.md](GOLDEN_GRAPH.md)).
+3. Для extractors / graph — **unit + E2E** ([DEV.md § Тестирование](DEV.md#тестирование)); golden обновлён или добавлен ([GOLDEN_GRAPH.md](GOLDEN_GRAPH.md)).
 4. Id узлов по [NODE_IDS.md](NODE_IDS.md).
 5. [STATUS.md](STATUS.md) обновлён: задача отмечена, «Последняя сессия» заполнена.
 
@@ -124,11 +124,45 @@ cargo run -p ctxspan -- --help
 
 ## Тестирование
 
-| Уровень | Как |
-|---------|-----|
-| Unit | `cargo test` в crates |
-| Graph regression | `ctxspan index fixtures/rust-mini && ctxspan check fixtures/golden/v0.1-rust.json` |
-| Dogfooding | Локально index [mini-redis](https://github.com/tokio-rs/mini-redis), `.graph/` в gitignore |
+Изменения в **extractors**, **index/check**, **CLI** — не только unit: нужны **E2E** и при необходимости **golden**. Подробно: [GOLDEN_GRAPH.md](GOLDEN_GRAPH.md).
+
+| Уровень | Где | Когда добавлять |
+|---------|-----|-----------------|
+| **Unit** | `cargo test -p ctxspan-core`, `-p ctxspan-extract-*`, … | Логика парсера, store, golden.check, ids |
+| **E2E (CLI)** | `crates/ctxspan/tests/*.rs` | Новый subcommand, index pipeline, регрессия fixture |
+| **Golden JSON** | `fixtures/golden/*.json` | Новые узлы/рёбра в графе — обновить или новый файл |
+| **Регрессия** | `regression.rs`, `golden*.rs` | Сводный smoke v0.1 + v0.2 subset |
+
+### E2E: изолированный `.ctxspan`
+
+Тесты **не** пишут в `graph-ai/.ctxspan/graph.db`. Используй helper [`crates/ctxspan/tests/common/mod.rs`](../../crates/ctxspan/tests/common/mod.rs):
+
+```rust
+#[path = "common/mod.rs"]
+mod common;
+
+let work = common::isolated_work_dir("my-test");
+// current_dir(&work) → init → index fixtures/... → check golden
+common::cleanup_work_dir(&work);
+```
+
+Fixture индексируется по **абсолютному пути**; `graph.db` живёт только в temp work dir.
+
+### Чеклист для фичи (extractor / index)
+
+1. Unit-тесты в crate extractor или core.
+2. E2E: `golden*.rs` или расширить `regression.rs` — `init` → `index` → `check`.
+3. Новый сценарий → новый/обновлённый JSON в `fixtures/golden/`.
+4. `cargo test -p ctxspan` (параллельно ок) и `cargo test --workspace`.
+
+### Ручная проверка
+
+| Сценарий | Команда |
+|----------|---------|
+| v0.1 regression | `ctxspan index fixtures/rust-mini --force && ctxspan check fixtures/golden/v0.1-rust.json` |
+| v0.2 sql subset | `ctxspan index fixtures/data-slice && ctxspan check fixtures/golden/v0.2-sql-migrations.json` |
+| Полная регрессия в CI | `cargo test -p ctxspan regression` |
+| Dogfooding | Локально index [mini-redis](https://github.com/tokio-rs/mini-redis), `.ctxspan/` в gitignore |
 | MCP | `ctxspan serve` + конфиг Cursor ([CONFIG.md](CONFIG.md)) |
 
 ---
