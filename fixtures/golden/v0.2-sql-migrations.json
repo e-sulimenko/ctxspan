@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "description": "data-slice: sql-migrations subset (migration, table, column, DEFINES, CONTAINS)",
+  "nodes": [
+    {
+      "id": "migration:migrations/001_users.sql",
+      "kind": "migration",
+      "name": "001_users.sql",
+      "path": "migrations/001_users.sql"
+    },
+    {
+      "id": "table:public.users",
+      "kind": "table",
+      "name": "users",
+      "path": "migrations/001_users.sql"
+    },
+    {
+      "id": "column:public.users.user_id",
+      "kind": "column",
+      "name": "user_id",
+      "path": "migrations/001_users.sql"
+    },
+    {
+      "id": "column:public.users.created_at",
+      "kind": "column",
+      "name": "created_at",
+      "path": "migrations/002_alter_users.sql"
+    },
+    {
+      "id": "table:public.orders",
+      "kind": "table",
+      "name": "orders",
+      "path": "migrations/003_orders.sql"
+    }
+  ],
+  "edges": [
+    {
+      "src": "migration:migrations/001_users.sql",
+      "dst": "table:public.users",
+      "kind": "DEFINES",
+      "min_confidence": 0.95
+    },
+    {
+      "src": "table:public.users",
+      "dst": "column:public.users.user_id",
+      "kind": "CONTAINS",
+      "min_confidence": 0.95
+    },
+    {
+      "src": "table:public.users",
+      "dst": "column:public.users.email",
+      "kind": "CONTAINS",
+      "min_confidence": 0.95
+    },
+    {
+      "src": "migration:migrations/002_alter_users.sql",
+      "dst": "table:public.users",
+      "kind": "DEFINES",
+      "min_confidence": 0.95
+    },
+    {
+      "src": "table:public.users",
+      "dst": "column:public.users.created_at",
+      "kind": "CONTAINS",
+      "min_confidence": 0.95
+    },
+    {
+      "src": "migration:migrations/003_orders.sql",
+      "dst": "table:public.orders",
+      "kind": "DEFINES",
+      "min_confidence": 0.95
+    },
+    {
+      "src": "table:public.orders",
+      "dst": "column:public.orders.user_id",
+      "kind": "CONTAINS",
+      "min_confidence": 0.95
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

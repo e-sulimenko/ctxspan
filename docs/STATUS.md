@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-07-30  
 **Текущая версия:** v0.2  
-**Фаза:** v0.2 — реализация (#2 закрыта; следующая #3)
+**Фаза:** v0.2 — реализация (#3 закрыта; следующая #4)
 
 ---
 
@@ -42,6 +42,12 @@
 - [x] Multi-extractor persist (`source_extractor` per crate)
 - [x] CLI: `RustExtractor` + `SqlMigrationsExtractor`; тесты `sql_migrations.rs`
 
+### v0.2 — задача #3
+
+- [x] **`fixtures/data-slice/`** — migrations only (`users`, `orders`, ALTER ADD COLUMN)
+- [x] Golden subset **`fixtures/golden/v0.2-sql-migrations.json`** (DEFINES/CONTAINS)
+- [x] E2E `golden_data_slice.rs`: `index fixtures/data-slice` + `check`
+
 ### Документация v0.2
 
 - [x] **[V0.2.md](V0.2.md)** — scope, критерии «готово», порядок работ (стиль v0.1)
@@ -61,7 +67,7 @@ _Ничего._
 | 1 | SQLite schema v2 + incremental index (`--force`) | ✅ |
 | 1.1 | Incremental: invalidation callers по рёбрам (1 hop) | ✅ |
 | 2 | `ctxspan-extract-sql`: sql-migrations | ✅ |
-| 3 | `fixtures/data-slice/` (migrations) + golden subset | ⬜ |
+| 3 | `fixtures/data-slice/` (migrations) + golden subset | ✅ |
 | 4 | `ctxspan-extract-ts`: typescript-core | ⬜ |
 | 5 | pg-queries + `ctxspan-extract-mongo` | ⬜ |
 | 6 | `ctxspan-extract-env` | ⬜ |
@@ -72,7 +78,7 @@ _Ничего._
 | 11 | Confidence/provenance в Query API | ⬜ |
 | 12 | Dogfooding OSS + README | ⬜ |
 
-**Ближайшая задача:** #3 — `fixtures/data-slice/` (migrations) + golden subset. Scope: [V0.2.md](V0.2.md).
+**Ближайшая задача:** #4 — `ctxspan-extract-ts`: typescript-core. Scope: [V0.2.md](V0.2.md).
 
 ---
 
@@ -81,7 +87,7 @@ _Ничего._
 | Тема | Решение |
 |------|---------|
 | v0.1 baseline | Закрыта; v0.1 golden и CLI без регрессий в v0.2 |
-| Fixture v0.2 | `fixtures/data-slice/` + `fixtures/golden/v0.2-blast-radius.json` |
+| Fixture v0.2 | `fixtures/data-slice/` + `v0.2-sql-migrations.json` (subset); полный `v0.2-blast-radius.json` — #10 |
 | Incremental | BLAKE3 hash; schema v2; invalidation 1 hop (CALLS/IMPORTS → dependents) |
 | Incremental backlog v0.3+ | Транзитивная invalidation (re-export chains); семантика (сигнатура без rename) |
 | sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries — задача #5 |
@@ -98,9 +104,9 @@ _Ничего._
 
 **Дата:** 2026-07-30
 
-- Задача #2: `ctxspan-extract-sql` — sql-migrations extractor
-  - migration/table/column, DEFINES/CONTAINS, discover `.sql`, multi-extractor index
-- Golden v0.1 без регрессии; тесты `sql_migrations.rs`
+- Задача #3: `fixtures/data-slice/` + golden `v0.2-sql-migrations.json`
+  - migrations users/orders, killer-question schema (`column:public.users.user_id`)
+  - тест `golden_data_slice.rs`; cold index ~18 ms
 
 ---
 
@@ -108,7 +114,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
-| 2026-07-30 | #2: ctxspan-extract-sql sql-migrations |
+| 2026-07-30 | #3: fixtures/data-slice + v0.2-sql-migrations golden |
 | 2026-07-30 | #1.1: invalidation callers по рёбрам (1 hop) |
 | 2026-07-29 | #1.1 в план: edge invalidation; transitive/semantic → v0.3+ backlog |
 | 2026-07-29 | #1: SQLite v2 + incremental index + `--force` |
