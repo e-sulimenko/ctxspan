@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -62,6 +62,8 @@ fn normalize_path(path: &Path) -> String {
   path.to_string_lossy().replace('\\', "/")
 }
 
+const INVALIDATION_EDGE_KINDS: &[&str] = &["CALLS", "IMPORTS"];
+
 /// Run extractors over an index plan and merge nodes/edges.
 pub fn extract(plan: &IndexPlan, extractors: &[&dyn Extractor]) -> Result<ExtractResult> {
   let ctx = ExtractContext::new(plan.repo_root.clone(), plan.files.clone());
@@ -90,9 +92,9 @@ fn extract_with_context(ctx: &ExtractContext, extractors: &[&dyn Extractor]) -> 
 
 /// Extract graph and persist to SQLite.
 ///
-/// Incremental mode skips unchanged files by content hash. Unchanged callers are not
-/// re-indexed when a callee is renamed in another file until #1.1 (edge invalidation)
-/// or `--force` / touch dependent files.
+/// Incremental mode skips unchanged files by content hash and re-indexes dependents
+/// (one hop: incoming CALLS/IMPORTS on changed files). Transitive/semantic invalidation
+/// is backlog v0.3+.
 pub fn run(
   plan: &IndexPlan,
   extractors: &[&dyn Extractor],
@@ -138,7 +140,7 @@ pub fn run(
     });
   }
 
-  let mut changed_paths = Vec::new();
+  let mut hash_changed_paths = Vec::new();
   let mut unchanged_paths = Vec::new();
 
   for path in &discovered_paths {
@@ -146,7 +148,7 @@ pub fn run(
       Some(stored) if stored == file_hashes.get(path).unwrap_or(&String::new()) => {
         unchanged_paths.push(path.clone());
       }
-      _ => changed_paths.push(path.clone()),
+      _ => hash_changed_paths.push(path.clone()),
     }
   }
 
@@ -156,10 +158,20 @@ pub fn run(
     .cloned()
     .collect();
 
-  let files_indexed = changed_paths.len();
-  let files_skipped = unchanged_paths.len();
+  let dependent_paths = store.dependent_paths(&hash_changed_paths, INVALIDATION_EDGE_KINDS)?;
 
-  if files_indexed == 0 && removed_paths.is_empty() {
+  let mut to_index_set: HashSet<String> = hash_changed_paths.iter().cloned().collect();
+  for path in dependent_paths {
+    to_index_set.insert(path);
+  }
+  let to_index_paths: Vec<String> = to_index_set.into_iter().collect();
+
+  let files_indexed = to_index_paths.len();
+  let files_skipped = discovered_paths
+    .len()
+    .saturating_sub(files_indexed + removed_paths.len());
+
+  if to_index_paths.is_empty() && removed_paths.is_empty() {
     return Ok(IndexReport {
       files_discovered,
       files_indexed: 0,
@@ -169,18 +181,24 @@ pub fn run(
     });
   }
 
+  unchanged_paths = discovered_paths
+    .iter()
+    .filter(|p| !to_index_paths.contains(p) && !removed_paths.contains(p))
+    .cloned()
+    .collect();
+
   let seed_nodes = store.nodes_with_paths(&unchanged_paths)?;
   let seed_node_ids: Vec<String> = seed_nodes.iter().map(|n| n.id.clone()).collect();
   let seed_edges = store.edges_touching_nodes(&seed_node_ids)?;
 
-  let changed_files: Vec<PathBuf> = changed_paths
+  let to_index_files: Vec<PathBuf> = to_index_paths
     .iter()
     .map(|p| PathBuf::from(p))
     .collect();
 
   let ctx = ExtractContext::with_seed(
     plan.repo_root.clone(),
-    changed_files,
+    to_index_files,
     seed_nodes,
     seed_edges,
   );
@@ -191,7 +209,7 @@ pub fn run(
     .map(|e| e.name())
     .unwrap_or("unknown");
 
-  let delete_paths: Vec<String> = changed_paths
+  let delete_paths: Vec<String> = to_index_paths
     .iter()
     .chain(removed_paths.iter())
     .cloned()
@@ -199,8 +217,8 @@ pub fn run(
   store.delete_by_paths(&delete_paths)?;
   store.upsert_graph(&result, extractor_name)?;
 
-  if !changed_paths.is_empty() {
-    let hash_entries: Vec<(String, String)> = changed_paths
+  if !hash_changed_paths.is_empty() {
+    let hash_entries: Vec<(String, String)> = hash_changed_paths
       .iter()
       .filter_map(|p| file_hashes.get(p).map(|h| (p.clone(), h.clone())))
       .collect();

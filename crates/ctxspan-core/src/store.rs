@@ -329,6 +329,42 @@ impl GraphStore {
     Ok(edges)
   }
 
+  /// Repo-relative paths of nodes with outgoing edges into nodes on `changed_paths`.
+  pub fn dependent_paths(
+    &self,
+    changed_paths: &[String],
+    edge_kinds: &[&str],
+  ) -> Result<Vec<String>> {
+    if changed_paths.is_empty() || edge_kinds.is_empty() {
+      return Ok(Vec::new());
+    }
+
+    let mut dependents = HashSet::new();
+
+    for changed_path in changed_paths {
+      for kind in edge_kinds {
+        let mut stmt = self.conn.prepare(
+          "SELECT DISTINCT src.path
+           FROM edges e
+           JOIN nodes dst ON dst.id = e.dst
+           JOIN nodes src ON src.id = e.src
+           WHERE dst.path = ?1 AND e.kind = ?2 AND src.path IS NOT NULL",
+        )?;
+        let mut rows = stmt.query(params![changed_path, kind])?;
+        while let Some(row) = rows.next()? {
+          let path: String = row.get(0)?;
+          if !changed_paths.contains(&path) {
+            dependents.insert(path);
+          }
+        }
+      }
+    }
+
+    let mut out: Vec<String> = dependents.into_iter().collect();
+    out.sort();
+    Ok(out)
+  }
+
   pub fn node_count(&self) -> Result<usize> {
     let count: i64 = self
       .conn
@@ -787,6 +823,50 @@ mod tests {
     let ids: Vec<String> = nodes.iter().map(|n| n.id.clone()).collect();
     let edges = store.edges_touching_nodes(&ids).unwrap();
     assert_eq!(edges.len(), 1);
+
+    let _ = fs::remove_file(&path);
+  }
+
+  #[test]
+  fn dependent_paths_returns_callers_not_in_changed_set() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+
+    let result = ExtractResult {
+      nodes: vec![
+        Node {
+          id: "fn:demo::caller".to_owned(),
+          kind: "fn".to_owned(),
+          name: Some("caller".to_owned()),
+          path: Some("src/api.rs".to_owned()),
+        },
+        Node {
+          id: "fn:demo::callee".to_owned(),
+          kind: "fn".to_owned(),
+          name: Some("callee".to_owned()),
+          path: Some("src/helper.rs".to_owned()),
+        },
+      ],
+      edges: vec![Edge {
+        src: "fn:demo::caller".to_owned(),
+        dst: "fn:demo::callee".to_owned(),
+        kind: "CALLS".to_owned(),
+        confidence: 0.9,
+      }],
+    };
+
+    let mut store = GraphStore::open(&path).unwrap();
+    store.replace_all(&result, "rust-core").unwrap();
+
+    let dependents = store
+      .dependent_paths(&["src/helper.rs".to_owned()], &["CALLS", "IMPORTS"])
+      .unwrap();
+    assert_eq!(dependents, vec!["src/api.rs".to_owned()]);
+
+    let none = store
+      .dependent_paths(&["src/api.rs".to_owned()], &["CALLS", "IMPORTS"])
+      .unwrap();
+    assert!(none.is_empty());
 
     let _ = fs::remove_file(&path);
   }

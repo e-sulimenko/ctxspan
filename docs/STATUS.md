@@ -3,9 +3,9 @@
 > **Живой документ.** Обновлять в конце каждой сессии разработки (человеком или агентом).  
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
-**Обновлено:** 2026-07-29  
+**Обновлено:** 2026-07-30  
 **Текущая версия:** v0.2  
-**Фаза:** v0.2 — реализация (#1 закрыта; следующая #1.1)
+**Фаза:** v0.2 — реализация (#1.1 закрыта; следующая #2)
 
 ---
 
@@ -28,6 +28,12 @@
 - [x] `ExtractContext` seed + `RustExtractor` CallIndex из unchanged файлов
 - [x] E2E `incremental.rs` + unit tests store/indexer; golden v0.1 без регрессии
 
+### v0.2 — задача #1.1
+
+- [x] `GraphStore::dependent_paths` — входящие CALLS/IMPORTS на changed paths (1 hop)
+- [x] `to_index = hash_changed ∪ dependents`; file_hashes только для hash-changed
+- [x] Тесты: `store`, `invalidation.rs` (rename callee, wrapper, CLI)
+
 ### Документация v0.2
 
 - [x] **[V0.2.md](V0.2.md)** — scope, критерии «готово», порядок работ (стиль v0.1)
@@ -45,7 +51,7 @@ _Ничего._
 | # | Задача | Статус |
 |---|--------|--------|
 | 1 | SQLite schema v2 + incremental index (`--force`) | ✅ |
-| 1.1 | Incremental: invalidation callers по рёбрам (1 hop) | ⬜ |
+| 1.1 | Incremental: invalidation callers по рёбрам (1 hop) | ✅ |
 | 2 | `ctxspan-extract-sql`: sql-migrations | ⬜ |
 | 3 | `fixtures/data-slice/` (migrations) + golden subset | ⬜ |
 | 4 | `ctxspan-extract-ts`: typescript-core | ⬜ |
@@ -58,7 +64,7 @@ _Ничего._
 | 11 | Confidence/provenance в Query API | ⬜ |
 | 12 | Dogfooding OSS + README | ⬜ |
 
-**Ближайшая задача:** #1.1 — invalidation callers при incremental index. Scope: [V0.2.md § инкрементальная индексация](V0.2.md#инкрементальная-индексация).
+**Ближайшая задача:** #2 — `ctxspan-extract-sql`: sql-migrations. Scope: [V0.2.md](V0.2.md).
 
 ---
 
@@ -68,7 +74,7 @@ _Ничего._
 |------|---------|
 | v0.1 baseline | Закрыта; v0.1 golden и CLI без регрессий в v0.2 |
 | Fixture v0.2 | `fixtures/data-slice/` + `fixtures/golden/v0.2-blast-radius.json` |
-| Incremental | BLAKE3 hash; schema v2; #1.1 — re-index файлов с рёбрами на changed nodes (CALLS/IMPORTS, 1 hop) |
+| Incremental | BLAKE3 hash; schema v2; invalidation 1 hop (CALLS/IMPORTS → dependents) |
 | Incremental backlog v0.3+ | Транзитивная invalidation (re-export chains); семантика (сигнатура без rename) |
 | Extractors v0.2 | ts, sql (migrations + pg-queries), mongo, env; Axum HANDLES в rust |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
@@ -81,10 +87,11 @@ _Ничего._
 
 ## Последняя сессия
 
-**Дата:** 2026-07-29
+**Дата:** 2026-07-30
 
-- Планирование #1.1: invalidation callers по входящим рёбрам (1 hop); транзитивность/семантика → backlog v0.3+
-- Задача #1: SQLite schema v2 + incremental index (см. историю)
+- Задача #1.1: edge invalidation (1 hop) в incremental index
+  - `dependent_paths`, `to_index_paths`, тесты `invalidation.rs`
+- Golden v0.1 и incremental без регрессии
 
 ---
 
@@ -92,6 +99,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-30 | #1.1: invalidation callers по рёбрам (1 hop) |
 | 2026-07-29 | #1.1 в план: edge invalidation; transitive/semantic → v0.3+ backlog |
 | 2026-07-29 | #1: SQLite v2 + incremental index + `--force` |
 | 2026-07-29 | V0.2.md + переход на фазу v0.2 |
