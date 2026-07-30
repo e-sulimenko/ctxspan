@@ -8,6 +8,19 @@ use ignore::WalkBuilder;
 ///
 /// Returns paths relative to `repo_root`, sorted for deterministic output.
 pub fn rust_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathBuf>> {
+  discover_by_extension(repo_root, extra_ignore, "rs")
+}
+
+/// Discover `.sql` files under `repo_root`, respecting `.gitignore` and `extra_ignore` patterns.
+pub fn sql_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathBuf>> {
+  discover_by_extension(repo_root, extra_ignore, "sql")
+}
+
+fn discover_by_extension(
+  repo_root: &Path,
+  extra_ignore: &[String],
+  extension: &str,
+) -> Result<Vec<PathBuf>> {
   let repo_root = repo_root
     .canonicalize()
     .unwrap_or_else(|_| repo_root.to_path_buf());
@@ -47,7 +60,7 @@ pub fn rust_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathB
       continue;
     }
 
-    if path.extension().is_none_or(|ext| ext != "rs") {
+    if path.extension().is_none_or(|ext| ext != extension) {
       continue;
     }
 
@@ -116,6 +129,21 @@ mod tests {
 
     let files = rust_files(&tmp, &[".ctxspan/".to_owned()]).unwrap();
     assert_eq!(files, vec![PathBuf::from("src/a.rs")]);
+
+    let _ = fs::remove_dir_all(&tmp);
+  }
+
+  #[test]
+  fn discovers_sql_files() {
+    let tmp = std::env::temp_dir().join(format!("ctxspan-discover-sql-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    write_file(&tmp.join("migrations/001.sql"), "CREATE TABLE t (id INT);");
+    write_file(&tmp.join("src/main.rs"), "fn main() {}");
+
+    let files = sql_files(&tmp, &[]).unwrap();
+    assert_eq!(files, vec![PathBuf::from("migrations/001.sql")]);
 
     let _ = fs::remove_dir_all(&tmp);
   }

@@ -9,7 +9,7 @@ pub mod query;
 pub mod session;
 pub mod store;
 
-pub use discover::rust_files;
+pub use discover::{rust_files, sql_files};
 pub use extractor::{ExtractContext, ExtractResult, Extractor};
 pub use golden::{CheckReport, GoldenGraph};
 pub use graph::{Edge, Node};

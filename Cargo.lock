@@ -311,6 +311,7 @@ dependencies = [
  "ctxspan-config",
  "ctxspan-core",
  "ctxspan-extract-rust",
+ "ctxspan-extract-sql",
  "ctxspan-mcp",
  "predicates",
  "serde",
@@ -349,6 +350,14 @@ dependencies = [
  "tree-sitter",
  "tree-sitter-language",
  "tree-sitter-rust",
+]
+
+[[package]]
+name = "ctxspan-extract-sql"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ctxspan-core",
 ]
 
 [[package]]

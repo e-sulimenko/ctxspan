@@ -44,9 +44,9 @@ graph-ai/
     ctxspan-config/          # ctxspan.yaml
     ctxspan-extract-rust/    # v0.1
     ctxspan-mcp/             # v0.1 (rmcp), подключается к core
-    # --- v0.2 ---
+    ctxspan-extract-sql/     # v0.2 sql-migrations (pg-queries — в том же crate, #5)
+    # --- v0.2 (ещё не в workspace) ---
     ctxspan-extract-ts/      # typescript-core
-    ctxspan-extract-sql/     # sql-migrations + pg-queries
     ctxspan-extract-mongo/   # mongodb-queries
     ctxspan-extract-env/     # env-vars
     # --- v0.3 ---
@@ -69,6 +69,7 @@ Crates v0.2–v0.3 **не добавлять в workspace**, пока не на�
 | **ctxspan-core** | lib | `Node`, `Edge`, `NodeId`, kinds; `GraphStore` (SQLite); `Indexer`; trait `Extractor`; query API (callers, …) |
 | **ctxspan-config** | lib | Parse/load `ctxspan.yaml`, defaults ([CONFIG.md](CONFIG.md)) |
 | **ctxspan-extract-rust** | lib | tree-sitter Rust, узлы + IMPORTS + CALLS |
+| **ctxspan-extract-sql** | lib | sql-migrations: migration/table/column, DEFINES/CONTAINS |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
 
@@ -84,10 +85,12 @@ flowchart BT
 
   CLI --> MCP
   CLI --> RUST
+  CLI --> SQL[ctxspan-extract-sql]
   CLI --> CFG
   CLI --> CORE
   MCP --> CORE
   RUST --> CORE
+  SQL --> CORE
   CFG --> CORE
 ```
 
@@ -125,6 +128,11 @@ pub struct GraphStore { ... } // rusqlite + load into petgraph for queries
 
 - Единственное место с `tree-sitter-rust`.
 - Возвращает `ExtractResult { nodes, edges }`, не пишет в SQLite напрямую.
+
+### ctxspan-extract-sql
+
+- Эвристический парсинг `.sql` migration-файлов (`CREATE TABLE`, `ALTER TABLE ADD COLUMN`).
+- Extractor `sql-migrations`; pg-queries — задача #5 в том же crate.
 
 ### ctxspan-mcp
 
@@ -166,6 +174,7 @@ members = [
     "crates/ctxspan-core",
     "crates/ctxspan-config",
     "crates/ctxspan-extract-rust",
+    "crates/ctxspan-extract-sql",
     "crates/ctxspan-mcp",
 ]
 

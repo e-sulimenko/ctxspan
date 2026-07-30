@@ -36,6 +36,9 @@ impl Extractor for RustExtractor {
     let mut edges = Vec::new();
 
     for relative in &ctx.files {
+      if relative.extension().is_none_or(|ext| ext != "rs") {
+        continue;
+      }
       let absolute = repo_root.join(relative);
       let absolute = absolute
         .canonicalize()
@@ -107,6 +110,9 @@ impl Extractor for RustExtractor {
       .collect();
 
     for relative in &ctx.files {
+      if relative.extension().is_none_or(|ext| ext != "rs") {
+        continue;
+      }
       let absolute = repo_root.join(relative);
       let absolute = absolute
         .canonicalize()
@@ -151,6 +157,9 @@ impl Extractor for RustExtractor {
     let call_index = CallIndex::build(&call_nodes, &call_edges);
 
     for relative in &ctx.files {
+      if relative.extension().is_none_or(|ext| ext != "rs") {
+        continue;
+      }
       let absolute = repo_root.join(relative);
       let absolute = absolute
         .canonicalize()

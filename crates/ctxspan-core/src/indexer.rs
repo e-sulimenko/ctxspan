@@ -38,12 +38,15 @@ pub struct IndexReport {
   pub edges: usize,
 }
 
-/// Build an index plan: discover Rust source files under `repo_root`.
+/// Build an index plan: discover Rust and SQL source files under `repo_root`.
 pub fn plan(repo_root: &Path, extra_ignore: &[String]) -> Result<IndexPlan> {
   let repo_root = repo_root
     .canonicalize()
     .unwrap_or_else(|_| repo_root.to_path_buf());
-  let files = discover::rust_files(&repo_root, extra_ignore)?;
+  let mut files = discover::rust_files(&repo_root, extra_ignore)?;
+  files.extend(discover::sql_files(&repo_root, extra_ignore)?);
+  files.sort();
+  files.dedup();
   Ok(IndexPlan { repo_root, files })
 }
 
@@ -70,22 +73,45 @@ pub fn extract(plan: &IndexPlan, extractors: &[&dyn Extractor]) -> Result<Extrac
   extract_with_context(&ctx, extractors)
 }
 
+fn merge_results(merged: &mut ExtractResult, result: &ExtractResult) {
+  for node in &result.nodes {
+    if !merged.nodes.iter().any(|n| n.id == node.id) {
+      merged.nodes.push(node.clone());
+    }
+  }
+  for edge in &result.edges {
+    if !merged.edges.iter().any(|e| {
+      e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind
+    }) {
+      merged.edges.push(edge.clone());
+    }
+  }
+}
+
+fn extract_and_persist(
+  store: &mut GraphStore,
+  ctx: &ExtractContext,
+  extractors: &[&dyn Extractor],
+  clear_first: bool,
+) -> Result<ExtractResult> {
+  if clear_first {
+    store.replace_all(&ExtractResult::default(), "")?;
+  }
+
+  let mut merged = ExtractResult::default();
+  for extractor in extractors {
+    let result = extractor.extract(ctx)?;
+    store.upsert_graph(&result, extractor.name())?;
+    merge_results(&mut merged, &result);
+  }
+  Ok(merged)
+}
+
 fn extract_with_context(ctx: &ExtractContext, extractors: &[&dyn Extractor]) -> Result<ExtractResult> {
   let mut merged = ExtractResult::default();
   for extractor in extractors {
     let result = extractor.extract(ctx)?;
-    for node in result.nodes {
-      if !merged.nodes.iter().any(|n| n.id == node.id) {
-        merged.nodes.push(node);
-      }
-    }
-    for edge in result.edges {
-      if !merged.edges.iter().any(|e| {
-        e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind
-      }) {
-        merged.edges.push(edge);
-      }
-    }
+    merge_results(&mut merged, &result);
   }
   Ok(merged)
 }
@@ -117,13 +143,8 @@ pub fn run(
     || stored_hashes.is_empty();
 
   if full_rebuild {
-    let result = extract(plan, extractors)?;
-    let extractor_name = extractors
-      .first()
-      .map(|e| e.name())
-      .unwrap_or("unknown");
-
-    store.replace_all(&result, extractor_name)?;
+    let ctx = ExtractContext::new(plan.repo_root.clone(), plan.files.clone());
+    let result = extract_and_persist(&mut store, &ctx, extractors, true)?;
 
     let hash_entries: Vec<(String, String)> = file_hashes
       .iter()
@@ -202,12 +223,6 @@ pub fn run(
     seed_nodes,
     seed_edges,
   );
-  let result = extract_with_context(&ctx, extractors)?;
-
-  let extractor_name = extractors
-    .first()
-    .map(|e| e.name())
-    .unwrap_or("unknown");
 
   let delete_paths: Vec<String> = to_index_paths
     .iter()
@@ -215,7 +230,7 @@ pub fn run(
     .cloned()
     .collect();
   store.delete_by_paths(&delete_paths)?;
-  store.upsert_graph(&result, extractor_name)?;
+  extract_and_persist(&mut store, &ctx, extractors, false)?;
 
   if !hash_changed_paths.is_empty() {
     let hash_entries: Vec<(String, String)> = hash_changed_paths

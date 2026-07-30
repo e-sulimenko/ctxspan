@@ -379,6 +379,15 @@ impl GraphStore {
     Ok(count as usize)
   }
 
+  pub fn count_edges_by_source_extractor(&self, source_extractor: &str) -> Result<usize> {
+    let count: i64 = self.conn.query_row(
+      "SELECT COUNT(*) FROM edges WHERE source_extractor = ?1",
+      [source_extractor],
+      |row| row.get(0),
+    )?;
+    Ok(count as usize)
+  }
+
   pub fn get_edge(&self, src: &str, dst: &str, kind: &str) -> Result<Option<f32>> {
     let mut stmt = self.conn.prepare(
       "SELECT confidence FROM edges WHERE src = ?1 AND dst = ?2 AND kind = ?3",

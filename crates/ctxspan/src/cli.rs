@@ -9,6 +9,7 @@ use ctxspan_core::{
   DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
 use ctxspan_extract_rust::RustExtractor;
+use ctxspan_extract_sql::SqlMigrationsExtractor;
 
 #[derive(Parser)]
 #[command(
@@ -225,7 +226,12 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
     force,
     incremental: config.index.incremental,
   };
-  let report = indexer::run(&plan, &[&RustExtractor], &graph_path, options)?;
+  let report = indexer::run(
+    &plan,
+    &[&RustExtractor, &SqlMigrationsExtractor],
+    &graph_path,
+    options,
+  )?;
   let elapsed_ms = start.elapsed().as_millis();
 
   println!(
