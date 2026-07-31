@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-07-31  
 **Текущая версия:** v0.2  
-**Фаза:** v0.2 — реализация (#4 закрыта; следующая #5)
+**Фаза:** v0.2 — реализация (#5 закрыта; следующая #6)
 
 ---
 
@@ -56,6 +56,15 @@
 - [x] CLI: `RustExtractor` + `SqlMigrationsExtractor` + `TypeScriptExtractor`
 - [x] Unit tests в crate + E2E `typescript_core.rs`
 
+### v0.2 — задача #5
+
+- [x] Indexer: накопление `seed_nodes`/`seed_edges` между extractors в одном прогоне
+- [x] **`pg-queries`** в `ctxspan-extract-sql`: `PgQueriesExtractor`, TS/JS `pool.query('…')` → READS/WRITES на table/column (фильтр по seed)
+- [x] Crate **`ctxspan-extract-mongo`** + `MongoQueriesExtractor` (`mongodb-queries`): `.collection('…')` + find/insert → READS/WRITES, узлы `collection:*`
+- [x] CLI: порядок Rust → sql-migrations → typescript-core → pg-queries → mongodb-queries
+- [x] `fixtures/data-slice/` + TS (`users.ts`, `getUser.ts`, `mongo.ts`) + golden **`v0.2-pg-mongo.json`**
+- [x] Unit + E2E: `pg_queries.rs`, `mongo_queries.rs`, `golden_data_slice_pg_mongo.rs`
+
 ### Документация v0.2
 
 - [x] **[V0.2.md](V0.2.md)** — scope, критерии «готово», порядок работ (стиль v0.1)
@@ -77,7 +86,7 @@ _Ничего._
 | 2 | `ctxspan-extract-sql`: sql-migrations | ✅ |
 | 3 | `fixtures/data-slice/` (migrations) + golden subset | ✅ |
 | 4 | `ctxspan-extract-ts`: typescript-core | ✅ |
-| 5 | pg-queries + `ctxspan-extract-mongo` | ⬜ |
+| 5 | pg-queries + `ctxspan-extract-mongo` | ✅ |
 | 6 | `ctxspan-extract-env` | ⬜ |
 | 7 | Axum HANDLES (route → fn) | ⬜ |
 | 8 | `blast_radius` — core + CLI + MCP | ⬜ |
@@ -86,7 +95,7 @@ _Ничего._
 | 11 | Confidence/provenance в Query API | ⬜ |
 | 12 | Dogfooding OSS + README | ⬜ |
 
-**Ближайшая задача:** #5 — pg-queries + `ctxspan-extract-mongo`. Scope: [V0.2.md](V0.2.md).
+**Ближайшая задача:** #6 — `ctxspan-extract-env`. Scope: [V0.2.md](V0.2.md).
 
 ---
 
@@ -98,8 +107,8 @@ _Ничего._
 | Fixture v0.2 | `fixtures/data-slice/` + `v0.2-sql-migrations.json` (subset); полный `v0.2-blast-radius.json` — #10 |
 | Incremental | BLAKE3 hash; schema v2; invalidation 1 hop (CALLS/IMPORTS → dependents) |
 | Incremental backlog v0.3+ | Транзитивная invalidation (re-export chains); семантика (сигнатура без rename) |
-| sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries — задача #5 |
-| Extractors v0.2 | ts (#4), sql (migrations + pg-queries #5), mongo, env; Axum HANDLES в rust |
+| sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries ✅ (#5) |
+| Extractors v0.2 | ts (#4), sql (migrations + pg-queries #5), mongo (#5), env; Axum HANDLES в rust |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
 | v0.1.1 backlog | N-10 drop(), Rust method calls — параллельно, не блокирует v0.2 |
 | typescript-core backlog v0.3+ | Path aliases (`@/…`), bare package `IMPORTS` (`'pg'`), TS method calls (`obj.foo()`) — через tsc / language service; см. [V0.2.md](V0.2.md) |
@@ -113,10 +122,24 @@ _Ничего._
 
 **Дата:** 2026-07-31
 
-- Задача #4: `ctxspan-extract-ts` + `typescript-core`
-  - tree-sitter TS/TSX/JS; узлы mod/fn/class; IMPORTS (relative), CALLS
-  - `discover::typescript_files`, интеграция в CLI/indexer
-  - unit tests в crate + E2E `typescript_core.rs`
+- Задача #5: pg-queries + `ctxspan-extract-mongo`
+  - Indexer: seed chain между extractors (`extract_and_persist`, `extract_with_context`)
+  - `PgQueriesExtractor`: tree-sitter TS/JS, `parse_sql_query` (INSERT/SELECT/UPDATE/DELETE), рёбра fn→table/column
+  - `MongoQueriesExtractor`: `.collection('users').findOne` / `insertOne` → READS/WRITES, узлы `collection:*`
+  - CLI: 5 extractors в порядке schema → fn → data edges
+  - `fixtures/data-slice/` + `v0.2-pg-mongo.json` + E2E/regression
+  - `cargo test --workspace` зелёный
+
+### Dogfooding ctxspan
+
+| Поле | Значение |
+|------|----------|
+| **Использован** | частично |
+| **Этап** | реализация #5 + индекс после merge |
+| **Index** | `cargo run -p ctxspan -- index .` → 63 files, 666 nodes, 1073 edges |
+| **Tools** | `stats` (до reload — старый граф 23 nodes); `find("extract_and_persist")`, `find("PgQueriesExtractor")` — пусто до перезагрузки MCP |
+| **Оценка** | index отработал; MCP требует reload после `index` (см. [CONFIG.md](CONFIG.md)) |
+| **Улучшить** | После #5 в графе появились TS/SQL/mongo extractors — для #6 вызывать `find`/`callers` на `indexer::extract_and_persist` и `PgQueriesExtractor::extract` сразу после reload MCP |
 
 ---
 
@@ -124,6 +147,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-31 | #5: pg-queries + ctxspan-extract-mongo, seed chain, v0.2-pg-mongo golden |
 | 2026-07-31 | Backlog v0.3+: TS path aliases, bare IMPORTS, method calls |
 | 2026-07-31 | #4: ctxspan-extract-ts (typescript-core) + discover + E2E |
 | 2026-07-30 | #3: fixtures/data-slice + v0.2-sql-migrations golden |

@@ -89,6 +89,10 @@ fn merge_results(merged: &mut ExtractResult, result: &ExtractResult) {
   }
 }
 
+fn merge_into_accumulator(acc: &mut ExtractResult, result: &ExtractResult) {
+  merge_results(acc, result);
+}
+
 fn extract_and_persist(
   store: &mut GraphStore,
   ctx: &ExtractContext,
@@ -100,19 +104,41 @@ fn extract_and_persist(
   }
 
   let mut merged = ExtractResult::default();
+  let mut accumulated = ExtractResult {
+    nodes: ctx.seed_nodes.clone(),
+    edges: ctx.seed_edges.clone(),
+  };
   for extractor in extractors {
-    let result = extractor.extract(ctx)?;
+    let step_ctx = ExtractContext::with_seed(
+      ctx.repo_root.clone(),
+      ctx.files.clone(),
+      accumulated.nodes.clone(),
+      accumulated.edges.clone(),
+    );
+    let result = extractor.extract(&step_ctx)?;
     store.upsert_graph(&result, extractor.name())?;
     merge_results(&mut merged, &result);
+    merge_into_accumulator(&mut accumulated, &result);
   }
   Ok(merged)
 }
 
 fn extract_with_context(ctx: &ExtractContext, extractors: &[&dyn Extractor]) -> Result<ExtractResult> {
   let mut merged = ExtractResult::default();
+  let mut accumulated = ExtractResult {
+    nodes: ctx.seed_nodes.clone(),
+    edges: ctx.seed_edges.clone(),
+  };
   for extractor in extractors {
-    let result = extractor.extract(ctx)?;
+    let step_ctx = ExtractContext::with_seed(
+      ctx.repo_root.clone(),
+      ctx.files.clone(),
+      accumulated.nodes.clone(),
+      accumulated.edges.clone(),
+    );
+    let result = extractor.extract(&step_ctx)?;
     merge_results(&mut merged, &result);
+    merge_into_accumulator(&mut accumulated, &result);
   }
   Ok(merged)
 }
@@ -304,6 +330,49 @@ mod tests {
       fs::create_dir_all(parent).unwrap();
     }
     fs::write(path, content).unwrap();
+  }
+
+  #[test]
+  fn extractors_accumulate_seed_between_runs() {
+    #[derive(Debug, Default)]
+    struct FirstExtractor;
+
+    impl Extractor for FirstExtractor {
+      fn name(&self) -> &str {
+        "first"
+      }
+
+      fn extract(&self, _ctx: &ExtractContext) -> Result<ExtractResult> {
+        Ok(ExtractResult {
+          nodes: vec![Node {
+            id: "seed:alpha".into(),
+            kind: "test".into(),
+            name: Some("alpha".into()),
+            path: None,
+          }],
+          edges: Vec::new(),
+        })
+      }
+    }
+
+    #[derive(Debug, Default)]
+    struct SecondExtractor;
+
+    impl Extractor for SecondExtractor {
+      fn name(&self) -> &str {
+        "second"
+      }
+
+      fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
+        assert!(ctx.seed_nodes.iter().any(|n| n.id == "seed:alpha"));
+        Ok(ExtractResult::default())
+      }
+    }
+
+    let ctx = ExtractContext::new(PathBuf::from("/tmp"), Vec::new());
+    let first: &dyn Extractor = &FirstExtractor;
+    let second: &dyn Extractor = &SecondExtractor;
+    extract_with_context(&ctx, &[first, second]).unwrap();
   }
 
   #[test]

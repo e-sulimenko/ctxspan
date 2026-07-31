@@ -1,5 +1,8 @@
 mod ids;
 mod parse;
+mod pg_queries;
+mod sql_query;
+mod ts_parse;
 
 use std::fs;
 
@@ -10,6 +13,8 @@ use crate::ids::{column_id, migration_id, table_id};
 use crate::parse::parse_sql_file;
 
 pub const CONFIDENCE: f32 = 0.95;
+
+pub use pg_queries::PgQueriesExtractor;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SqlMigrationsExtractor;

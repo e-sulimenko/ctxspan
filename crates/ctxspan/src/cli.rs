@@ -9,8 +9,9 @@ use ctxspan_core::{
   DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
 use ctxspan_extract_rust::RustExtractor;
-use ctxspan_extract_sql::SqlMigrationsExtractor;
+use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
 use ctxspan_extract_ts::TypeScriptExtractor;
+use ctxspan_extract_mongo::MongoQueriesExtractor;
 
 #[derive(Parser)]
 #[command(
@@ -229,7 +230,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
   };
   let report = indexer::run(
     &plan,
-    &[&RustExtractor, &SqlMigrationsExtractor, &TypeScriptExtractor],
+    &[&RustExtractor, &SqlMigrationsExtractor, &TypeScriptExtractor, &PgQueriesExtractor, &MongoQueriesExtractor],
     &graph_path,
     options,
   )?;

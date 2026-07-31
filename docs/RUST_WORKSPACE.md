@@ -44,10 +44,10 @@ graph-ai/
     ctxspan-config/          # ctxspan.yaml
     ctxspan-extract-rust/    # v0.1
     ctxspan-mcp/             # v0.1 (rmcp), подключается к core
-    ctxspan-extract-sql/     # v0.2 sql-migrations (pg-queries — в том же crate, #5)
+    ctxspan-extract-sql/     # v0.2 sql-migrations + pg-queries ✅
     ctxspan-extract-ts/      # v0.2 typescript-core ✅
+    ctxspan-extract-mongo/   # v0.2 mongodb-queries ✅
     # --- v0.2 (ещё не в workspace) ---
-    ctxspan-extract-mongo/   # mongodb-queries
     ctxspan-extract-env/     # env-vars
     # --- v0.3 ---
     ctxspan-extract-express/
@@ -69,8 +69,9 @@ Crates v0.2–v0.3 **не добавлять в workspace**, пока не на�
 | **ctxspan-core** | lib | `Node`, `Edge`, `NodeId`, kinds; `GraphStore` (SQLite); `Indexer`; trait `Extractor`; query API (callers, …) |
 | **ctxspan-config** | lib | Parse/load `ctxspan.yaml`, defaults ([CONFIG.md](CONFIG.md)) |
 | **ctxspan-extract-rust** | lib | tree-sitter Rust, узлы + IMPORTS + CALLS |
-| **ctxspan-extract-sql** | lib | sql-migrations: migration/table/column, DEFINES/CONTAINS |
+| **ctxspan-extract-sql** | lib | sql-migrations + pg-queries: migration/table/column, fn→READS/WRITES |
 | **ctxspan-extract-ts** | lib | typescript-core: TS/JS mod/fn/class, IMPORTS/CALLS |
+| **ctxspan-extract-mongo** | lib | mongodb-queries: collection nodes, fn→READS/WRITES |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
 
@@ -88,12 +89,14 @@ flowchart BT
   CLI --> RUST
   CLI --> SQL[ctxspan-extract-sql]
   CLI --> TS[ctxspan-extract-ts]
+  CLI --> MONGO[ctxspan-extract-mongo]
   CLI --> CFG
   CLI --> CORE
   MCP --> CORE
   RUST --> CORE
   SQL --> CORE
   TS --> CORE
+  MONGO --> CORE
   CFG --> CORE
 ```
 
@@ -179,6 +182,7 @@ members = [
     "crates/ctxspan-extract-rust",
     "crates/ctxspan-extract-sql",
     "crates/ctxspan-extract-ts",
+    "crates/ctxspan-extract-mongo",
     "crates/ctxspan-mcp",
 ]
 

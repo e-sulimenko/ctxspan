@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "description": "data-slice: pg-queries + mongodb-queries subset (fn, READS, WRITES, collection)",
+  "nodes": [
+    {
+      "id": "fn:src/db/users.ts#createUser",
+      "kind": "fn",
+      "name": "createUser",
+      "path": "src/db/users.ts"
+    },
+    {
+      "id": "fn:src/db/getUser.ts#getUser",
+      "kind": "fn",
+      "name": "getUser",
+      "path": "src/db/getUser.ts"
+    },
+    {
+      "id": "fn:src/db/mongo.ts#findUser",
+      "kind": "fn",
+      "name": "findUser",
+      "path": "src/db/mongo.ts"
+    },
+    {
+      "id": "collection:users",
+      "kind": "collection",
+      "name": "users",
+      "path": "src/db/mongo.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "fn:src/db/users.ts#createUser",
+      "dst": "column:public.users.user_id",
+      "kind": "WRITES",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/db/getUser.ts#getUser",
+      "dst": "column:public.users.user_id",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/db/mongo.ts#findUser",
+      "dst": "collection:users",
+      "kind": "READS",
+      "min_confidence": 0.8
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}
