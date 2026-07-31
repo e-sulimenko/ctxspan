@@ -38,13 +38,14 @@ pub struct IndexReport {
   pub edges: usize,
 }
 
-/// Build an index plan: discover Rust and SQL source files under `repo_root`.
+/// Build an index plan: discover Rust, SQL, and TypeScript/JavaScript files under `repo_root`.
 pub fn plan(repo_root: &Path, extra_ignore: &[String]) -> Result<IndexPlan> {
   let repo_root = repo_root
     .canonicalize()
     .unwrap_or_else(|_| repo_root.to_path_buf());
   let mut files = discover::rust_files(&repo_root, extra_ignore)?;
   files.extend(discover::sql_files(&repo_root, extra_ignore)?);
+  files.extend(discover::typescript_files(&repo_root, extra_ignore)?);
   files.sort();
   files.dedup();
   Ok(IndexPlan { repo_root, files })

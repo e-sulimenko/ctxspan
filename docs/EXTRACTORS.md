@@ -44,7 +44,9 @@ trait Extractor {
 
 **Уверенность:** ниже Rust из‑за dynamic import, `require()`, barrel exports.
 
-**Позже:** tsc для разрешения path aliases (`@/components`).
+**Ограничения v0.2:** только relative IMPORTS; bare package imports и path aliases — без рёбер; method calls в CALLS — пропуск.
+
+**Backlog v0.3+:** tsc / language service — path aliases (`@/components`), bare package IMPORTS (`'pg'`), TS method calls (`obj.foo()`); EXTENDS/IMPLEMENTS.
 
 ---
 

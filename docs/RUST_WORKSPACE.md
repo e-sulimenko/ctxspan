@@ -45,8 +45,8 @@ graph-ai/
     ctxspan-extract-rust/    # v0.1
     ctxspan-mcp/             # v0.1 (rmcp), подключается к core
     ctxspan-extract-sql/     # v0.2 sql-migrations (pg-queries — в том же crate, #5)
+    ctxspan-extract-ts/      # v0.2 typescript-core ✅
     # --- v0.2 (ещё не в workspace) ---
-    ctxspan-extract-ts/      # typescript-core
     ctxspan-extract-mongo/   # mongodb-queries
     ctxspan-extract-env/     # env-vars
     # --- v0.3 ---
@@ -70,6 +70,7 @@ Crates v0.2–v0.3 **не добавлять в workspace**, пока не на�
 | **ctxspan-config** | lib | Parse/load `ctxspan.yaml`, defaults ([CONFIG.md](CONFIG.md)) |
 | **ctxspan-extract-rust** | lib | tree-sitter Rust, узлы + IMPORTS + CALLS |
 | **ctxspan-extract-sql** | lib | sql-migrations: migration/table/column, DEFINES/CONTAINS |
+| **ctxspan-extract-ts** | lib | typescript-core: TS/JS mod/fn/class, IMPORTS/CALLS |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
 
@@ -86,11 +87,13 @@ flowchart BT
   CLI --> MCP
   CLI --> RUST
   CLI --> SQL[ctxspan-extract-sql]
+  CLI --> TS[ctxspan-extract-ts]
   CLI --> CFG
   CLI --> CORE
   MCP --> CORE
   RUST --> CORE
   SQL --> CORE
+  TS --> CORE
   CFG --> CORE
 ```
 
@@ -175,6 +178,7 @@ members = [
     "crates/ctxspan-config",
     "crates/ctxspan-extract-rust",
     "crates/ctxspan-extract-sql",
+    "crates/ctxspan-extract-ts",
     "crates/ctxspan-mcp",
 ]
 

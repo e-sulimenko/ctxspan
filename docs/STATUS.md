@@ -3,9 +3,9 @@
 > **Живой документ.** Обновлять в конце каждой сессии разработки (человеком или агентом).  
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
-**Обновлено:** 2026-07-30  
+**Обновлено:** 2026-07-31  
 **Текущая версия:** v0.2  
-**Фаза:** v0.2 — реализация (#3 закрыта; следующая #4)
+**Фаза:** v0.2 — реализация (#4 закрыта; следующая #5)
 
 ---
 
@@ -48,6 +48,14 @@
 - [x] Golden subset **`fixtures/golden/v0.2-sql-migrations.json`** (DEFINES/CONTAINS)
 - [x] E2E `golden_data_slice.rs`: `index fixtures/data-slice` + `check`
 
+### v0.2 — задача #4
+
+- [x] Crate **`ctxspan-extract-ts`** + `TypeScriptExtractor` (`typescript-core`)
+- [x] tree-sitter TS/TSX/JS: `mod`, `fn`, `class`, `IMPORTS`, `CALLS`, `DEFINES`
+- [x] `discover::typescript_files` + mixed plan (`.rs` + `.sql` + `.ts`/`.js`)
+- [x] CLI: `RustExtractor` + `SqlMigrationsExtractor` + `TypeScriptExtractor`
+- [x] Unit tests в crate + E2E `typescript_core.rs`
+
 ### Документация v0.2
 
 - [x] **[V0.2.md](V0.2.md)** — scope, критерии «готово», порядок работ (стиль v0.1)
@@ -68,7 +76,7 @@ _Ничего._
 | 1.1 | Incremental: invalidation callers по рёбрам (1 hop) | ✅ |
 | 2 | `ctxspan-extract-sql`: sql-migrations | ✅ |
 | 3 | `fixtures/data-slice/` (migrations) + golden subset | ✅ |
-| 4 | `ctxspan-extract-ts`: typescript-core | ⬜ |
+| 4 | `ctxspan-extract-ts`: typescript-core | ✅ |
 | 5 | pg-queries + `ctxspan-extract-mongo` | ⬜ |
 | 6 | `ctxspan-extract-env` | ⬜ |
 | 7 | Axum HANDLES (route → fn) | ⬜ |
@@ -78,7 +86,7 @@ _Ничего._
 | 11 | Confidence/provenance в Query API | ⬜ |
 | 12 | Dogfooding OSS + README | ⬜ |
 
-**Ближайшая задача:** #4 — `ctxspan-extract-ts`: typescript-core. Scope: [V0.2.md](V0.2.md).
+**Ближайшая задача:** #5 — pg-queries + `ctxspan-extract-mongo`. Scope: [V0.2.md](V0.2.md).
 
 ---
 
@@ -91,9 +99,10 @@ _Ничего._
 | Incremental | BLAKE3 hash; schema v2; invalidation 1 hop (CALLS/IMPORTS → dependents) |
 | Incremental backlog v0.3+ | Транзитивная invalidation (re-export chains); семантика (сигнатура без rename) |
 | sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries — задача #5 |
-| Extractors v0.2 | ts, sql (migrations + pg-queries), mongo, env; Axum HANDLES в rust |
+| Extractors v0.2 | ts (#4), sql (migrations + pg-queries #5), mongo, env; Axum HANDLES в rust |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
-| v0.1.1 backlog | N-10 drop(), methods — параллельно, не блокирует v0.2 |
+| v0.1.1 backlog | N-10 drop(), Rust method calls — параллельно, не блокирует v0.2 |
+| typescript-core backlog v0.3+ | Path aliases (`@/…`), bare package `IMPORTS` (`'pg'`), TS method calls (`obj.foo()`) — через tsc / language service; см. [V0.2.md](V0.2.md) |
 | serve scale | OQ-22 A (incremental serve) — по триггерам dogfooding |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
@@ -102,11 +111,12 @@ _Ничего._
 
 ## Последняя сессия
 
-**Дата:** 2026-07-30
+**Дата:** 2026-07-31
 
-- Задача #3: `fixtures/data-slice/` + golden `v0.2-sql-migrations.json`
-  - migrations users/orders, killer-question schema (`column:public.users.user_id`)
-  - тест `golden_data_slice.rs`; cold index ~18 ms
+- Задача #4: `ctxspan-extract-ts` + `typescript-core`
+  - tree-sitter TS/TSX/JS; узлы mod/fn/class; IMPORTS (relative), CALLS
+  - `discover::typescript_files`, интеграция в CLI/indexer
+  - unit tests в crate + E2E `typescript_core.rs`
 
 ---
 
@@ -114,6 +124,8 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-31 | Backlog v0.3+: TS path aliases, bare IMPORTS, method calls |
+| 2026-07-31 | #4: ctxspan-extract-ts (typescript-core) + discover + E2E |
 | 2026-07-30 | #3: fixtures/data-slice + v0.2-sql-migrations golden |
 | 2026-07-30 | #1.1: invalidation callers по рёбрам (1 hop) |
 | 2026-07-29 | #1.1 в план: edge invalidation; transitive/semantic → v0.3+ backlog |

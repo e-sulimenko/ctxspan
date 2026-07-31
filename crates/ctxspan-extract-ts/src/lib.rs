@@ -1,0 +1,290 @@
+mod calls;
+mod ids;
+mod imports;
+mod parse;
+mod symbols;
+
+use std::collections::HashSet;
+use std::fs;
+
+use anyhow::{Context, Result};
+use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+
+use crate::calls::{extract_calls, CallIndex};
+use crate::ids::{file_id, mod_id_from_file_path};
+use crate::imports::extract_imports;
+use crate::parse::parse_source;
+use crate::symbols::{extract_symbols, CONFIDENCE};
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct TypeScriptExtractor;
+
+impl Extractor for TypeScriptExtractor {
+  fn name(&self) -> &str {
+    "typescript-core"
+  }
+
+  fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
+    let repo_root = ctx
+      .repo_root
+      .canonicalize()
+      .unwrap_or_else(|_| ctx.repo_root.clone());
+
+    let ts_files: Vec<_> = ctx
+      .files
+      .iter()
+      .filter(|relative| is_ts_file(relative))
+      .collect();
+
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+
+    for relative in &ts_files {
+      let absolute = repo_root.join(relative);
+      let absolute = absolute
+        .canonicalize()
+        .with_context(|| format!("resolve {}", absolute.display()))?;
+      let source = fs::read_to_string(&absolute)
+        .with_context(|| format!("read {}", absolute.display()))?;
+      let file_path = relative.to_string_lossy().replace('\\', "/");
+      let tree = parse_source(&source, &file_path)?;
+
+      let file_node_id = file_id(relative);
+      let mod_node_id = mod_id_from_file_path(&file_path);
+
+      push_node(
+        &mut nodes,
+        Node {
+          id: file_node_id.clone(),
+          kind: "file".to_owned(),
+          name: relative.file_name().map(|n| n.to_string_lossy().into_owned()),
+          path: Some(file_path.clone()),
+        },
+      );
+      push_node(
+        &mut nodes,
+        Node {
+          id: mod_node_id.clone(),
+          kind: "mod".to_owned(),
+          name: relative
+            .file_stem()
+            .map(|n| n.to_string_lossy().into_owned()),
+          path: Some(file_path.clone()),
+        },
+      );
+      push_edge(
+        &mut edges,
+        Edge {
+          src: file_node_id,
+          dst: mod_node_id.clone(),
+          kind: "DEFINES".to_owned(),
+          confidence: CONFIDENCE,
+        },
+      );
+
+      let symbols = extract_symbols(&source, &tree, &file_path, &mod_node_id);
+      for node in symbols.nodes {
+        push_node(&mut nodes, node);
+      }
+      for edge in symbols.edges {
+        push_edge(&mut edges, edge);
+      }
+    }
+
+    let known_ids: HashSet<String> = ctx
+      .seed_nodes
+      .iter()
+      .map(|n| n.id.clone())
+      .chain(nodes.iter().map(|n| n.id.clone()))
+      .collect();
+
+    let indexed_files: Vec<_> = ctx.files.clone();
+
+    for relative in &ts_files {
+      let absolute = repo_root.join(relative);
+      let absolute = absolute
+        .canonicalize()
+        .with_context(|| format!("resolve {}", absolute.display()))?;
+      let source = fs::read_to_string(&absolute)
+        .with_context(|| format!("read {}", absolute.display()))?;
+      let file_path = relative.to_string_lossy().replace('\\', "/");
+      let tree = parse_source(&source, &file_path)?;
+      let mod_node_id = mod_id_from_file_path(&file_path);
+
+      let imports = extract_imports(
+        &source,
+        &tree,
+        &file_path,
+        &mod_node_id,
+        &known_ids,
+        &indexed_files,
+      );
+      for edge in imports.edges {
+        push_edge(&mut edges, edge);
+      }
+    }
+
+    let call_nodes: Vec<Node> = ctx
+      .seed_nodes
+      .iter()
+      .cloned()
+      .chain(nodes.iter().cloned())
+      .collect();
+    let call_edges: Vec<Edge> = ctx
+      .seed_edges
+      .iter()
+      .cloned()
+      .chain(edges.iter().cloned())
+      .collect();
+    let call_index = CallIndex::build(&call_nodes, &call_edges);
+
+    for relative in &ts_files {
+      let absolute = repo_root.join(relative);
+      let absolute = absolute
+        .canonicalize()
+        .with_context(|| format!("resolve {}", absolute.display()))?;
+      let source = fs::read_to_string(&absolute)
+        .with_context(|| format!("read {}", absolute.display()))?;
+      let file_path = relative.to_string_lossy().replace('\\', "/");
+      let tree = parse_source(&source, &file_path)?;
+      let mod_node_id = mod_id_from_file_path(&file_path);
+
+      let calls = extract_calls(&source, &tree, &file_path, &mod_node_id, &call_index);
+      for edge in calls {
+        push_edge(&mut edges, edge);
+      }
+    }
+
+    Ok(ExtractResult { nodes, edges })
+  }
+}
+
+fn is_ts_file(path: &std::path::Path) -> bool {
+  matches!(
+    path.extension().and_then(|e| e.to_str()),
+    Some("ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs")
+  )
+}
+
+fn push_node(nodes: &mut Vec<Node>, node: Node) {
+  if !nodes.iter().any(|n| n.id == node.id) {
+    nodes.push(node);
+  }
+}
+
+fn push_edge(edges: &mut Vec<Edge>, edge: Edge) {
+  if !edges.iter().any(|e| {
+    e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind
+  }) {
+    edges.push(edge);
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::fs;
+  use std::path::{Path, PathBuf};
+
+  fn write(path: &Path, content: &str) {
+    if let Some(parent) = path.parent() {
+      fs::create_dir_all(parent).unwrap();
+    }
+    fs::write(path, content).unwrap();
+  }
+
+  fn extract_repo(files: &[(&str, &str)]) -> ExtractResult {
+    let tmp = std::env::temp_dir().join(format!(
+      "ctxspan-ts-extract-{}-{}",
+      std::process::id(),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+    for (rel, content) in files {
+      write(&tmp.join(rel), content);
+    }
+    let ctx = ExtractContext::new(
+      &tmp,
+      files
+        .iter()
+        .map(|(rel, _)| PathBuf::from(*rel))
+        .collect(),
+    );
+    let result = TypeScriptExtractor.extract(&ctx).unwrap();
+    let _ = fs::remove_dir_all(&tmp);
+    result
+  }
+
+  #[test]
+  fn single_file_function() {
+    let result = extract_repo(&[("src/api/users.ts", "export function createUser() {}")]);
+    assert!(result.nodes.iter().any(|n| n.id == "fn:src/api/users.ts#createUser"));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "DEFINES" && e.src == "mod:src/api/users" && e.dst == "fn:src/api/users.ts#createUser"
+    }));
+  }
+
+  #[test]
+  fn imports_between_modules() {
+    let result = extract_repo(&[
+      ("src/api/users.ts", "import { helper } from './util';\nexport function createUser() {}"),
+      ("src/api/util.ts", "export function helper() {}"),
+    ]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "IMPORTS" && e.src == "mod:src/api/users" && e.dst == "mod:src/api/util"
+    }));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "IMPORTS"
+        && e.src == "mod:src/api/users"
+        && e.dst == "fn:src/api/util.ts#helper"
+    }));
+  }
+
+  #[test]
+  fn external_import_creates_no_edge() {
+    let result = extract_repo(&[("src/a.ts", "import pg from 'pg';\nexport function f() {}")]);
+    assert!(!result.edges.iter().any(|e| e.kind == "IMPORTS"));
+  }
+
+  #[test]
+  fn calls_same_module() {
+    let result = extract_repo(&[(
+      "src/a.ts",
+      "function a() { b(); }\nfunction b() {}",
+    )]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "CALLS" && e.src == "fn:src/a.ts#a" && e.dst == "fn:src/a.ts#b"
+    }));
+  }
+
+  #[test]
+  fn calls_via_import() {
+    let result = extract_repo(&[
+      ("src/a.ts", "import { helper } from './b';\nfunction a() { helper(); }"),
+      ("src/b.ts", "export function helper() {}"),
+    ]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "CALLS" && e.src == "fn:src/a.ts#a" && e.dst == "fn:src/b.ts#helper"
+    }));
+  }
+
+  #[test]
+  fn default_export() {
+    let result = extract_repo(&[("src/App.ts", "export default () => {}")]);
+    assert!(result.nodes.iter().any(|n| n.id == "fn:src/App.ts#default"));
+  }
+
+  #[test]
+  fn class_and_method() {
+    let result = extract_repo(&[(
+      "src/User.ts",
+      "export class User { save() {} }",
+    )]);
+    assert!(result.nodes.iter().any(|n| n.id == "class:src/User.ts#User"));
+    assert!(result.nodes.iter().any(|n| n.id == "fn:src/User.ts#User.save"));
+  }
+}

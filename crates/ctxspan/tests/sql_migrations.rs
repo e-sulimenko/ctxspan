@@ -6,6 +6,7 @@ use ctxspan_config::{default_config_path, Config};
 use ctxspan_core::{indexer, GraphStore, IndexOptions};
 use ctxspan_extract_rust::RustExtractor;
 use ctxspan_extract_sql::SqlMigrationsExtractor;
+use ctxspan_extract_ts::TypeScriptExtractor;
 
 fn temp_repo() -> PathBuf {
   let path = std::env::temp_dir().join(format!(
@@ -50,7 +51,7 @@ fn index_includes_migration_schema_nodes() {
   let plan = indexer::plan(&repo_root, &config.ignore).unwrap();
   indexer::run(
     &plan,
-    &[&RustExtractor, &SqlMigrationsExtractor],
+    &[&RustExtractor, &SqlMigrationsExtractor, &TypeScriptExtractor],
     &graph_path,
     IndexOptions::default(),
   )

@@ -1,0 +1,237 @@
+use ctxspan_core::{Edge, Node};
+use tree_sitter::{Node as TsNode, Tree};
+
+use crate::ids::{class_id, fn_id};
+
+pub const CONFIDENCE: f32 = 0.95;
+
+pub struct SymbolExtract {
+  pub nodes: Vec<Node>,
+  pub edges: Vec<Edge>,
+}
+
+pub fn extract_symbols(source: &str, tree: &Tree, file_path: &str, mod_node_id: &str) -> SymbolExtract {
+  let mut out = SymbolExtract {
+    nodes: Vec::new(),
+    edges: Vec::new(),
+  };
+  walk_node(tree.root_node(), source, file_path, mod_node_id, &mut out);
+  out
+}
+
+fn walk_node(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  parent_mod_id: &str,
+  out: &mut SymbolExtract,
+) {
+  match node.kind() {
+    "function_declaration" | "generator_function_declaration" => {
+      if let Some(name) = field_name(node, source, "name") {
+        push_fn(out, file_path, &name, parent_mod_id);
+      }
+    }
+    "class_declaration" => {
+      if let Some(name) = field_name(node, source, "name") {
+        push_class(out, file_path, &name, parent_mod_id);
+        if let Some(body) = node.child_by_field_name("body") {
+          walk_class_body(body, source, file_path, &name, parent_mod_id, out);
+        }
+      }
+    }
+    "export_statement" => walk_export(node, source, file_path, parent_mod_id, out),
+    "lexical_declaration" | "variable_declaration" => {
+      walk_variable_declarations(node, source, file_path, parent_mod_id, out);
+    }
+    _ => {}
+  }
+
+  for i in 0..node.named_child_count() {
+    let child = node.named_child(i).unwrap();
+    if should_skip_child(node.kind(), child.kind()) {
+      continue;
+    }
+    walk_node(child, source, file_path, parent_mod_id, out);
+  }
+}
+
+fn should_skip_child(parent_kind: &str, child_kind: &str) -> bool {
+  matches!(
+    (parent_kind, child_kind),
+    ("export_statement", _)
+      | ("class_declaration", "class_body")
+      | ("function_declaration", _)
+      | ("generator_function_declaration", _)
+  )
+}
+
+fn walk_export(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  parent_mod_id: &str,
+  out: &mut SymbolExtract,
+) {
+  if node.child_by_field_name("source").is_some() {
+    return;
+  }
+
+  let declaration = node.child_by_field_name("declaration");
+  let value = node.child_by_field_name("value");
+
+  if let Some(decl) = declaration {
+    match decl.kind() {
+      "function_declaration" | "generator_function_declaration" => {
+        if let Some(name) = field_name(decl, source, "name") {
+          push_fn(out, file_path, &name, parent_mod_id);
+        }
+      }
+      "class_declaration" => {
+        if let Some(name) = field_name(decl, source, "name") {
+          push_class(out, file_path, &name, parent_mod_id);
+          if let Some(body) = decl.child_by_field_name("body") {
+            walk_class_body(body, source, file_path, &name, parent_mod_id, out);
+          }
+        }
+      }
+      "lexical_declaration" | "variable_declaration" => {
+        walk_variable_declarations(decl, source, file_path, parent_mod_id, out);
+      }
+      _ => walk_node(decl, source, file_path, parent_mod_id, out),
+    }
+    return;
+  }
+
+  if let Some(val) = value {
+    if is_default_export(node) {
+      if is_function_like(val) {
+        push_fn(out, file_path, "default", parent_mod_id);
+      }
+      return;
+    }
+    walk_node(val, source, file_path, parent_mod_id, out);
+  }
+}
+
+fn is_default_export(node: TsNode) -> bool {
+  for i in 0..node.child_count() {
+    let child = node.child(i).unwrap();
+    if child.kind() == "default" {
+      return true;
+    }
+  }
+  false
+}
+
+fn walk_class_body(
+  body: TsNode,
+  source: &str,
+  file_path: &str,
+  class_name: &str,
+  parent_mod_id: &str,
+  out: &mut SymbolExtract,
+) {
+  for i in 0..body.named_child_count() {
+    let member = body.named_child(i).unwrap();
+    if member.kind() == "method_definition" {
+      if let Some(name) = field_name(member, source, "name") {
+        if name == "constructor" {
+          continue;
+        }
+        let method_name = format!("{class_name}.{name}");
+        push_fn(out, file_path, &method_name, parent_mod_id);
+      }
+    }
+  }
+}
+
+fn walk_variable_declarations(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  parent_mod_id: &str,
+  out: &mut SymbolExtract,
+) {
+  for i in 0..node.named_child_count() {
+    let child = node.named_child(i).unwrap();
+    if child.kind() != "variable_declarator" {
+      continue;
+    }
+    let name_node = child.child_by_field_name("name");
+    let value_node = child.child_by_field_name("value");
+    let Some(name_node) = name_node else {
+      continue;
+    };
+    if name_node.kind() != "identifier" {
+      continue;
+    }
+    let name = node_text(name_node, source);
+    if let Some(value) = value_node {
+      if is_function_like(value) {
+        push_fn(out, file_path, &name, parent_mod_id);
+      }
+    }
+  }
+}
+
+fn is_function_like(node: TsNode) -> bool {
+  matches!(
+    node.kind(),
+    "arrow_function"
+      | "function"
+      | "function_expression"
+      | "generator_function"
+      | "function_declaration"
+      | "generator_function_declaration"
+  )
+}
+
+fn push_fn(out: &mut SymbolExtract, file_path: &str, name: &str, parent_mod_id: &str) {
+  let id = fn_id(file_path, name);
+  if out.nodes.iter().any(|n| n.id == id) {
+    return;
+  }
+  out.nodes.push(Node {
+    id: id.clone(),
+    kind: "fn".to_owned(),
+    name: Some(name.to_owned()),
+    path: Some(file_path.to_owned()),
+  });
+  out.edges.push(Edge {
+    src: parent_mod_id.to_owned(),
+    dst: id,
+    kind: "DEFINES".to_owned(),
+    confidence: CONFIDENCE,
+  });
+}
+
+fn push_class(out: &mut SymbolExtract, file_path: &str, name: &str, parent_mod_id: &str) {
+  let id = class_id(file_path, name);
+  if out.nodes.iter().any(|n| n.id == id) {
+    return;
+  }
+  out.nodes.push(Node {
+    id: id.clone(),
+    kind: "class".to_owned(),
+    name: Some(name.to_owned()),
+    path: Some(file_path.to_owned()),
+  });
+  out.edges.push(Edge {
+    src: parent_mod_id.to_owned(),
+    dst: id,
+    kind: "DEFINES".to_owned(),
+    confidence: CONFIDENCE,
+  });
+}
+
+fn field_name(node: TsNode, source: &str, field: &str) -> Option<String> {
+  node
+    .child_by_field_name(field)
+    .map(|n| node_text(n, source))
+    .filter(|s| !s.is_empty())
+}
+
+fn node_text(node: TsNode, source: &str) -> String {
+  node.utf8_text(source.as_bytes()).unwrap_or("").to_owned()
+}

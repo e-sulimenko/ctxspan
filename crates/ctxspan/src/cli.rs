@@ -10,6 +10,7 @@ use ctxspan_core::{
 };
 use ctxspan_extract_rust::RustExtractor;
 use ctxspan_extract_sql::SqlMigrationsExtractor;
+use ctxspan_extract_ts::TypeScriptExtractor;
 
 #[derive(Parser)]
 #[command(
@@ -228,7 +229,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
   };
   let report = indexer::run(
     &plan,
-    &[&RustExtractor, &SqlMigrationsExtractor],
+    &[&RustExtractor, &SqlMigrationsExtractor, &TypeScriptExtractor],
     &graph_path,
     options,
   )?;

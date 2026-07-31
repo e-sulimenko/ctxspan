@@ -16,6 +16,17 @@ pub fn sql_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathBu
   discover_by_extension(repo_root, extra_ignore, "sql")
 }
 
+/// Discover TypeScript/JavaScript source files under `repo_root`.
+pub fn typescript_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathBuf>> {
+  let mut files = Vec::new();
+  for ext in ["ts", "tsx", "js", "jsx", "mjs", "cjs"] {
+    files.extend(discover_by_extension(repo_root, extra_ignore, ext)?);
+  }
+  files.sort();
+  files.dedup();
+  Ok(files)
+}
+
 fn discover_by_extension(
   repo_root: &Path,
   extra_ignore: &[String],
@@ -144,6 +155,21 @@ mod tests {
 
     let files = sql_files(&tmp, &[]).unwrap();
     assert_eq!(files, vec![PathBuf::from("migrations/001.sql")]);
+
+    let _ = fs::remove_dir_all(&tmp);
+  }
+
+  #[test]
+  fn discovers_typescript_files() {
+    let tmp = std::env::temp_dir().join(format!("ctxspan-discover-ts-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    write_file(&tmp.join("src/api/users.ts"), "export function createUser() {}\n");
+    write_file(&tmp.join("node_modules/pkg/index.ts"), "export function ignored() {}\n");
+
+    let files = typescript_files(&tmp, &["**/node_modules/".to_owned()]).unwrap();
+    assert_eq!(files, vec![PathBuf::from("src/api/users.ts")]);
 
     let _ = fs::remove_dir_all(&tmp);
   }
