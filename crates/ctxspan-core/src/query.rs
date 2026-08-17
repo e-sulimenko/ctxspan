@@ -610,6 +610,69 @@ mod tests {
   }
 
   #[test]
+  fn find_hash_suffix_and_class_method() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "fn:demo::b".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("b".to_owned()),
+              path: Some("src/lib.rs".to_owned()),
+            },
+            Node {
+              id: "component:src/UserCard.tsx#UserCard".to_owned(),
+              kind: "component".to_owned(),
+              name: None,
+              path: Some("src/UserCard.tsx".to_owned()),
+            },
+            Node {
+              id: "fn:src/user.ts#UserController.getRoles".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("UserController.getRoles".to_owned()),
+              path: Some("src/user.ts".to_owned()),
+            },
+          ],
+          edges: vec![],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let rust = query.find("b", DEFAULT_LIMIT).unwrap();
+    assert_eq!(rust.matches.len(), 1);
+    assert_eq!(rust.matches[0].id, "fn:demo::b");
+    assert!(!rust.partial);
+
+    let card = query.find("UserCard", DEFAULT_LIMIT).unwrap();
+    assert_eq!(card.matches.len(), 1);
+    assert_eq!(card.matches[0].id, "component:src/UserCard.tsx#UserCard");
+
+    let method = query.find("getRoles", DEFAULT_LIMIT).unwrap();
+    assert_eq!(method.matches.len(), 1);
+    assert_eq!(
+      method.matches[0].id,
+      "fn:src/user.ts#UserController.getRoles"
+    );
+
+    let qualified = query
+      .find("UserController.getRoles", DEFAULT_LIMIT)
+      .unwrap();
+    assert_eq!(qualified.matches.len(), 1);
+    assert_eq!(
+      qualified.matches[0].id,
+      "fn:src/user.ts#UserController.getRoles"
+    );
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
   fn find_ambiguous_sets_partial() {
     let (path, query) = setup_query();
 

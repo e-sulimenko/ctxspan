@@ -100,7 +100,7 @@ fn default_route_to_data_depth() -> usize {
 #[tool_router]
 impl CtxspanServer {
   #[tool(
-    description = "Find Rust symbols by short name or node id (e.g. fn:crate::foo). Use before callers/callees when the exact id is unknown."
+    description = "Find symbols by short name or node id (`fn:crate::foo`, `fn:file#Name`, `component:…#Name`). Use before callers/callees when the exact id is unknown."
   )]
   fn find(
     &self,

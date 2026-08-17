@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#2 MCP find**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#3 Express mount**
 
 ---
 
@@ -42,6 +42,13 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 ### v0.3.1 — задача #1
 
 - [x] Документ фазы + STATUS (этот пункт)
+
+### v0.3.1 — задача #2
+
+- [x] `find_nodes` + `count_matching_nodes`: общий WHERE `id`/`name`, `%::name`, `%#name`, `%.name` (id и name)
+- [x] MCP description: не «Find Rust symbols»; `fn:crate::foo`, `fn:file#Name`, `component:…#Name`
+- [x] Unit `find_hash_suffix_and_class_method` (Rust `b`, `UserCard` без колонки name, `getRoles` / `UserController.getRoles`)
+- [x] E2E fullstack: `find RegisterForm` / `createUser` / `UserCard`
 
 ### v0.3 — задача #1
 
@@ -240,7 +247,7 @@ _Ничего._
 | # | Задача | Статус |
 |---|--------|--------|
 | 1 | V0.3.1.md + STATUS | ✅ |
-| 2 | MCP find: `id LIKE %#Name`; описание не «только Rust» | |
+| 2 | MCP find: `id LIKE %#Name`; описание не «только Rust» | ✅ |
 | 3 | Express mount: `app.use('/user', router)` → `/user/roles` | |
 | 4 | env-vars: `process.env` на уровне модуля / class method | |
 | 5 | N-10: `drop()` не CALLS на `impl Drop` | |
@@ -260,7 +267,7 @@ _Ничего._
 | 19 | OSS NestJS + умеренный React | |
 | 20 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 
-**Ближайшая задача:** #2 MCP find (`%#Name`). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #3 Express mount (`app.use('/user', router)` → `/user/roles`). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -286,6 +293,7 @@ _Ничего._
 | http-client | fetch/axios литерал → CALLS на seed route/gql; caller component предпочтительнее fn; шаблоны — пропуск |
 | golden fullstack | `v0.3-fullstack.json` = union слоёв + READS/WRITES; `blast_radius` колонки → RegisterForm (depth 3) |
 | Scope v0.3.1 | [V0.3.1.md](V0.3.1.md): хвост стека до v0.4; #16–#18 можно закрыть без кода; Prisma/Kafka/Next.js — нет |
+| find MCP | `%::name` / `%#name` / `%.name` (id и name); лимит 50; без LIKE ESCAPE; description не «только Rust» |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -295,9 +303,9 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- v0.3.1 **#1 документ**
-  - [V0.3.1.md](V0.3.1.md): долг стека до v0.4, порядок #1–#20
-  - Extractors не менялись; ближайшая **#2 find**
+- v0.3.1 **#2 MCP find**
+  - `find_nodes` / `count`: `%::` / `%#` / `%.` (id и name); MCP description без «только Rust»
+  - unit + E2E fullstack `find RegisterForm` / `createUser`; ближайшая **#3 Express mount**
 
 ### Dogfooding ctxspan
 
@@ -305,10 +313,10 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | без переиндексации graph-ai |
-| **Tools** | `find(find_nodes)` → `fn:ctxspan-core::store::find_nodes` (LIKE `%::name` — дыра #2) |
-| **Оценка** | удовлетворительно: пункт #2 подтверждён кодом store, не grep |
-| **Улучшить** | MCP description всё ещё «Find Rust symbols»; после #2 — `UserCard` / `file#Name` |
+| **Index** | без переиндексации; MCP reload после #2 |
+| **Tools** | `stats` 851/1374; `find(find_nodes)` → `fn:ctxspan-core::store::find_nodes`; `find(createUser)` → `fn:fixtures/data-slice/src/db/users.ts#createUser`; `find(findUser)` → `#findUser`; `find(UserCard)` / `getRoles` → 0 (нет `component` / Class.method в этом индексе) |
+| **Оценка** | удовлетворительно: description без «Rust»; `#Name` находится |
+| **Улучшить** | `.method` на этом графе нечем проверить (нет `UserController.getRoles`); CALLS на методы store пустые |
 
 ---
 
@@ -316,6 +324,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | v0.3.1 #2: find `%#Name` / `.method`, MCP description не «только Rust» |
 | 2026-08-17 | v0.3.1 #1: V0.3.1.md scope долга до v0.4 |
 | 2026-08-17 | v0.3 #8: wrapper(Class.method) HANDLES, GeekyAnts 11 routes, README v0.3 |
 | 2026-08-17 | v0.3 #7: v0.3-fullstack golden UI→API→data, blast_radius column→RegisterForm |

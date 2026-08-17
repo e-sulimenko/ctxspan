@@ -73,5 +73,21 @@ fn references_fullstack_usercard() {
       "component:src/UserCard.tsx#UserCard",
     ));
 
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["find", "RegisterForm"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains(
+      "component:src/RegisterForm.tsx#RegisterForm",
+    ));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["find", "createUser"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("fn:src/users.ts#createUser"));
+
   cleanup_work_dir(&work);
 }

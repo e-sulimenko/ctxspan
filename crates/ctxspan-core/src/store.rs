@@ -439,16 +439,16 @@ impl GraphStore {
     Ok(None)
   }
 
-  /// Find nodes by exact id, name, or last qualifier segment. Returns up to `limit` rows.
+  /// Find nodes by exact id, name, or last qualifier (`::`, `#`, `.method`). Returns up to `limit` rows.
   pub fn find_nodes(&self, name: &str, limit: usize) -> Result<Vec<Node>> {
-    let pattern = format!("%::{name}");
-    let mut stmt = self.conn.prepare(
+    let (colon, hash, dot) = find_suffix_patterns(name);
+    let mut stmt = self.conn.prepare(&format!(
       "SELECT id, kind, name, path FROM nodes
-       WHERE id = ?1 OR name = ?1 OR id LIKE ?2
+       WHERE {FIND_MATCH_SQL}
        ORDER BY id
-       LIMIT ?3",
-    )?;
-    let mut rows = stmt.query(params![name, pattern, limit as i64])?;
+       LIMIT ?5",
+    ))?;
+    let mut rows = stmt.query(params![name, colon, hash, dot, limit as i64])?;
     let mut nodes = Vec::new();
     while let Some(row) = rows.next()? {
       nodes.push(row_to_node(row)?);
@@ -457,10 +457,10 @@ impl GraphStore {
   }
 
   pub fn count_matching_nodes(&self, name: &str) -> Result<usize> {
-    let pattern = format!("%::{name}");
+    let (colon, hash, dot) = find_suffix_patterns(name);
     let count: i64 = self.conn.query_row(
-      "SELECT COUNT(*) FROM nodes WHERE id = ?1 OR name = ?1 OR id LIKE ?2",
-      params![name, pattern],
+      &format!("SELECT COUNT(*) FROM nodes WHERE {FIND_MATCH_SQL}"),
+      params![name, colon, hash, dot],
       |row| row.get(0),
     )?;
     Ok(count as usize)
@@ -604,6 +604,18 @@ fn insert_edges(
     ])?;
   }
   Ok(())
+}
+
+/// Shared by `find_nodes` and `count_matching_nodes`. Params: `?1` name, `?2` `%::name`, `?3` `%#name`, `?4` `%.name`.
+const FIND_MATCH_SQL: &str =
+  "id = ?1 OR name = ?1 OR id LIKE ?2 OR id LIKE ?3 OR id LIKE ?4 OR name LIKE ?4";
+
+fn find_suffix_patterns(name: &str) -> (String, String, String) {
+  (
+    format!("%::{name}"),
+    format!("%#{name}"),
+    format!("%.{name}"),
+  )
 }
 
 fn row_to_node(row: &rusqlite::Row<'_>) -> Result<Node> {
