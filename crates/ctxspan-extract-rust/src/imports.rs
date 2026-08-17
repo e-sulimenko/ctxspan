@@ -222,12 +222,7 @@ fn parse_use_path(node: TsNode, source: &str) -> Option<(Option<String>, Vec<Str
 }
 
 fn import_edge(src: &str, dst: &str) -> Edge {
-  Edge {
-    src: src.to_owned(),
-    dst: dst.to_owned(),
-    kind: "IMPORTS".to_owned(),
-    confidence: CONFIDENCE,
-  }
+  Edge::new(src, dst, "IMPORTS", CONFIDENCE)
 }
 
 fn field_name(node: TsNode, source: &str, field: &str) -> Option<String> {

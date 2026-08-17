@@ -71,12 +71,12 @@ impl Extractor for SqlMigrationsExtractor {
         );
         push_edge(
           &mut edges,
-          Edge {
-            src: migration_node_id.clone(),
-            dst: table_node_id.clone(),
-            kind: "DEFINES".to_owned(),
-            confidence: CONFIDENCE,
-          },
+          Edge::new(
+            migration_node_id.clone(),
+            table_node_id.clone(),
+            "DEFINES",
+            CONFIDENCE,
+          ),
         );
 
         for column_name in columns {
@@ -92,12 +92,12 @@ impl Extractor for SqlMigrationsExtractor {
           );
           push_edge(
             &mut edges,
-            Edge {
-              src: table_node_id.clone(),
-              dst: column_node_id,
-              kind: "CONTAINS".to_owned(),
-              confidence: CONFIDENCE,
-            },
+            Edge::new(
+              table_node_id.clone(),
+              column_node_id,
+              "CONTAINS",
+              CONFIDENCE,
+            ),
           );
         }
       }

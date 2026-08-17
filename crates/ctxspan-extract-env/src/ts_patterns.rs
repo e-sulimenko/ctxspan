@@ -128,12 +128,7 @@ fn push_env_read(
   {
     return;
   }
-  edges.push(Edge {
-    src: caller_id.to_owned(),
-    dst: env_node_id,
-    kind: "READS".to_owned(),
-    confidence: CONFIDENCE,
-  });
+  edges.push(Edge::new(caller_id, env_node_id, "READS", CONFIDENCE));
 }
 
 fn string_literal_text(node: TsNode, source: &str) -> Option<String> {

@@ -110,12 +110,12 @@ fn extract_env_example(
       .iter()
       .any(|e| e.src == file_node_id && e.dst == env_node_id && e.kind == "DOCUMENTS")
     {
-      edges.push(Edge {
-        src: file_node_id.clone(),
-        dst: env_node_id,
-        kind: "DOCUMENTS".to_owned(),
-        confidence: CONFIDENCE,
-      });
+      edges.push(Edge::new(
+        file_node_id.clone(),
+        env_node_id,
+        "DOCUMENTS",
+        CONFIDENCE,
+      ));
     }
   }
 }

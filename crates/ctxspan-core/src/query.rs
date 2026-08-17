@@ -6,11 +6,13 @@ use serde::Serialize;
 use crate::graph::Node;
 use crate::memory::{
   effective_blast_radius_edge_kinds, effective_edge_kinds, effective_route_to_data_edge_kinds,
-  MemoryGraph,
+  MemoryGraph, SubgraphEdge,
 };
 use crate::store::{EdgeDirection, GraphStore, IncidentEdge};
 
 pub const DEFAULT_LIMIT: usize = 50;
+pub const BLAST_RADIUS_ADVISORY: &str =
+  "Static analysis only. Dynamic SQL, ORM magic, and runtime-only paths may be missing.";
 
 pub struct GraphQuery {
   store: GraphStore,
@@ -27,6 +29,11 @@ pub struct NodeRef {
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Provenance {
+  pub extractor: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct EdgeRef {
   pub id: String,
   pub kind: String,
@@ -37,6 +44,8 @@ pub struct EdgeRef {
   pub edge_kind: String,
   pub direction: String,
   pub confidence: f32,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub provenance: Option<Provenance>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -91,6 +100,8 @@ pub struct SubgraphEdgeRef {
   pub dst: String,
   pub kind: String,
   pub confidence: f32,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub provenance: Option<Provenance>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -114,6 +125,7 @@ pub struct BlastRadiusResponse {
   pub edge_kinds: Vec<String>,
   pub nodes: Vec<NodeRef>,
   pub edges: Vec<SubgraphEdgeRef>,
+  pub advisory: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -324,16 +336,7 @@ pub fn neighbors_with_memory(
       let subgraph = memory.neighbors(&id, depth, edge_kind_filter.as_ref(), limit)?;
       (
         subgraph.nodes.into_iter().map(node_ref).collect(),
-        subgraph
-          .edges
-          .into_iter()
-          .map(|e| SubgraphEdgeRef {
-            src: e.src,
-            dst: e.dst,
-            kind: e.kind,
-            confidence: e.confidence,
-          })
-          .collect(),
+        subgraph.edges.into_iter().map(subgraph_edge_ref).collect(),
         subgraph.partial,
       )
     }
@@ -377,16 +380,7 @@ pub fn blast_radius_with_memory(
       (
         Some(id),
         subgraph.nodes.into_iter().map(node_ref).collect(),
-        subgraph
-          .edges
-          .into_iter()
-          .map(|e| SubgraphEdgeRef {
-            src: e.src,
-            dst: e.dst,
-            kind: e.kind,
-            confidence: e.confidence,
-          })
-          .collect(),
+        subgraph.edges.into_iter().map(subgraph_edge_ref).collect(),
         subgraph.partial,
       )
     }
@@ -405,6 +399,7 @@ pub fn blast_radius_with_memory(
     edge_kinds: edge_kind_labels,
     nodes,
     edges,
+    advisory: BLAST_RADIUS_ADVISORY.to_owned(),
   })
 }
 
@@ -433,16 +428,7 @@ pub fn route_to_data_with_memory(
       (
         Some(id),
         subgraph.nodes.into_iter().map(node_ref).collect(),
-        subgraph
-          .edges
-          .into_iter()
-          .map(|e| SubgraphEdgeRef {
-            src: e.src,
-            dst: e.dst,
-            kind: e.kind,
-            confidence: e.confidence,
-          })
-          .collect(),
+        subgraph.edges.into_iter().map(subgraph_edge_ref).collect(),
         subgraph.partial,
       )
     }
@@ -507,6 +493,20 @@ fn node_ref(node: Node) -> NodeRef {
   }
 }
 
+fn provenance(extractor: Option<String>) -> Option<Provenance> {
+  extractor.map(|extractor| Provenance { extractor })
+}
+
+fn subgraph_edge_ref(edge: SubgraphEdge) -> SubgraphEdgeRef {
+  SubgraphEdgeRef {
+    src: edge.src,
+    dst: edge.dst,
+    kind: edge.kind,
+    confidence: edge.confidence,
+    provenance: provenance(edge.source_extractor),
+  }
+}
+
 fn edge_ref(incident: IncidentEdge) -> EdgeRef {
   EdgeRef {
     id: incident.neighbor.id,
@@ -519,6 +519,7 @@ fn edge_ref(incident: IncidentEdge) -> EdgeRef {
       EdgeDirection::Out => "out".to_owned(),
     },
     confidence: incident.edge.confidence,
+    provenance: provenance(incident.edge.source_extractor),
   }
 }
 
@@ -576,24 +577,9 @@ mod tests {
         },
       ],
       edges: vec![
-        Edge {
-          src: "mod:demo".to_owned(),
-          dst: "fn:demo::a".to_owned(),
-          kind: "DEFINES".to_owned(),
-          confidence: 1.0,
-        },
-        Edge {
-          src: "fn:demo::a".to_owned(),
-          dst: "fn:demo::b".to_owned(),
-          kind: "CALLS".to_owned(),
-          confidence: 0.9,
-        },
-        Edge {
-          src: "mod:demo".to_owned(),
-          dst: "fn:demo::helper".to_owned(),
-          kind: "IMPORTS".to_owned(),
-          confidence: 0.85,
-        },
+        Edge::new("mod:demo", "fn:demo::a", "DEFINES", 1.0),
+        Edge::new("fn:demo::a", "fn:demo::b", "CALLS", 0.9),
+        Edge::new("mod:demo", "fn:demo::helper", "IMPORTS", 0.85),
       ],
     }
   }
@@ -672,6 +658,10 @@ mod tests {
       .references
       .iter()
       .any(|r| r.edge_kind == "CALLS" && r.direction == "out"));
+    assert!(refs
+      .references
+      .iter()
+      .all(|r| { r.provenance.as_ref().map(|p| p.extractor.as_str()) == Some("test") }));
 
     let _ = fs::remove_file(path);
   }
@@ -700,6 +690,10 @@ mod tests {
       .edges
       .iter()
       .any(|e| { e.src == "fn:demo::a" && e.dst == "fn:demo::b" && e.kind == "CALLS" }));
+    assert!(result
+      .edges
+      .iter()
+      .all(|e| { e.provenance.as_ref().map(|p| p.extractor.as_str()) == Some("test") }));
 
     let _ = fs::remove_file(path);
   }
@@ -733,18 +727,18 @@ mod tests {
             },
           ],
           edges: vec![
-            Edge {
-              src: "fn:demo::save_user".to_owned(),
-              dst: "column:public.users.user_id".to_owned(),
-              kind: "WRITES".to_owned(),
-              confidence: 0.85,
-            },
-            Edge {
-              src: "route:POST /api/users".to_owned(),
-              dst: "fn:demo::save_user".to_owned(),
-              kind: "HANDLES".to_owned(),
-              confidence: 0.9,
-            },
+            Edge::new(
+              "fn:demo::save_user",
+              "column:public.users.user_id",
+              "WRITES",
+              0.85,
+            ),
+            Edge::new(
+              "route:POST /api/users",
+              "fn:demo::save_user",
+              "HANDLES",
+              0.9,
+            ),
           ],
         },
         "test",
@@ -762,7 +756,74 @@ mod tests {
     assert_eq!(result.summary, "possibly_affected: 3 nodes");
     assert!(result.nodes.iter().any(|n| n.id == "fn:demo::save_user"));
     assert!(result.nodes.iter().any(|n| n.id == "route:POST /api/users"));
+    assert!(result
+      .edges
+      .iter()
+      .all(|e| { e.provenance.as_ref().map(|p| p.extractor.as_str()) == Some("test") }));
+    assert!(result.edges.iter().any(|e| e.kind == "WRITES"));
+    assert!(result.edges.iter().any(|e| e.kind == "HANDLES"));
+    assert_eq!(result.advisory, BLAST_RADIUS_ADVISORY);
     assert!(!result.summary.to_lowercase().contains("safe"));
+    assert!(!result.advisory.to_lowercase().contains("safe"));
+    let json = serde_json::to_string(&result).unwrap();
+    assert!(json.contains("\"extractor\":\"test\""));
+    assert!(!json.to_lowercase().contains("safe"));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn blast_radius_limit_sets_partial() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "column:public.users.user_id".to_owned(),
+              kind: "column".to_owned(),
+              name: Some("user_id".to_owned()),
+              path: None,
+            },
+            Node {
+              id: "fn:demo::save_user".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("save_user".to_owned()),
+              path: Some("src/lib.rs".to_owned()),
+            },
+            Node {
+              id: "route:POST /api/users".to_owned(),
+              kind: "route".to_owned(),
+              name: Some("POST /api/users".to_owned()),
+              path: Some("src/lib.rs".to_owned()),
+            },
+          ],
+          edges: vec![
+            Edge::new(
+              "fn:demo::save_user",
+              "column:public.users.user_id",
+              "WRITES",
+              0.85,
+            ),
+            Edge::new(
+              "route:POST /api/users",
+              "fn:demo::save_user",
+              "HANDLES",
+              0.9,
+            ),
+          ],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .blast_radius("column:public.users.user_id", 2, None, 1)
+      .unwrap();
+    assert!(result.symbol.partial);
 
     let _ = fs::remove_file(path);
   }
@@ -796,18 +857,8 @@ mod tests {
             },
           ],
           edges: vec![
-            Edge {
-              src: "fn:demo::verify_token".to_owned(),
-              dst: "env:JWT_SECRET".to_owned(),
-              kind: "READS".to_owned(),
-              confidence: 0.95,
-            },
-            Edge {
-              src: "file:.env.example".to_owned(),
-              dst: "env:JWT_SECRET".to_owned(),
-              kind: "DOCUMENTS".to_owned(),
-              confidence: 0.95,
-            },
+            Edge::new("fn:demo::verify_token", "env:JWT_SECRET", "READS", 0.95),
+            Edge::new("file:.env.example", "env:JWT_SECRET", "DOCUMENTS", 0.95),
           ],
         },
         "test",
@@ -861,18 +912,18 @@ mod tests {
             },
           ],
           edges: vec![
-            Edge {
-              src: "route:POST /api/users".to_owned(),
-              dst: "fn:demo::create_user".to_owned(),
-              kind: "HANDLES".to_owned(),
-              confidence: 0.9,
-            },
-            Edge {
-              src: "fn:demo::create_user".to_owned(),
-              dst: "column:public.users.user_id".to_owned(),
-              kind: "WRITES".to_owned(),
-              confidence: 0.85,
-            },
+            Edge::new(
+              "route:POST /api/users",
+              "fn:demo::create_user",
+              "HANDLES",
+              0.9,
+            ),
+            Edge::new(
+              "fn:demo::create_user",
+              "column:public.users.user_id",
+              "WRITES",
+              0.85,
+            ),
           ],
         },
         "test",
@@ -889,6 +940,10 @@ mod tests {
       .nodes
       .iter()
       .any(|n| n.id == "column:public.users.user_id"));
+    assert!(result
+      .edges
+      .iter()
+      .all(|e| { e.provenance.as_ref().map(|p| p.extractor.as_str()) == Some("test") }));
 
     let _ = fs::remove_file(path);
   }

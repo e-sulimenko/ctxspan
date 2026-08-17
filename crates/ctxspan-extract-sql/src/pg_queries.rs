@@ -380,12 +380,7 @@ fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, confidence
   {
     return;
   }
-  edges.push(Edge {
-    src: src.to_owned(),
-    dst: dst.to_owned(),
-    kind: kind.to_owned(),
-    confidence,
-  });
+  edges.push(Edge::new(src, dst, kind, confidence));
 }
 
 fn unquote(s: &str) -> String {

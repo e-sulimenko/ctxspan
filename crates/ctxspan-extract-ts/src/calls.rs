@@ -258,12 +258,7 @@ fn push_call(edges: &mut Vec<Edge>, src: &str, dst: &str, confidence: f32) {
   {
     return;
   }
-  edges.push(Edge {
-    src: src.to_owned(),
-    dst: dst.to_owned(),
-    kind: "CALLS".to_owned(),
-    confidence,
-  });
+  edges.push(Edge::new(src, dst, "CALLS", confidence));
 }
 
 fn field_name(node: TsNode, source: &str, field: &str) -> Option<String> {

@@ -317,7 +317,7 @@ impl GraphStore {
 
     for id in node_ids {
       let mut stmt = self.conn.prepare(
-        "SELECT src, dst, kind, confidence FROM edges
+        "SELECT src, dst, kind, confidence, source_extractor FROM edges
          WHERE src = ?1 OR dst = ?1
          ORDER BY src, dst, kind",
       )?;
@@ -417,9 +417,9 @@ impl GraphStore {
   }
 
   pub fn all_edges(&self) -> Result<Vec<Edge>> {
-    let mut stmt = self
-      .conn
-      .prepare("SELECT src, dst, kind, confidence FROM edges ORDER BY src, dst, kind")?;
+    let mut stmt = self.conn.prepare(
+      "SELECT src, dst, kind, confidence, source_extractor FROM edges ORDER BY src, dst, kind",
+    )?;
     let mut rows = stmt.query([])?;
     let mut edges = Vec::new();
     while let Some(row) = rows.next()? {
@@ -468,7 +468,7 @@ impl GraphStore {
 
   pub fn edges_in(&self, dst: &str, kind: &str) -> Result<Vec<(Edge, Node)>> {
     let mut stmt = self.conn.prepare(
-      "SELECT e.src, e.dst, e.kind, e.confidence, n.id, n.kind, n.name, n.path
+      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, n.id, n.kind, n.name, n.path
        FROM edges e
        JOIN nodes n ON n.id = e.src
        WHERE e.dst = ?1 AND e.kind = ?2
@@ -477,14 +477,14 @@ impl GraphStore {
     let mut rows = stmt.query(params![dst, kind])?;
     let mut out = Vec::new();
     while let Some(row) = rows.next()? {
-      out.push((row_to_edge(row)?, row_to_neighbor_node(row, 4)?));
+      out.push((row_to_edge(row)?, row_to_neighbor_node(row, 5)?));
     }
     Ok(out)
   }
 
   pub fn edges_out(&self, src: &str, kind: &str) -> Result<Vec<(Edge, Node)>> {
     let mut stmt = self.conn.prepare(
-      "SELECT e.src, e.dst, e.kind, e.confidence, n.id, n.kind, n.name, n.path
+      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, n.id, n.kind, n.name, n.path
        FROM edges e
        JOIN nodes n ON n.id = e.dst
        WHERE e.src = ?1 AND e.kind = ?2
@@ -493,7 +493,7 @@ impl GraphStore {
     let mut rows = stmt.query(params![src, kind])?;
     let mut out = Vec::new();
     while let Some(row) = rows.next()? {
-      out.push((row_to_edge(row)?, row_to_neighbor_node(row, 4)?));
+      out.push((row_to_edge(row)?, row_to_neighbor_node(row, 5)?));
     }
     Ok(out)
   }
@@ -502,7 +502,7 @@ impl GraphStore {
     let mut out = Vec::new();
 
     let mut stmt_in = self.conn.prepare(
-      "SELECT e.src, e.dst, e.kind, e.confidence, n.id, n.kind, n.name, n.path
+      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, n.id, n.kind, n.name, n.path
        FROM edges e
        JOIN nodes n ON n.id = e.src
        WHERE e.dst = ?1
@@ -516,13 +516,13 @@ impl GraphStore {
       }
       out.push(IncidentEdge {
         edge,
-        neighbor: row_to_neighbor_node(&row, 4)?,
+        neighbor: row_to_neighbor_node(&row, 5)?,
         direction: EdgeDirection::In,
       });
     }
 
     let mut stmt_out = self.conn.prepare(
-      "SELECT e.src, e.dst, e.kind, e.confidence, n.id, n.kind, n.name, n.path
+      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, n.id, n.kind, n.name, n.path
        FROM edges e
        JOIN nodes n ON n.id = e.dst
        WHERE e.src = ?1
@@ -536,7 +536,7 @@ impl GraphStore {
       }
       out.push(IncidentEdge {
         edge,
-        neighbor: row_to_neighbor_node(&row, 4)?,
+        neighbor: row_to_neighbor_node(&row, 5)?,
         direction: EdgeDirection::Out,
       });
     }
@@ -621,6 +621,7 @@ fn row_to_edge(row: &rusqlite::Row<'_>) -> Result<Edge> {
     dst: row.get(1)?,
     kind: row.get(2)?,
     confidence: row.get(3)?,
+    source_extractor: row.get(4)?,
   })
 }
 
@@ -666,12 +667,7 @@ mod tests {
           path: Some("src/lib.rs".to_owned()),
         },
       ],
-      edges: vec![Edge {
-        src: "fn:demo::a".to_owned(),
-        dst: "fn:demo::b".to_owned(),
-        kind: "CALLS".to_owned(),
-        confidence: 0.9,
-      }],
+      edges: vec![Edge::new("fn:demo::a", "fn:demo::b", "CALLS", 0.9)],
     }
   }
 
@@ -693,6 +689,20 @@ mod tests {
       .unwrap();
     assert_eq!(store2.node_count().unwrap(), 0);
     assert_eq!(store2.edge_count().unwrap(), 0);
+
+    let _ = fs::remove_file(&path);
+  }
+
+  #[test]
+  fn all_edges_loads_source_extractor() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+
+    let mut store = GraphStore::open(&path).unwrap();
+    store.replace_all(&sample_result(), "rust-core").unwrap();
+    let edges = store.all_edges().unwrap();
+    assert_eq!(edges.len(), 1);
+    assert_eq!(edges[0].source_extractor.as_deref(), Some("rust-core"));
 
     let _ = fs::remove_file(&path);
   }
@@ -743,12 +753,7 @@ mod tests {
           path: Some("src/b.rs".to_owned()),
         },
       ],
-      edges: vec![Edge {
-        src: "fn:demo::a".to_owned(),
-        dst: "fn:demo::b".to_owned(),
-        kind: "CALLS".to_owned(),
-        confidence: 0.9,
-      }],
+      edges: vec![Edge::new("fn:demo::a", "fn:demo::b", "CALLS", 0.9)],
     };
 
     let mut store = GraphStore::open(&path).unwrap();
@@ -863,12 +868,12 @@ mod tests {
           path: Some("src/helper.rs".to_owned()),
         },
       ],
-      edges: vec![Edge {
-        src: "fn:demo::caller".to_owned(),
-        dst: "fn:demo::callee".to_owned(),
-        kind: "CALLS".to_owned(),
-        confidence: 0.9,
-      }],
+      edges: vec![Edge::new(
+        "fn:demo::caller",
+        "fn:demo::callee",
+        "CALLS",
+        0.9,
+      )],
     };
 
     let mut store = GraphStore::open(&path).unwrap();

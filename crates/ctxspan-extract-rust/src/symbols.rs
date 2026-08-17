@@ -181,12 +181,7 @@ fn push_symbol(
 }
 
 fn defines_edge(dst: &str, src_mod: &str) -> Edge {
-  Edge {
-    src: src_mod.to_owned(),
-    dst: dst.to_owned(),
-    kind: "DEFINES".to_owned(),
-    confidence: CONFIDENCE,
-  }
+  Edge::new(src_mod, dst, "DEFINES", CONFIDENCE)
 }
 
 fn field_name(node: TsNode, source: &str, field: &str) -> Option<String> {

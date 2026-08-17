@@ -12,4 +12,22 @@ pub struct Edge {
   pub dst: String,
   pub kind: String,
   pub confidence: f32,
+  pub source_extractor: Option<String>,
+}
+
+impl Edge {
+  pub fn new(
+    src: impl Into<String>,
+    dst: impl Into<String>,
+    kind: impl Into<String>,
+    confidence: f32,
+  ) -> Self {
+    Self {
+      src: src.into(),
+      dst: dst.into(),
+      kind: kind.into(),
+      confidence,
+      source_extractor: None,
+    }
+  }
 }

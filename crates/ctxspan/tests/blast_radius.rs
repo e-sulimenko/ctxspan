@@ -34,6 +34,8 @@ fn blast_radius_data_slice() {
     .stdout(predicate::str::contains("fn:data_slice::create_user"))
     .stdout(predicate::str::contains("route:POST /api/users"))
     .stdout(predicate::str::contains("possibly_affected:"))
+    .stdout(predicate::str::contains("\"extractor\""))
+    .stdout(predicate::str::contains("pg-queries"))
     .stdout(predicate::str::contains("safe").not())
     .stdout(predicate::str::contains("безопасно").not());
 

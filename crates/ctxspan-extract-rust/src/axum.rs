@@ -219,12 +219,7 @@ fn push_route(
   {
     return;
   }
-  edges.push(Edge {
-    src: route_id,
-    dst: fn_id.to_owned(),
-    kind: "HANDLES".to_owned(),
-    confidence: CONFIDENCE,
-  });
+  edges.push(Edge::new(route_id, fn_id, "HANDLES", CONFIDENCE));
 }
 
 fn string_literal_text(node: TsNode, source: &str) -> Option<String> {

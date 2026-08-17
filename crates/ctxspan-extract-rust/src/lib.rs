@@ -86,12 +86,7 @@ impl Extractor for RustExtractor {
       );
       push_edge(
         &mut edges,
-        Edge {
-          src: file_node_id,
-          dst: mod_node_id.clone(),
-          kind: "DEFINES".to_owned(),
-          confidence: CONFIDENCE,
-        },
+        Edge::new(file_node_id, mod_node_id.clone(), "DEFINES", CONFIDENCE),
       );
 
       let symbols = extract_symbols(

@@ -203,12 +203,9 @@ fn push_fn(out: &mut SymbolExtract, file_path: &str, name: &str, parent_mod_id: 
     name: Some(name.to_owned()),
     path: Some(file_path.to_owned()),
   });
-  out.edges.push(Edge {
-    src: parent_mod_id.to_owned(),
-    dst: id,
-    kind: "DEFINES".to_owned(),
-    confidence: CONFIDENCE,
-  });
+  out
+    .edges
+    .push(Edge::new(parent_mod_id, id, "DEFINES", CONFIDENCE));
 }
 
 fn push_class(out: &mut SymbolExtract, file_path: &str, name: &str, parent_mod_id: &str) {
@@ -222,12 +219,9 @@ fn push_class(out: &mut SymbolExtract, file_path: &str, name: &str, parent_mod_i
     name: Some(name.to_owned()),
     path: Some(file_path.to_owned()),
   });
-  out.edges.push(Edge {
-    src: parent_mod_id.to_owned(),
-    dst: id,
-    kind: "DEFINES".to_owned(),
-    confidence: CONFIDENCE,
-  });
+  out
+    .edges
+    .push(Edge::new(parent_mod_id, id, "DEFINES", CONFIDENCE));
 }
 
 fn field_name(node: TsNode, source: &str, field: &str) -> Option<String> {

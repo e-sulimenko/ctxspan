@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.2  
-**Фаза:** v0.2 — реализация (#10 закрыта; следующая #11)
+**Фаза:** v0.2 — реализация (#11 закрыта; следующая #12)
 
 ---
 
@@ -105,6 +105,13 @@
 - [x] Golden **`v0.2-blast-radius.json`** + E2E `golden_data_slice_blast_radius.rs`
 - [x] `blast_radius column:public.users.user_id` → rust fn + `route:POST /api/users`
 
+### v0.2 — задача #11
+
+- [x] Query API: `provenance.extractor` на рёбрах (`blast_radius`, `route_to_data`, `neighbors`, `references`)
+- [x] petgraph/store читают `source_extractor` из SQLite (колонка уже была)
+- [x] `BlastRadiusResponse.advisory`; `partial: true` при обрезке (US-8.2)
+- [x] E2E: JSON `blast-radius` содержит `pg-queries`; `route-to-data` — `axum-routes`
+
 ### Документация v0.2
 
 - [x] **[V0.2.md](V0.2.md)** — scope, критерии «готово», порядок работ (стиль v0.1)
@@ -132,10 +139,10 @@ _Ничего._
 | 8 | `blast_radius` — core + CLI + MCP | ✅ |
 | 9 | `env_usage` + `route_to_data` — CLI + MCP | ✅ |
 | 10 | Golden `v0.2-blast-radius.json` + check | ✅ |
-| 11 | Confidence/provenance в Query API | ⬜ |
+| 11 | Confidence/provenance в Query API | ✅ |
 | 12 | Dogfooding OSS + README | ⬜ |
 
-**Ближайшая задача:** #11 — confidence/provenance в Query API (US-3.4, US-8.2). Scope: [V0.2.md](V0.2.md).
+**Ближайшая задача:** #12 — dogfooding OSS + README. Scope: [V0.2.md](V0.2.md).
 
 ---
 
@@ -162,21 +169,21 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- Задача #10: golden blast-radius + цепочка column → rust fn → route
-  - pg-queries: SQL-литералы в `.rs` (`query` / `.query`), без sqlx macros
-  - data-slice handlers: INSERT/SELECT на `users.user_id`
-  - `v0.2-blast-radius.json` + E2E; `blast_radius` из колонки видит `route:POST /api/users`
+- Задача #11: confidence/provenance в Query API (US-3.4, US-8.2)
+  - `source_extractor` из SQLite → petgraph → JSON `provenance.extractor`
+  - `advisory` на `blast_radius`; unit `partial` при limit=1
+  - E2E data-slice: `pg-queries` / `axum-routes` в CLI JSON
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
 | **Использован** | да |
-| **Этап** | план + реализация #10 |
-| **Index** | граф MCP без data-slice (индекс graph-ai); цепочка проверена E2E на fixture |
-| **Tools** | `find("PgQueriesExtractor")` |
-| **Оценка** | частично: навигация по extractor в graph-ai ок; killer question на data-slice — через CLI/E2E |
-| **Улучшить** | MCP смотрит на graph-ai, не на indexed data-slice |
+| **Этап** | план + реализация #11 |
+| **Index** | граф MCP graph-ai, без переиндекса после #11 (новые поля JSON — после Cmd+Q) |
+| **Tools** | `find("blast_radius_with_memory")`, `neighbors` depth 1 |
+| **Оценка** | частично: навигация по Query API ок; live JSON без `provenance` (старый serve) |
+| **Улучшить** | Cmd+Q + `ctxspan index` после сборки, чтобы MCP отдал `provenance.extractor` |
 
 ---
 
@@ -184,6 +191,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | #11: provenance.extractor в Query JSON, advisory, partial test |
 | 2026-08-17 | #10: v0.2-blast-radius golden, pg-queries SQL в .rs, column→fn→route |
 | 2026-08-17 | #9: env_usage + route_to_data, CLI + MCP, names-only env |
 | 2026-08-17 | #8: blast_radius incoming BFS, CLI + MCP, E2E data-slice |

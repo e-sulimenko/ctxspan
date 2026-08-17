@@ -242,12 +242,7 @@ fn push_import_edge(edges: &mut Vec<Edge>, src: &str, dst: &str) {
   {
     return;
   }
-  edges.push(Edge {
-    src: src.to_owned(),
-    dst: dst.to_owned(),
-    kind: "IMPORTS".to_owned(),
-    confidence: CONFIDENCE,
-  });
+  edges.push(Edge::new(src, dst, "IMPORTS", CONFIDENCE));
 }
 
 fn node_text(node: tree_sitter::Node, source: &str) -> String {

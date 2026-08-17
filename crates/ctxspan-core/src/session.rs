@@ -134,12 +134,7 @@ mod tests {
           path: Some("src/lib.rs".to_owned()),
         },
       ],
-      edges: vec![Edge {
-        src: "fn:demo::a".to_owned(),
-        dst: "fn:demo::b".to_owned(),
-        kind: "CALLS".to_owned(),
-        confidence: 0.9,
-      }],
+      edges: vec![Edge::new("fn:demo::a", "fn:demo::b", "CALLS", 0.9)],
     }
   }
 

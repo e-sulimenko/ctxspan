@@ -19,6 +19,7 @@ const EXCLUDED_DEFAULT_KIND: &str = "DEFINES";
 pub struct EdgeWeight {
   pub kind: String,
   pub confidence: f32,
+  pub source_extractor: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +28,7 @@ pub struct SubgraphEdge {
   pub dst: String,
   pub kind: String,
   pub confidence: f32,
+  pub source_extractor: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -98,6 +100,7 @@ impl MemoryGraph {
       EdgeWeight {
         kind: edge.kind,
         confidence: edge.confidence,
+        source_extractor: edge.source_extractor,
       },
     );
   }
@@ -246,6 +249,7 @@ impl MemoryGraph {
         dst,
         kind: weight.kind.clone(),
         confidence: weight.confidence,
+        source_extractor: weight.source_extractor.clone(),
       });
     }
     edges.sort_by(|a, b| (&a.src, &a.dst, &a.kind).cmp(&(&b.src, &b.dst, &b.kind)));
@@ -370,30 +374,10 @@ mod tests {
         },
       ],
       vec![
-        Edge {
-          src: "fn:demo::a".to_owned(),
-          dst: "fn:demo::b".to_owned(),
-          kind: "CALLS".to_owned(),
-          confidence: 0.9,
-        },
-        Edge {
-          src: "fn:demo::b".to_owned(),
-          dst: "fn:demo::c".to_owned(),
-          kind: "CALLS".to_owned(),
-          confidence: 0.9,
-        },
-        Edge {
-          src: "mod:demo".to_owned(),
-          dst: "fn:demo::a".to_owned(),
-          kind: "DEFINES".to_owned(),
-          confidence: 1.0,
-        },
-        Edge {
-          src: "mod:demo".to_owned(),
-          dst: "fn:demo::b".to_owned(),
-          kind: "IMPORTS".to_owned(),
-          confidence: 0.95,
-        },
+        Edge::new("fn:demo::a", "fn:demo::b", "CALLS", 0.9),
+        Edge::new("fn:demo::b", "fn:demo::c", "CALLS", 0.9),
+        Edge::new("mod:demo", "fn:demo::a", "DEFINES", 1.0),
+        Edge::new("mod:demo", "fn:demo::b", "IMPORTS", 0.95),
       ],
     )
   }
@@ -456,12 +440,7 @@ mod tests {
               path: None,
             },
           ],
-          edges: vec![Edge {
-            src: "fn:demo::a".to_owned(),
-            dst: "fn:demo::b".to_owned(),
-            kind: "CALLS".to_owned(),
-            confidence: 0.9,
-          }],
+          edges: vec![Edge::new("fn:demo::a", "fn:demo::b", "CALLS", 0.9)],
         },
         "test",
       )
@@ -485,36 +464,31 @@ mod tests {
         node("mod:demo", "mod", "demo"),
       ],
       vec![
-        Edge {
-          src: "fn:demo::save_user".to_owned(),
-          dst: "column:public.users.user_id".to_owned(),
-          kind: "WRITES".to_owned(),
-          confidence: 0.85,
-        },
-        Edge {
-          src: "fn:demo::save_user".to_owned(),
-          dst: "column:public.users.email".to_owned(),
-          kind: "READS".to_owned(),
-          confidence: 0.8,
-        },
-        Edge {
-          src: "route:POST /api/users".to_owned(),
-          dst: "fn:demo::save_user".to_owned(),
-          kind: "HANDLES".to_owned(),
-          confidence: 0.9,
-        },
-        Edge {
-          src: "table:public.users".to_owned(),
-          dst: "column:public.users.user_id".to_owned(),
-          kind: "CONTAINS".to_owned(),
-          confidence: 0.95,
-        },
-        Edge {
-          src: "mod:demo".to_owned(),
-          dst: "fn:demo::save_user".to_owned(),
-          kind: "DEFINES".to_owned(),
-          confidence: 1.0,
-        },
+        Edge::new(
+          "fn:demo::save_user",
+          "column:public.users.user_id",
+          "WRITES",
+          0.85,
+        ),
+        Edge::new(
+          "fn:demo::save_user",
+          "column:public.users.email",
+          "READS",
+          0.8,
+        ),
+        Edge::new(
+          "route:POST /api/users",
+          "fn:demo::save_user",
+          "HANDLES",
+          0.9,
+        ),
+        Edge::new(
+          "table:public.users",
+          "column:public.users.user_id",
+          "CONTAINS",
+          0.95,
+        ),
+        Edge::new("mod:demo", "fn:demo::save_user", "DEFINES", 1.0),
       ],
     )
   }

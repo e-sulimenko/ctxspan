@@ -31,7 +31,9 @@ fn route_to_data_data_slice_post_users() {
     .success()
     .stdout(predicate::str::contains("fn:data_slice::create_user"))
     .stdout(predicate::str::contains("route:POST /api/users"))
-    .stdout(predicate::str::contains("column:public.users.user_id"));
+    .stdout(predicate::str::contains("column:public.users.user_id"))
+    .stdout(predicate::str::contains("\"extractor\""))
+    .stdout(predicate::str::contains("axum-routes"));
 
   cleanup_work_dir(&work);
 }

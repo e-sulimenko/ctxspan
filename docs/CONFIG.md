@@ -104,7 +104,7 @@ ctxspan stats
 | `route_to_data` | HTTP route → handler → READS/WRITES (Axum) |
 | `stats` | Размер графа, проверка что index прошёл |
 
-Ответы — JSON (как CLI), лимит 50. Не дублирует grep по тексту — только граф вызовов/импортов.
+Ответы — JSON (как CLI), лимит 50. На рёбрах (`blast_radius`, `route_to_data`, `neighbors`, `references`): `confidence` и `provenance.extractor` (имя extractor). `blast_radius` также отдаёт `advisory` и `partial: true` при обрезке. Не дублирует grep по тексту — только граф вызовов/импортов.
 
 ### Подсказки агенту
 

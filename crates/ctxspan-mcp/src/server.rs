@@ -172,7 +172,7 @@ impl CtxspanServer {
   }
 
   #[tool(
-    description = "Incoming impact subgraph: what may be affected if this node changes (column, collection, env). Advisory only — never reports safe. Prefer over neighbors for schema/config blast radius."
+    description = "Incoming impact subgraph: what may be affected if this node changes (column, collection, env). Advisory only — never reports safe. Edges include confidence and provenance.extractor. Prefer over neighbors for schema/config blast radius."
   )]
   fn blast_radius(
     &self,
