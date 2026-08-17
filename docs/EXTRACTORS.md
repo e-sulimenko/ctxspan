@@ -216,11 +216,11 @@ trait Extractor {
 - `fetch('/api/users')`, `fetch('/api/users', { method: 'POST' })`
 - `axios.get/post/put/delete/patch('/api/users')`
 
-**Уверенность:** 0.6–0.8 если path литерал совпал с существующим `route` или именем операции `gql`.
+**Уверенность:** 0.70 если path литерал совпал с существующим `route` или именем операции `gql`.
 
 **Не видит:** шаблонные URL, клиенты из OpenAPI codegen, graphql-tag без seed-операции.
 
-Живёт в `ctxspan-extract-ts` (`HttpClientExtractor`), **после** express/nestjs/graphql в пайплайне.
+Живёт в `ctxspan-extract-ts` (`HttpClientExtractor`), **после** react-components в пайплайне (нужны seed `route` / `gql` / `component`). `fetch(литерал)` — GET, если нет `{ method: 'POST' }`; `axios.get/post/…`; path точное совпадение; caller — `component:file#Name`, если есть в seed.
 
 ---
 

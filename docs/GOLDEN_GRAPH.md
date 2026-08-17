@@ -40,6 +40,7 @@ golden/
   v0.3-nestjs.json              # nestjs-routes
   v0.3-graphql.json             # gql + RESOLVES
   v0.3-react.json               # component + RENDERS
+  v0.3-http.json                # component CALLS route
   v0.3-fullstack.json           # UI → API → handler → data
 ```
 

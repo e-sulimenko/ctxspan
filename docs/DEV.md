@@ -195,6 +195,7 @@ Fixture индексируется по **абсолютному пути**; `gr
 | v0.3 nestjs subset | `ctxspan index fixtures/fullstack-slice && ctxspan check fixtures/golden/v0.3-nestjs.json` |
 | v0.3 graphql subset | `ctxspan index fixtures/fullstack-slice && ctxspan check fixtures/golden/v0.3-graphql.json` |
 | v0.3 react subset | `ctxspan index fixtures/fullstack-slice && ctxspan check fixtures/golden/v0.3-react.json` |
+| v0.3 http-client subset | `ctxspan index fixtures/fullstack-slice && ctxspan check fixtures/golden/v0.3-http.json` |
 | Полная регрессия в CI | `cargo test -p ctxspan regression` |
 | Dogfooding | Локально index [mini-redis](https://github.com/tokio-rs/mini-redis), `.ctxspan/` в gitignore |
 | MCP | `ctxspan serve` + конфиг Cursor ([CONFIG.md](CONFIG.md)) |

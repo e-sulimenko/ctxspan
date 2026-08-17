@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.3  
-**Фаза:** v0.3 — #5 react-components закрыта; ближайшая **#6 http-client**
+**Фаза:** v0.3 — #6 http-client закрыта; ближайшая **#7 golden fullstack**
 
 ---
 
@@ -67,6 +67,15 @@
 - [x] RENDERS (0.85 явный / 0.70 `&&`) и USES_HOOK (0.85); `component={…}` — пропуск
 - [x] `blast_radius` default kinds + RENDERS / USES_HOOK / RESOLVES; CLI после graphql
 - [x] Fixture RegisterForm / UserCard / useAuth; golden **`v0.3-react.json`**; `references` UserCard → RENDERS
+
+### v0.3 — задача #6
+
+- [x] **`HttpClientExtractor`** (`http-client`) в `ctxspan-extract-ts` — без нового crate
+- [x] `fetch(литерал)` GET / `{ method: 'POST' }`; `axios.get/post/put/delete/patch`
+- [x] CALLS на seed `route:METHOD path` (точное совпадение) или `gql:*` по имени; confidence 0.70
+- [x] Caller: `component:file#Name` если в seed, иначе `fn:`
+- [x] CLI после react-components; fixture `fetch('/api/users', { method: 'POST' })`
+- [x] Golden **`v0.3-http.json`**; `callees` RegisterForm → `route:POST /api/users` + provenance `http-client`
 
 ### v0.2 — задача #1
 
@@ -199,11 +208,11 @@ _Ничего._
 | 3 | `ctxspan-extract-nestjs`: nestjs-routes | ✅ |
 | 4 | `ctxspan-extract-graphql`: schema + RESOLVES | ✅ |
 | 5 | `ctxspan-extract-react`: component, RENDERS, USES_HOOK | ✅ |
-| 6 | http-client: fetch/axios → CALLS seed route/gql | |
+| 6 | http-client: fetch/axios → CALLS seed route/gql | ✅ |
 | 7 | Golden `v0.3-fullstack.json` + check; `route_to_data` gql | |
 | 8 | Dogfooding OSS Express + README | |
 
-**Ближайшая задача:** #6 http-client: fetch/axios → CALLS seed route/gql. Scope: [V0.3.md](V0.3.md).
+**Ближайшая задача:** #7 Golden `v0.3-fullstack.json` + check. Scope: [V0.3.md](V0.3.md).
 
 ---
 
@@ -226,6 +235,7 @@ _Ничего._
 | nestjs-routes | `@Controller` на export class; HTTP-декораторы — соседи method в class_body; handler `Class.method`; `@Query` — graphql |
 | graphql | Nest `@Query/@Mutation` → RESOLVES (не HANDLES); schema `.graphql`/`.gql` эвристика; Apollo object-map — backlog |
 | react-components | PascalCase+JSX → component; custom useXxx → hook; RENDERS/USES_HOOK; html/`component={}`/built-in hooks — пропуск |
+| http-client | fetch/axios литерал → CALLS на seed route/gql; caller component предпочтительнее fn; шаблоны — пропуск |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -235,10 +245,10 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- v0.3 **#5 react-components**
-  - Crate `ctxspan-extract-react`: PascalCase+JSX → `component`; custom `useXxx` → `hook`; RENDERS / USES_HOOK
-  - `blast_radius` default kinds + RENDERS / USES_HOOK / RESOLVES
-  - Golden `v0.3-react.json`; `references component:src/UserCard.tsx#UserCard` → RegisterForm + RENDERS + `react-components`
+- v0.3 **#6 http-client**
+  - `HttpClientExtractor` в `ctxspan-extract-ts`: `fetch` / `axios.*` → CALLS на seed route/gql
+  - Caller — `component`, если есть в seed; path точный; `{ method: 'POST' }`
+  - Golden `v0.3-http.json`; `callees` RegisterForm → `route:POST /api/users` + provenance `http-client`
 
 ### Dogfooding ctxspan
 
@@ -246,10 +256,10 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | без переиндексации graph-ai (граф без нового crate) |
-| **Tools** | `find(GraphqlExtractor)` — пусто; `callers(default_blast_radius_kinds)` → `memory::blast_radius` |
-| **Оценка** | частично: образец AST — graphql/nestjs crates; Query API kinds — MCP callers |
-| **Улучшить** | после `ctxspan index` + reload MCP появится `ReactComponentsExtractor`; `find` не ищет имена типов crate |
+| **Index** | без переиндексации graph-ai |
+| **Tools** | `find(HttpClientExtractor)` — пусто (граф без нового модуля); `find(TypeScriptExtractor)` — struct+impl; `callees(TypeScriptExtractor)` — пусто (ambiguous) |
+| **Оценка** | частично: образец enclosing fn — pg-queries; CLI order — исходник cli.rs |
+| **Улучшить** | после `ctxspan index` + reload MCP появится `HttpClientExtractor`; `find` не ищет имена типов crate |
 
 ---
 
@@ -257,6 +267,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | v0.3 #6: http-client fetch/axios CALLS seed route/gql, v0.3-http golden, callees RegisterForm |
 | 2026-08-17 | v0.3 #5: react-components RENDERS/USES_HOOK, v0.3-react golden, references UserCard |
 | 2026-08-17 | v0.3 #4: graphql RESOLVES, v0.3-graphql golden, route-to-data gql:Query.users |
 | 2026-08-17 | v0.3 #3: nestjs-routes HANDLES, v0.3-nestjs golden, route-to-data POST /users |

@@ -20,8 +20,15 @@ fn language_for_path(file_path: &str) -> Language {
     .unwrap_or("");
 
   match ext {
-    "tsx" => tree_sitter_typescript::LANGUAGE_TSX.into(),
+    "tsx" | "jsx" => tree_sitter_typescript::LANGUAGE_TSX.into(),
     "ts" | "mts" | "cts" => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
     _ => tree_sitter_javascript::LANGUAGE.into(),
   }
+}
+
+pub fn is_ts_file(path: &Path) -> bool {
+  matches!(
+    path.extension().and_then(|e| e.to_str()),
+    Some("ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs")
+  )
 }

@@ -1,8 +1,11 @@
 mod calls;
+mod http_client;
 mod ids;
 mod imports;
 mod parse;
 mod symbols;
+
+pub use http_client::HttpClientExtractor;
 
 use std::collections::HashSet;
 use std::fs;

@@ -16,7 +16,7 @@ use ctxspan_extract_nestjs::NestJsRoutesExtractor;
 use ctxspan_extract_react::ReactComponentsExtractor;
 use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
 use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
-use ctxspan_extract_ts::TypeScriptExtractor;
+use ctxspan_extract_ts::{HttpClientExtractor, TypeScriptExtractor};
 
 #[derive(Parser)]
 #[command(
@@ -320,6 +320,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &NestJsRoutesExtractor,
       &GraphqlExtractor,
       &ReactComponentsExtractor,
+      &HttpClientExtractor,
     ],
     &graph_path,
     options,

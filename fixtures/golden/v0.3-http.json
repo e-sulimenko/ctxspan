@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "description": "fullstack-slice: http-client subset (component CALLS route)",
+  "nodes": [
+    {
+      "id": "component:src/RegisterForm.tsx#RegisterForm",
+      "kind": "component",
+      "name": "RegisterForm",
+      "path": "src/RegisterForm.tsx"
+    },
+    {
+      "id": "route:POST /api/users",
+      "kind": "route",
+      "name": "POST /api/users",
+      "path": "src/app.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "component:src/RegisterForm.tsx#RegisterForm",
+      "dst": "route:POST /api/users",
+      "kind": "CALLS",
+      "min_confidence": 0.6
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}
