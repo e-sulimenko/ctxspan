@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.2  
-**Фаза:** v0.2 — реализация (#11 закрыта; следующая #12)
+**Фаза:** v0.2 — #12 закрыта; хвост критерия: второй `index` **< 5%** (на крошечных графах доля CLI)
 
 ---
 
@@ -112,6 +112,23 @@
 - [x] `BlastRadiusResponse.advisory`; `partial: true` при обрезке (US-8.2)
 - [x] E2E: JSON `blast-radius` содержит `pg-queries`; `route-to-data` — `axum-routes`
 
+### v0.2 — задача #12
+
+- [x] Dogfooding [GeekyAnts/express-typescript-postgres](https://github.com/GeekyAnts/express-typescript-postgres) (clone вне git, `.ctxspan/` не коммитить)
+- [x] README v0.2: CLI (`blast-radius`, `env-usage`, `route-to-data`, `--force`), MCP 9 tools, data-slice пример
+- [x] OQ-22: пороги A/B/C **не** достигнуты — incremental `serve` не делаем
+
+Метрики 2026-08-17 (debug `ctxspan`, ноутбук):
+
+| Граф | Cold `index` | Второй `index` (unchanged) | `stats` |
+|------|----------------|----------------------------|---------|
+| OSS express-typescript-postgres | **218 ms** (81 files → 516 nodes / 587 edges) | 20 ms (skipped 81, ~9% cold) | `column` 245, `table` 20, `migration` 28; **нет** `env` / `collection` |
+| `fixtures/data-slice` | 16 ms indexer / ~20 ms wall | 3–4 ms indexer (skip 9 files) | `column` 5, `collection` 1, `env` 1, `route` 2 |
+
+OSS `blast-radius column:public.error_log.id` — только колонка (нет READS/WRITES: нет SQL-литералов `query("…")`; Express HANDLES — v0.3). `env-usage` пустой: `process.env` на уровне модуля / class method, нет `.env.example`. Полный slice `column`+`collection`+`env` — на data-slice.
+
+OQ-22: 587 рёбер, cold index 0.22 с → триггер A (cold serve &gt; 5 с при &lt; 500k рёбер) не выполнен.
+
 ### Документация v0.2
 
 - [x] **[V0.2.md](V0.2.md)** — scope, критерии «готово», порядок работ (стиль v0.1)
@@ -140,9 +157,9 @@ _Ничего._
 | 9 | `env_usage` + `route_to_data` — CLI + MCP | ✅ |
 | 10 | Golden `v0.2-blast-radius.json` + check | ✅ |
 | 11 | Confidence/provenance в Query API | ✅ |
-| 12 | Dogfooding OSS + README | ⬜ |
+| 12 | Dogfooding OSS + README | ✅ |
 
-**Ближайшая задача:** #12 — dogfooding OSS + README. Scope: [V0.2.md](V0.2.md).
+**Ближайшая задача:** нумерованный backlog v0.2 пуст. Хвост критерия US-1.2: второй `index` на data-slice **< 5%** wall-clock (сейчас ~19% indexer / skip files работает). OQ-22 A не триггерится.
 
 ---
 
@@ -159,7 +176,7 @@ _Ничего._
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
 | v0.1.1 backlog | N-10 drop(), Rust method calls — параллельно, не блокирует v0.2 |
 | typescript-core backlog v0.3+ | Path aliases (`@/…`), bare package `IMPORTS` (`'pg'`), TS method calls (`obj.foo()`) — через tsc / language service; см. [V0.2.md](V0.2.md) |
-| serve scale | OQ-22 A (incremental serve) — по триггерам dogfooding |
+| serve scale | OQ-22 A не триггерится (#12: OSS 587 рёбер, cold index 0.22 с) |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -169,21 +186,21 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- Задача #11: confidence/provenance в Query API (US-3.4, US-8.2)
-  - `source_extractor` из SQLite → petgraph → JSON `provenance.extractor`
-  - `advisory` на `blast_radius`; unit `partial` при limit=1
-  - E2E data-slice: `pg-queries` / `axum-routes` в CLI JSON
+- Задача #12: dogfooding OSS + README v0.2
+  - Clone [GeekyAnts/express-typescript-postgres](https://github.com/GeekyAnts/express-typescript-postgres) в `/tmp`; cold index 218 ms; `column` 245
+  - data-slice: skip unchanged (0 files); indexer 16 ms → 3 ms (не < 5% из‑за размера)
+  - README: blast-radius, env-usage, route-to-data, MCP 9 tools, limitations v0.2
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
 | **Использован** | да |
-| **Этап** | план + реализация #11 |
-| **Index** | граф MCP graph-ai, без переиндекса после #11 (новые поля JSON — после Cmd+Q) |
-| **Tools** | `find("blast_radius_with_memory")`, `neighbors` depth 1 |
-| **Оценка** | частично: навигация по Query API ок; live JSON без `provenance` (старый serve) |
-| **Улучшить** | Cmd+Q + `ctxspan index` после сборки, чтобы MCP отдал `provenance.extractor` |
+| **Этап** | план + реализация #12 |
+| **Index** | MCP = graph-ai (включая fixtures); OSS — отдельный CLI index в `/tmp` |
+| **Tools** | `stats`, `blast_radius("column:public.users.user_id")`, `blast_radius("fn:ctxspan-core::query::blast_radius_with_memory")` |
+| **Оценка** | удовлетворительно: JSON `possibly_affected`; колонка → TS fns. Live MCP без `advisory`/`provenance` (старый serve) |
+| **Улучшить** | Cmd+Q после сборки; Express HANDLES / class-method `process.env` — пробелы v0.2 на OSS |
 
 ---
 
@@ -191,6 +208,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | #12: OSS dogfood GeekyAnts/express-typescript-postgres, README v0.2 |
 | 2026-08-17 | #11: provenance.extractor в Query JSON, advisory, partial test |
 | 2026-08-17 | #10: v0.2-blast-radius golden, pg-queries SQL в .rs, column→fn→route |
 | 2026-08-17 | #9: env_usage + route_to_data, CLI + MCP, names-only env |
