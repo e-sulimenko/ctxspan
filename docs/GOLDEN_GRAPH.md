@@ -41,7 +41,7 @@ golden/
   v0.3-graphql.json             # gql + RESOLVES
   v0.3-react.json               # component + RENDERS
   v0.3-http.json                # component CALLS route
-  v0.3-fullstack.json           # UI → API → handler → data
+  v0.3-fullstack.json           # UI → API → handler → data (полный slice)
 ```
 
 CI: `graph-ai index . && graph-ai check golden/v0.1-rust.json`  

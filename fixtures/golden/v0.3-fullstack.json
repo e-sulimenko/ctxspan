@@ -1,0 +1,208 @@
+{
+  "version": 1,
+  "description": "fullstack-slice: UI → API → handler → data (Express/Nest/GraphQL + React)",
+  "nodes": [
+    {
+      "id": "component:src/RegisterForm.tsx#RegisterForm",
+      "kind": "component",
+      "name": "RegisterForm",
+      "path": "src/RegisterForm.tsx"
+    },
+    {
+      "id": "component:src/UserCard.tsx#UserCard",
+      "kind": "component",
+      "name": "UserCard",
+      "path": "src/UserCard.tsx"
+    },
+    {
+      "id": "hook:src/useAuth.ts#useAuth",
+      "kind": "hook",
+      "name": "useAuth",
+      "path": "src/useAuth.ts"
+    },
+    {
+      "id": "route:POST /api/users",
+      "kind": "route",
+      "name": "POST /api/users",
+      "path": "src/app.ts"
+    },
+    {
+      "id": "route:GET /api/users/:id",
+      "kind": "route",
+      "name": "GET /api/users/:id",
+      "path": "src/app.ts"
+    },
+    {
+      "id": "fn:src/users.ts#createUser",
+      "kind": "fn",
+      "name": "createUser",
+      "path": "src/users.ts"
+    },
+    {
+      "id": "fn:src/users.ts#getUser",
+      "kind": "fn",
+      "name": "getUser",
+      "path": "src/users.ts"
+    },
+    {
+      "id": "route:POST /users",
+      "kind": "route",
+      "name": "POST /users",
+      "path": "src/users.controller.ts"
+    },
+    {
+      "id": "route:GET /users/:id",
+      "kind": "route",
+      "name": "GET /users/:id",
+      "path": "src/users.controller.ts"
+    },
+    {
+      "id": "fn:src/users.controller.ts#UsersController.create",
+      "kind": "fn",
+      "name": "UsersController.create",
+      "path": "src/users.controller.ts"
+    },
+    {
+      "id": "fn:src/users.controller.ts#UsersController.findOne",
+      "kind": "fn",
+      "name": "UsersController.findOne",
+      "path": "src/users.controller.ts"
+    },
+    {
+      "id": "gql:Query.users",
+      "kind": "gql",
+      "name": "Query.users"
+    },
+    {
+      "id": "gql:Mutation.createUser",
+      "kind": "gql",
+      "name": "Mutation.createUser"
+    },
+    {
+      "id": "gql_type:User",
+      "kind": "gql_type",
+      "name": "User",
+      "path": "schema.graphql"
+    },
+    {
+      "id": "fn:src/users.resolver.ts#UsersResolver.users",
+      "kind": "fn",
+      "name": "UsersResolver.users",
+      "path": "src/users.resolver.ts"
+    },
+    {
+      "id": "fn:src/users.resolver.ts#UsersResolver.createUser",
+      "kind": "fn",
+      "name": "UsersResolver.createUser",
+      "path": "src/users.resolver.ts"
+    },
+    {
+      "id": "column:public.users.user_id",
+      "kind": "column",
+      "name": "user_id",
+      "path": "migrations/001_users.sql"
+    }
+  ],
+  "edges": [
+    {
+      "src": "component:src/RegisterForm.tsx#RegisterForm",
+      "dst": "route:POST /api/users",
+      "kind": "CALLS",
+      "min_confidence": 0.7
+    },
+    {
+      "src": "route:POST /api/users",
+      "dst": "fn:src/users.ts#createUser",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/users.ts#createUser",
+      "dst": "column:public.users.user_id",
+      "kind": "WRITES",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "component:src/RegisterForm.tsx#RegisterForm",
+      "dst": "component:src/UserCard.tsx#UserCard",
+      "kind": "RENDERS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "component:src/RegisterForm.tsx#RegisterForm",
+      "dst": "hook:src/useAuth.ts#useAuth",
+      "kind": "USES_HOOK",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "route:GET /api/users/:id",
+      "dst": "fn:src/users.ts#getUser",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/users.ts#getUser",
+      "dst": "column:public.users.user_id",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "route:POST /users",
+      "dst": "fn:src/users.controller.ts#UsersController.create",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/users.controller.ts#UsersController.create",
+      "dst": "column:public.users.user_id",
+      "kind": "WRITES",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "route:GET /users/:id",
+      "dst": "fn:src/users.controller.ts#UsersController.findOne",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/users.controller.ts#UsersController.findOne",
+      "dst": "column:public.users.user_id",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "gql:Query.users",
+      "dst": "fn:src/users.resolver.ts#UsersResolver.users",
+      "kind": "RESOLVES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/users.resolver.ts#UsersResolver.users",
+      "dst": "column:public.users.user_id",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "gql:Mutation.createUser",
+      "dst": "fn:src/users.resolver.ts#UsersResolver.createUser",
+      "kind": "RESOLVES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/users.resolver.ts#UsersResolver.createUser",
+      "dst": "column:public.users.user_id",
+      "kind": "WRITES",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "file:schema.graphql",
+      "dst": "gql_type:User",
+      "kind": "DEFINES",
+      "min_confidence": 0.85
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

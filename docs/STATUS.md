@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.3  
-**Фаза:** v0.3 — #6 http-client закрыта; ближайшая **#7 golden fullstack**
+**Фаза:** v0.3 — #7 golden fullstack закрыта; ближайшая **#8 dogfood OSS Express + README**
 
 ---
 
@@ -76,6 +76,13 @@
 - [x] Caller: `component:file#Name` если в seed, иначе `fn:`
 - [x] CLI после react-components; fixture `fetch('/api/users', { method: 'POST' })`
 - [x] Golden **`v0.3-http.json`**; `callees` RegisterForm → `route:POST /api/users` + provenance `http-client`
+
+### v0.3 — задача #7
+
+- [x] Golden **`v0.3-fullstack.json`**: UI → Express/Nest/GraphQL → handler → `column:public.users.user_id`
+- [x] Killer: RegisterForm CALLS `route:POST /api/users` HANDLES createUser WRITES column
+- [x] E2E `golden_fullstack.rs`: `check` + `blast_radius column:…user_id` → RegisterForm / route / `gql:Query.users` + provenance
+- [x] `route_to_data gql:Query.users` — уже #4, не дублировали
 
 ### v0.2 — задача #1
 
@@ -209,10 +216,10 @@ _Ничего._
 | 4 | `ctxspan-extract-graphql`: schema + RESOLVES | ✅ |
 | 5 | `ctxspan-extract-react`: component, RENDERS, USES_HOOK | ✅ |
 | 6 | http-client: fetch/axios → CALLS seed route/gql | ✅ |
-| 7 | Golden `v0.3-fullstack.json` + check; `route_to_data` gql | |
+| 7 | Golden `v0.3-fullstack.json` + check; `route_to_data` gql | ✅ |
 | 8 | Dogfooding OSS Express + README | |
 
-**Ближайшая задача:** #7 Golden `v0.3-fullstack.json` + check. Scope: [V0.3.md](V0.3.md).
+**Ближайшая задача:** #8 Dogfooding OSS Express + README. Scope: [V0.3.md](V0.3.md).
 
 ---
 
@@ -236,6 +243,7 @@ _Ничего._
 | graphql | Nest `@Query/@Mutation` → RESOLVES (не HANDLES); schema `.graphql`/`.gql` эвристика; Apollo object-map — backlog |
 | react-components | PascalCase+JSX → component; custom useXxx → hook; RENDERS/USES_HOOK; html/`component={}`/built-in hooks — пропуск |
 | http-client | fetch/axios литерал → CALLS на seed route/gql; caller component предпочтительнее fn; шаблоны — пропуск |
+| golden fullstack | `v0.3-fullstack.json` = union слоёв + READS/WRITES; `blast_radius` колонки → RegisterForm (depth 3) |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -245,10 +253,10 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- v0.3 **#6 http-client**
-  - `HttpClientExtractor` в `ctxspan-extract-ts`: `fetch` / `axios.*` → CALLS на seed route/gql
-  - Caller — `component`, если есть в seed; path точный; `{ method: 'POST' }`
-  - Golden `v0.3-http.json`; `callees` RegisterForm → `route:POST /api/users` + provenance `http-client`
+- v0.3 **#7 golden fullstack**
+  - Golden `v0.3-fullstack.json`: RegisterForm → Express/Nest/gql → handler → `column:public.users.user_id`
+  - E2E `check` + `blast_radius` колонки → component / route / `gql:Query.users`
+  - Extractors и fixture без изменений; `route_to_data gql` остаётся в #4
 
 ### Dogfooding ctxspan
 
@@ -256,10 +264,10 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | без переиндексации graph-ai |
-| **Tools** | `find(HttpClientExtractor)` — пусто (граф без нового модуля); `find(TypeScriptExtractor)` — struct+impl; `callees(TypeScriptExtractor)` — пусто (ambiguous) |
-| **Оценка** | частично: образец enclosing fn — pg-queries; CLI order — исходник cli.rs |
-| **Улучшить** | после `ctxspan index` + reload MCP появится `HttpClientExtractor`; `find` не ищет имена типов crate |
+| **Index** | без переиндексации graph-ai (граф — этот repo, не fullstack-slice) |
+| **Tools** | `find(GoldenGraph)` — struct+impl; `find(default_blast_radius_kinds)` → `fn:ctxspan-core::memory::default_blast_radius_kinds`; `callers` → `memory::blast_radius` |
+| **Оценка** | удовлетворительно для Query API kinds; состав golden — по subset JSON и fixture |
+| **Улучшить** | MCP не индексирует `fixtures/fullstack-slice`; цепочку UI→API проверяли E2E, не графом graph-ai |
 
 ---
 
@@ -267,6 +275,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | v0.3 #7: v0.3-fullstack golden UI→API→data, blast_radius column→RegisterForm |
 | 2026-08-17 | v0.3 #6: http-client fetch/axios CALLS seed route/gql, v0.3-http golden, callees RegisterForm |
 | 2026-08-17 | v0.3 #5: react-components RENDERS/USES_HOOK, v0.3-react golden, references UserCard |
 | 2026-08-17 | v0.3 #4: graphql RESOLVES, v0.3-graphql golden, route-to-data gql:Query.users |
