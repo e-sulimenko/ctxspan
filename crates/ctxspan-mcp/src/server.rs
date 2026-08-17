@@ -61,7 +61,9 @@ struct BlastRadiusParams {
   #[schemars(description = "Traversal depth in hops (default 3, max 5)")]
   depth: usize,
   #[serde(default)]
-  #[schemars(description = "Edge kind filter (default: READS, WRITES, CALLS, HANDLES)")]
+  #[schemars(
+    description = "Edge kind filter (default: READS, WRITES, CALLS, HANDLES, RENDERS, USES_HOOK, RESOLVES)"
+  )]
   edge_kinds: Option<Vec<String>>,
 }
 
@@ -172,7 +174,7 @@ impl CtxspanServer {
   }
 
   #[tool(
-    description = "Incoming impact subgraph: what may be affected if this node changes (column, collection, env). Advisory only — never reports safe. Edges include confidence and provenance.extractor. Prefer over neighbors for schema/config blast radius."
+    description = "Incoming impact subgraph: what may be affected if this node changes (column, collection, env, component). Follows HANDLES/RESOLVES/RENDERS/USES_HOOK as well as READS/WRITES/CALLS. Advisory only — never reports safe."
   )]
   fn blast_radius(
     &self,

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "description": "fullstack-slice: react-components subset (component, hook, RENDERS, USES_HOOK)",
+  "nodes": [
+    {
+      "id": "component:src/RegisterForm.tsx#RegisterForm",
+      "kind": "component",
+      "name": "RegisterForm",
+      "path": "src/RegisterForm.tsx"
+    },
+    {
+      "id": "component:src/UserCard.tsx#UserCard",
+      "kind": "component",
+      "name": "UserCard",
+      "path": "src/UserCard.tsx"
+    },
+    {
+      "id": "hook:src/useAuth.ts#useAuth",
+      "kind": "hook",
+      "name": "useAuth",
+      "path": "src/useAuth.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "component:src/RegisterForm.tsx#RegisterForm",
+      "dst": "component:src/UserCard.tsx#UserCard",
+      "kind": "RENDERS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "component:src/RegisterForm.tsx#RegisterForm",
+      "dst": "hook:src/useAuth.ts#useAuth",
+      "kind": "USES_HOOK",
+      "min_confidence": 0.85
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

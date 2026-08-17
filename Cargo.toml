@@ -12,6 +12,7 @@ members = [
     "crates/ctxspan-extract-express",
     "crates/ctxspan-extract-nestjs",
     "crates/ctxspan-extract-graphql",
+    "crates/ctxspan-extract-react",
     "crates/ctxspan-mcp",
 ]
 

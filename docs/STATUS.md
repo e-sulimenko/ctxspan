@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.3  
-**Фаза:** v0.3 — #4 graphql закрыта; ближайшая **#5 react-components**
+**Фаза:** v0.3 — #5 react-components закрыта; ближайшая **#6 http-client**
 
 ---
 
@@ -58,6 +58,15 @@
 - [x] Schema-first: discover `.graphql`/`.gql`; `type User` → `gql_type:User`; поля `type Query` → `gql:Query.*` + DEFINES
 - [x] `route_to_data` default kinds + RESOLVES; CLI после nestjs-routes
 - [x] Fixture `users.resolver.ts` + `schema.graphql`; golden **`v0.3-graphql.json`**; `route-to-data gql:Query.users`
+
+### v0.3 — задача #5
+
+- [x] Crate **`ctxspan-extract-react`** + `ReactComponentsExtractor` (`react-components`)
+- [x] PascalCase + JSX → `component:file#Name`; class `extends Component`; `const Name = () =>`
+- [x] Custom `useXxx` → `hook:file#useXxx`; built-in `useState`/`useEffect` — пропуск
+- [x] RENDERS (0.85 явный / 0.70 `&&`) и USES_HOOK (0.85); `component={…}` — пропуск
+- [x] `blast_radius` default kinds + RENDERS / USES_HOOK / RESOLVES; CLI после graphql
+- [x] Fixture RegisterForm / UserCard / useAuth; golden **`v0.3-react.json`**; `references` UserCard → RENDERS
 
 ### v0.2 — задача #1
 
@@ -189,12 +198,12 @@ _Ничего._
 | 2 | `fixtures/fullstack-slice/` (Express) + golden subset + E2E `route_to_data` | ✅ |
 | 3 | `ctxspan-extract-nestjs`: nestjs-routes | ✅ |
 | 4 | `ctxspan-extract-graphql`: schema + RESOLVES | ✅ |
-| 5 | `ctxspan-extract-react`: component, RENDERS, USES_HOOK | |
+| 5 | `ctxspan-extract-react`: component, RENDERS, USES_HOOK | ✅ |
 | 6 | http-client: fetch/axios → CALLS seed route/gql | |
 | 7 | Golden `v0.3-fullstack.json` + check; `route_to_data` gql | |
 | 8 | Dogfooding OSS Express + README | |
 
-**Ближайшая задача:** #5 `ctxspan-extract-react`: component, RENDERS, USES_HOOK. Scope: [V0.3.md](V0.3.md).
+**Ближайшая задача:** #6 http-client: fetch/axios → CALLS seed route/gql. Scope: [V0.3.md](V0.3.md).
 
 ---
 
@@ -216,6 +225,7 @@ _Ничего._
 | express-routes | `app.get/post` + `router.route().get`; path литерал с `/`; handler — identifier в seed fn; anonymous/`app.use` — пропуск |
 | nestjs-routes | `@Controller` на export class; HTTP-декораторы — соседи method в class_body; handler `Class.method`; `@Query` — graphql |
 | graphql | Nest `@Query/@Mutation` → RESOLVES (не HANDLES); schema `.graphql`/`.gql` эвристика; Apollo object-map — backlog |
+| react-components | PascalCase+JSX → component; custom useXxx → hook; RENDERS/USES_HOOK; html/`component={}`/built-in hooks — пропуск |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -225,10 +235,10 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- v0.3 **#4 graphql**
-  - Crate `ctxspan-extract-graphql`: Nest `@Query()` / `@Mutation()` → `gql` + RESOLVES на `fn:file#Class.method`
-  - Schema-first: discover `.graphql`/`.gql`; `type User` / `type Query { users }` → `gql_type` / `gql` + DEFINES
-  - `route_to_data` default kinds + RESOLVES; golden `v0.3-graphql.json`; `route-to-data gql:Query.users` → resolver + column + `graphql`
+- v0.3 **#5 react-components**
+  - Crate `ctxspan-extract-react`: PascalCase+JSX → `component`; custom `useXxx` → `hook`; RENDERS / USES_HOOK
+  - `blast_radius` default kinds + RENDERS / USES_HOOK / RESOLVES
+  - Golden `v0.3-react.json`; `references component:src/UserCard.tsx#UserCard` → RegisterForm + RENDERS + `react-components`
 
 ### Dogfooding ctxspan
 
@@ -237,9 +247,9 @@ _Ничего._
 | **Использован** | да |
 | **Этап** | оба |
 | **Index** | без переиндексации graph-ai (граф без нового crate) |
-| **Tools** | `find(NestJsRoutesExtractor)` — пусто; `callers(default_route_to_data_kinds)` → `memory::route_to_data` |
-| **Оценка** | частично: образец Nest AST — исходник nestjs crate; Query API kinds — MCP callers |
-| **Улучшить** | после `ctxspan index` + reload MCP появится `GraphqlExtractor`; `find` не ищет имена типов crate |
+| **Tools** | `find(GraphqlExtractor)` — пусто; `callers(default_blast_radius_kinds)` → `memory::blast_radius` |
+| **Оценка** | частично: образец AST — graphql/nestjs crates; Query API kinds — MCP callers |
+| **Улучшить** | после `ctxspan index` + reload MCP появится `ReactComponentsExtractor`; `find` не ищет имена типов crate |
 
 ---
 
@@ -247,6 +257,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | v0.3 #5: react-components RENDERS/USES_HOOK, v0.3-react golden, references UserCard |
 | 2026-08-17 | v0.3 #4: graphql RESOLVES, v0.3-graphql golden, route-to-data gql:Query.users |
 | 2026-08-17 | v0.3 #3: nestjs-routes HANDLES, v0.3-nestjs golden, route-to-data POST /users |
 | 2026-08-17 | v0.3 #2: fixtures/fullstack-slice, v0.3-express golden, route-to-data Express |

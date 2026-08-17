@@ -1,0 +1,781 @@
+mod ids;
+mod parse;
+
+use std::collections::HashMap;
+use std::fs;
+
+use anyhow::{Context, Result};
+use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use tree_sitter::Node as TsNode;
+
+use crate::ids::{
+  component_id, file_id, hook_id, indexed_file_paths, resolve_module_file, resolve_relative_module,
+};
+use crate::parse::{is_ts_file, parse_source};
+
+pub const RENDERS_EXPLICIT: f32 = 0.85;
+pub const RENDERS_CONDITIONAL: f32 = 0.70;
+pub const USES_HOOK_CONFIDENCE: f32 = 0.85;
+pub const DEFINES_CONFIDENCE: f32 = 0.90;
+
+const BUILTIN_HOOKS: &[&str] = &[
+  "useState",
+  "useEffect",
+  "useMemo",
+  "useCallback",
+  "useRef",
+  "useContext",
+  "useReducer",
+  "useLayoutEffect",
+  "useId",
+  "useImperativeHandle",
+  "useDebugValue",
+  "useDeferredValue",
+  "useTransition",
+  "useSyncExternalStore",
+  "useInsertionEffect",
+  "useOptimistic",
+  "useActionState",
+  "useFormStatus",
+  "use",
+];
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ReactComponentsExtractor;
+
+impl Extractor for ReactComponentsExtractor {
+  fn name(&self) -> &str {
+    "react-components"
+  }
+
+  fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
+    let repo_root = ctx
+      .repo_root
+      .canonicalize()
+      .unwrap_or_else(|_| ctx.repo_root.clone());
+    let indexed = indexed_file_paths(&ctx.files);
+
+    let mut files = Vec::new();
+    for relative in &ctx.files {
+      if !is_ts_file(relative) {
+        continue;
+      }
+      let absolute = repo_root.join(relative);
+      let source =
+        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
+      let file_path = relative.to_string_lossy().replace('\\', "/");
+      let tree = parse_source(&source, &file_path)?;
+      files.push(collect_file(
+        tree.root_node(),
+        &source,
+        &file_path,
+        &indexed,
+      ));
+    }
+
+    Ok(emit_graph(&files))
+  }
+}
+
+struct FileFacts {
+  file_path: String,
+  imports: HashMap<String, (String, String)>,
+  components: Vec<ComponentFacts>,
+  hooks: Vec<String>,
+}
+
+struct ComponentFacts {
+  name: String,
+  jsx_tags: Vec<(String, bool)>,
+  hook_calls: Vec<String>,
+}
+
+fn collect_file(root: TsNode, source: &str, file_path: &str, indexed: &[String]) -> FileFacts {
+  let mut facts = FileFacts {
+    file_path: file_path.to_owned(),
+    imports: HashMap::new(),
+    components: Vec::new(),
+    hooks: Vec::new(),
+  };
+  collect_imports(root, source, file_path, indexed, &mut facts.imports);
+  collect_symbols(root, source, &mut facts);
+  facts
+}
+
+fn collect_symbols(node: TsNode, source: &str, facts: &mut FileFacts) {
+  match node.kind() {
+    "function_declaration" | "generator_function_declaration" => {
+      if let Some(name) = field_name(node, source, "name") {
+        consider_function_like(&name, node, source, facts);
+      }
+    }
+    "class_declaration" => {
+      if let Some(name) = field_name(node, source, "name") {
+        if is_pascal_case(&name) && class_extends_component(node, source) {
+          facts
+            .components
+            .push(collect_component(&name, node, source));
+        }
+      }
+    }
+    "lexical_declaration" | "variable_declaration" => {
+      collect_variable_symbols(node, source, facts);
+    }
+    _ => {}
+  }
+
+  for i in 0..node.named_child_count() {
+    collect_symbols(node.named_child(i).unwrap(), source, facts);
+  }
+}
+
+fn collect_variable_symbols(node: TsNode, source: &str, facts: &mut FileFacts) {
+  for i in 0..node.named_child_count() {
+    let child = node.named_child(i).unwrap();
+    if child.kind() != "variable_declarator" {
+      continue;
+    }
+    let Some(name_node) = child.child_by_field_name("name") else {
+      continue;
+    };
+    if name_node.kind() != "identifier" {
+      continue;
+    }
+    let name = node_text(name_node, source);
+    let Some(value) = child.child_by_field_name("value") else {
+      continue;
+    };
+    if !is_function_like(value) {
+      continue;
+    }
+    consider_function_like(&name, value, source, facts);
+  }
+}
+
+fn consider_function_like(name: &str, body_root: TsNode, source: &str, facts: &mut FileFacts) {
+  if is_custom_hook(name) {
+    facts.hooks.push(name.to_owned());
+    return;
+  }
+  if is_pascal_case(name) && contains_jsx(body_root) {
+    facts
+      .components
+      .push(collect_component(name, body_root, source));
+  }
+}
+
+fn collect_component(name: &str, root: TsNode, source: &str) -> ComponentFacts {
+  let mut jsx_tags = Vec::new();
+  let mut hook_calls = Vec::new();
+  walk_component_body(root, source, &mut jsx_tags, &mut hook_calls, false);
+  ComponentFacts {
+    name: name.to_owned(),
+    jsx_tags,
+    hook_calls,
+  }
+}
+
+fn walk_component_body(
+  node: TsNode,
+  source: &str,
+  jsx_tags: &mut Vec<(String, bool)>,
+  hook_calls: &mut Vec<String>,
+  skip_nested: bool,
+) {
+  if skip_nested && is_nested_symbol_root(node, source) {
+    return;
+  }
+
+  match node.kind() {
+    "jsx_self_closing_element" | "jsx_opening_element" => {
+      if let Some(tag) = jsx_tag_name(node, source) {
+        if is_pascal_case(&tag) {
+          jsx_tags.push((tag, is_conditional_jsx(node)));
+        }
+      }
+    }
+    "call_expression" => {
+      if let Some(callee) = call_identifier(node, source) {
+        if is_custom_hook(&callee) {
+          hook_calls.push(callee);
+        }
+      }
+    }
+    _ => {}
+  }
+
+  for i in 0..node.named_child_count() {
+    walk_component_body(
+      node.named_child(i).unwrap(),
+      source,
+      jsx_tags,
+      hook_calls,
+      true,
+    );
+  }
+}
+
+fn is_nested_symbol_root(node: TsNode, source: &str) -> bool {
+  match node.kind() {
+    "function_declaration" | "generator_function_declaration" | "class_declaration" => {
+      field_name(node, source, "name").is_some_and(|n| is_pascal_case(&n) || is_custom_hook(&n))
+    }
+    _ => false,
+  }
+}
+
+fn emit_graph(files: &[FileFacts]) -> ExtractResult {
+  let mut nodes = Vec::new();
+  let mut edges = Vec::new();
+
+  let mut components_by_path_name: HashMap<(String, String), String> = HashMap::new();
+  let mut components_by_name: HashMap<String, Vec<String>> = HashMap::new();
+  let mut hooks_by_path_name: HashMap<(String, String), String> = HashMap::new();
+  let mut hooks_by_name: HashMap<String, Vec<String>> = HashMap::new();
+
+  for file in files {
+    let fid = file_id(&file.file_path);
+    let file_name = file
+      .file_path
+      .rsplit('/')
+      .next()
+      .unwrap_or(&file.file_path)
+      .to_owned();
+
+    for component in &file.components {
+      let id = component_id(&file.file_path, &component.name);
+      push_node(
+        &mut nodes,
+        Node {
+          id: id.clone(),
+          kind: "component".to_owned(),
+          name: Some(component.name.clone()),
+          path: Some(file.file_path.clone()),
+        },
+      );
+      ensure_file_node(&mut nodes, &fid, &file_name, &file.file_path);
+      push_edge(
+        &mut edges,
+        Edge::new(fid.clone(), id.clone(), "DEFINES", DEFINES_CONFIDENCE),
+      );
+      components_by_path_name.insert((file.file_path.clone(), component.name.clone()), id.clone());
+      components_by_name
+        .entry(component.name.clone())
+        .or_default()
+        .push(id);
+    }
+
+    for hook_name in &file.hooks {
+      let id = hook_id(&file.file_path, hook_name);
+      push_node(
+        &mut nodes,
+        Node {
+          id: id.clone(),
+          kind: "hook".to_owned(),
+          name: Some(hook_name.clone()),
+          path: Some(file.file_path.clone()),
+        },
+      );
+      ensure_file_node(&mut nodes, &fid, &file_name, &file.file_path);
+      push_edge(
+        &mut edges,
+        Edge::new(fid.clone(), id.clone(), "DEFINES", DEFINES_CONFIDENCE),
+      );
+      hooks_by_path_name.insert((file.file_path.clone(), hook_name.clone()), id.clone());
+      hooks_by_name.entry(hook_name.clone()).or_default().push(id);
+    }
+  }
+
+  for file in files {
+    for component in &file.components {
+      let src = component_id(&file.file_path, &component.name);
+      for (tag, conditional) in &component.jsx_tags {
+        let Some(dst) = resolve_symbol(
+          tag,
+          &file.file_path,
+          &file.imports,
+          &components_by_path_name,
+          &components_by_name,
+        ) else {
+          continue;
+        };
+        if dst == src {
+          continue;
+        }
+        let confidence = if *conditional {
+          RENDERS_CONDITIONAL
+        } else {
+          RENDERS_EXPLICIT
+        };
+        push_edge(
+          &mut edges,
+          Edge::new(src.clone(), dst, "RENDERS", confidence),
+        );
+      }
+      for hook_name in &component.hook_calls {
+        let Some(dst) = resolve_symbol(
+          hook_name,
+          &file.file_path,
+          &file.imports,
+          &hooks_by_path_name,
+          &hooks_by_name,
+        ) else {
+          continue;
+        };
+        push_edge(
+          &mut edges,
+          Edge::new(src.clone(), dst, "USES_HOOK", USES_HOOK_CONFIDENCE),
+        );
+      }
+    }
+  }
+
+  ExtractResult { nodes, edges }
+}
+
+fn resolve_symbol(
+  name: &str,
+  file_path: &str,
+  imports: &HashMap<String, (String, String)>,
+  by_path_name: &HashMap<(String, String), String>,
+  by_name: &HashMap<String, Vec<String>>,
+) -> Option<String> {
+  if let Some(id) = by_path_name.get(&(file_path.to_owned(), name.to_owned())) {
+    return Some(id.clone());
+  }
+  if let Some((target_file, original)) = imports.get(name) {
+    if let Some(id) = by_path_name.get(&(target_file.clone(), original.clone())) {
+      return Some(id.clone());
+    }
+    if let Some(id) = by_path_name.get(&(target_file.clone(), name.to_owned())) {
+      return Some(id.clone());
+    }
+  }
+  let matches = by_name.get(name)?;
+  if matches.len() == 1 {
+    Some(matches[0].clone())
+  } else {
+    None
+  }
+}
+
+fn collect_imports(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  indexed: &[String],
+  imports: &mut HashMap<String, (String, String)>,
+) {
+  if node.kind() == "import_statement" {
+    if let Some(specifier) = import_source(node, source) {
+      if let Some(module) = resolve_relative_module(file_path, &specifier) {
+        if let Some(target) = resolve_module_file(&module, indexed) {
+          collect_import_bindings(node, source, &target, imports);
+        }
+      }
+    }
+  }
+  for i in 0..node.named_child_count() {
+    collect_imports(
+      node.named_child(i).unwrap(),
+      source,
+      file_path,
+      indexed,
+      imports,
+    );
+  }
+}
+
+fn import_source(node: TsNode, source: &str) -> Option<String> {
+  let src = node.child_by_field_name("source")?;
+  string_literal_text(src, source)
+}
+
+fn collect_import_bindings(
+  node: TsNode,
+  source: &str,
+  target_file: &str,
+  imports: &mut HashMap<String, (String, String)>,
+) {
+  match node.kind() {
+    "import_specifier" => {
+      let Some(exported) = node
+        .child_by_field_name("name")
+        .map(|n| node_text(n, source))
+      else {
+        return;
+      };
+      let local = node
+        .child_by_field_name("alias")
+        .map(|n| node_text(n, source))
+        .unwrap_or_else(|| exported.clone());
+      imports.insert(local, (target_file.to_owned(), exported));
+    }
+    "identifier" => {
+      if node.parent().is_some_and(|p| p.kind() == "import_clause") {
+        let local = node_text(node, source);
+        imports.insert(local.clone(), (target_file.to_owned(), local));
+      }
+    }
+    _ => {
+      for i in 0..node.named_child_count() {
+        collect_import_bindings(node.named_child(i).unwrap(), source, target_file, imports);
+      }
+    }
+  }
+}
+
+fn contains_jsx(node: TsNode) -> bool {
+  if matches!(
+    node.kind(),
+    "jsx_element" | "jsx_self_closing_element" | "jsx_fragment"
+  ) {
+    return true;
+  }
+  for i in 0..node.named_child_count() {
+    if contains_jsx(node.named_child(i).unwrap()) {
+      return true;
+    }
+  }
+  false
+}
+
+fn jsx_tag_name(node: TsNode, source: &str) -> Option<String> {
+  let name = node.child_by_field_name("name")?;
+  match name.kind() {
+    "identifier" | "jsx_identifier" => Some(node_text(name, source)),
+    _ => None,
+  }
+}
+
+fn is_conditional_jsx(node: TsNode) -> bool {
+  let mut current = node.parent();
+  while let Some(parent) = current {
+    match parent.kind() {
+      "function_declaration"
+      | "generator_function_declaration"
+      | "arrow_function"
+      | "function"
+      | "function_expression"
+      | "method_definition"
+      | "class_declaration"
+      | "program" => return false,
+      "ternary_expression" => return true,
+      "binary_expression" => {
+        if binary_is_logic(parent) {
+          return true;
+        }
+      }
+      _ => {}
+    }
+    current = parent.parent();
+  }
+  false
+}
+
+fn binary_is_logic(node: TsNode) -> bool {
+  for i in 0..node.child_count() {
+    let child = node.child(i).unwrap();
+    if matches!(child.kind(), "&&" | "||") {
+      return true;
+    }
+  }
+  false
+}
+
+fn call_identifier(node: TsNode, source: &str) -> Option<String> {
+  let function = node.child_by_field_name("function")?;
+  if function.kind() == "identifier" {
+    Some(node_text(function, source))
+  } else {
+    None
+  }
+}
+
+fn class_extends_component(class: TsNode, source: &str) -> bool {
+  for i in 0..class.named_child_count() {
+    let child = class.named_child(i).unwrap();
+    if child.kind() != "class_heritage" {
+      continue;
+    }
+    let text = node_text(child, source);
+    return text.contains("Component") || text.contains("PureComponent");
+  }
+  false
+}
+
+fn is_function_like(node: TsNode) -> bool {
+  matches!(
+    node.kind(),
+    "arrow_function"
+      | "function"
+      | "function_expression"
+      | "generator_function"
+      | "function_declaration"
+      | "generator_function_declaration"
+  )
+}
+
+fn is_pascal_case(name: &str) -> bool {
+  name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+}
+
+fn is_custom_hook(name: &str) -> bool {
+  if BUILTIN_HOOKS.contains(&name) {
+    return false;
+  }
+  let rest = match name.strip_prefix("use") {
+    Some(rest) if !rest.is_empty() => rest,
+    _ => return false,
+  };
+  rest.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+}
+
+fn field_name(node: TsNode, source: &str, field: &str) -> Option<String> {
+  node
+    .child_by_field_name(field)
+    .map(|n| node_text(n, source))
+}
+
+fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
+  if node.kind() != "string" {
+    return None;
+  }
+  let s = node_text(node, source);
+  let s = s.trim();
+  if s.len() >= 2 {
+    let bytes = s.as_bytes();
+    if (bytes[0] == b'"' && bytes[s.len() - 1] == b'"')
+      || (bytes[0] == b'\'' && bytes[s.len() - 1] == b'\'')
+    {
+      return Some(s[1..s.len() - 1].to_owned());
+    }
+  }
+  Some(s.to_owned())
+}
+
+fn node_text(node: TsNode, source: &str) -> String {
+  node.utf8_text(source.as_bytes()).unwrap_or("").to_owned()
+}
+
+fn ensure_file_node(nodes: &mut Vec<Node>, id: &str, name: &str, path: &str) {
+  push_node(
+    nodes,
+    Node {
+      id: id.to_owned(),
+      kind: "file".to_owned(),
+      name: Some(name.to_owned()),
+      path: Some(path.to_owned()),
+    },
+  );
+}
+
+fn push_node(nodes: &mut Vec<Node>, node: Node) {
+  if !nodes.iter().any(|n| n.id == node.id) {
+    nodes.push(node);
+  }
+}
+
+fn push_edge(edges: &mut Vec<Edge>, edge: Edge) {
+  if let Some(existing) = edges
+    .iter_mut()
+    .find(|e| e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind)
+  {
+    if edge.confidence > existing.confidence {
+      existing.confidence = edge.confidence;
+    }
+    return;
+  }
+  edges.push(edge);
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::path::PathBuf;
+  use std::sync::atomic::{AtomicU64, Ordering};
+
+  fn extract_files(files: &[(&str, &str)]) -> ExtractResult {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let tmp = std::env::temp_dir().join(format!(
+      "ctxspan-react-extract-{}-{}-{}",
+      std::process::id(),
+      COUNTER.fetch_add(1, Ordering::Relaxed),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    for (rel, content) in files {
+      let path = tmp.join(rel);
+      if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).unwrap();
+      }
+      std::fs::write(path, content).unwrap();
+    }
+    let ctx = ExtractContext::new(
+      &tmp,
+      files.iter().map(|(rel, _)| PathBuf::from(*rel)).collect(),
+    );
+    let result = ReactComponentsExtractor.extract(&ctx).unwrap();
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
+  }
+
+  fn has_node(result: &ExtractResult, id: &str) -> bool {
+    result.nodes.iter().any(|n| n.id == id)
+  }
+
+  fn edge<'a>(result: &'a ExtractResult, src: &str, dst: &str, kind: &str) -> Option<&'a Edge> {
+    result
+      .edges
+      .iter()
+      .find(|e| e.src == src && e.dst == dst && e.kind == kind)
+  }
+
+  #[test]
+  fn function_component_with_jsx() {
+    let result = extract_files(&[(
+      "src/UserCard.tsx",
+      "export function UserCard() { return <div>card</div> }\n",
+    )]);
+    assert!(has_node(&result, "component:src/UserCard.tsx#UserCard"));
+  }
+
+  #[test]
+  fn const_arrow_component() {
+    let result = extract_files(&[(
+      "src/UserCard.tsx",
+      "export const UserCard = () => <div>card</div>\n",
+    )]);
+    assert!(has_node(&result, "component:src/UserCard.tsx#UserCard"));
+  }
+
+  #[test]
+  fn class_extends_component() {
+    let result = extract_files(&[(
+      "src/UserCard.tsx",
+      "export class UserCard extends Component { render() { return null } }\n",
+    )]);
+    assert!(has_node(&result, "component:src/UserCard.tsx#UserCard"));
+  }
+
+  #[test]
+  fn renders_same_file() {
+    let source = r#"
+export function UserCard() { return <div /> }
+export function RegisterForm() { return <UserCard /> }
+"#;
+    let result = extract_files(&[("src/App.tsx", source)]);
+    let e = edge(
+      &result,
+      "component:src/App.tsx#RegisterForm",
+      "component:src/App.tsx#UserCard",
+      "RENDERS",
+    )
+    .unwrap();
+    assert!(e.confidence >= 0.85);
+  }
+
+  #[test]
+  fn renders_relative_import() {
+    let result = extract_files(&[
+      (
+        "src/UserCard.tsx",
+        "export function UserCard() { return <div /> }\n",
+      ),
+      (
+        "src/RegisterForm.tsx",
+        "import { UserCard } from './UserCard'\nexport function RegisterForm() { return <UserCard /> }\n",
+      ),
+    ]);
+    assert!(edge(
+      &result,
+      "component:src/RegisterForm.tsx#RegisterForm",
+      "component:src/UserCard.tsx#UserCard",
+      "RENDERS",
+    )
+    .is_some());
+  }
+
+  #[test]
+  fn skips_html_div() {
+    let result = extract_files(&[(
+      "src/UserCard.tsx",
+      "export function UserCard() { return <div>card</div> }\n",
+    )]);
+    assert!(result.edges.iter().all(|e| e.kind != "RENDERS"));
+  }
+
+  #[test]
+  fn conditional_and_lower_confidence() {
+    let source = r#"
+export function UserCard() { return <div /> }
+export function RegisterForm({ show }) { return show && <UserCard /> }
+"#;
+    let result = extract_files(&[("src/App.tsx", source)]);
+    let e = edge(
+      &result,
+      "component:src/App.tsx#RegisterForm",
+      "component:src/App.tsx#UserCard",
+      "RENDERS",
+    )
+    .unwrap();
+    assert!((e.confidence - 0.70).abs() < 0.001);
+  }
+
+  #[test]
+  fn custom_hook_and_uses_hook() {
+    let result = extract_files(&[
+      ("src/useAuth.ts", "export function useAuth() { return null }\n"),
+      (
+        "src/RegisterForm.tsx",
+        "import { useAuth } from './useAuth'\nexport function RegisterForm() { useAuth(); return <div /> }\n",
+      ),
+    ]);
+    assert!(has_node(&result, "hook:src/useAuth.ts#useAuth"));
+    assert!(edge(
+      &result,
+      "component:src/RegisterForm.tsx#RegisterForm",
+      "hook:src/useAuth.ts#useAuth",
+      "USES_HOOK",
+    )
+    .is_some());
+  }
+
+  #[test]
+  fn skips_use_state() {
+    let result = extract_files(&[(
+      "src/RegisterForm.tsx",
+      "export function RegisterForm() { useState(0); return <div /> }\n",
+    )]);
+    assert!(result.nodes.iter().all(|n| n.kind != "hook"));
+    assert!(result.edges.iter().all(|e| e.kind != "USES_HOOK"));
+  }
+
+  #[test]
+  fn skips_component_prop() {
+    let source = r#"
+export function UserCard() { return <div /> }
+export function RegisterForm() { return <Route component={UserCard} /> }
+"#;
+    let result = extract_files(&[("src/App.tsx", source)]);
+    assert!(edge(
+      &result,
+      "component:src/App.tsx#RegisterForm",
+      "component:src/App.tsx#UserCard",
+      "RENDERS",
+    )
+    .is_none());
+  }
+
+  #[test]
+  fn pascal_case_without_jsx_is_not_component() {
+    let result = extract_files(&[(
+      "src/UserService.ts",
+      "export function UserService() { return 1 }\n",
+    )]);
+    assert!(result.nodes.iter().all(|n| n.kind != "component"));
+  }
+}

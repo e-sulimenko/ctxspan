@@ -51,14 +51,14 @@ graph-ai/
     ctxspan-extract-express/ # v0.3 express-routes ✅
     ctxspan-extract-nestjs/  # v0.3 nestjs-routes ✅
     ctxspan-extract-graphql/ # v0.3 graphql ✅
+    ctxspan-extract-react/   # v0.3 react-components ✅
     # --- v0.3 (добавлять по одному при реализации) ---
-    ctxspan-extract-react/   # react-components
     # http-client — в ctxspan-extract-ts (не отдельный crate)
   fixtures/
   docs/
 ```
 
-Crates v0.3 **не добавлять в workspace**, пока не начата реализация — иначе шум и пустые `Cargo.toml`. `ctxspan-extract-express` ✅ (#1), `ctxspan-extract-nestjs` ✅ (#3), `ctxspan-extract-graphql` ✅ (#4).
+Crates v0.3 **не добавлять в workspace**, пока не начата реализация — иначе шум и пустые `Cargo.toml`. `ctxspan-extract-express` ✅ (#1), `ctxspan-extract-nestjs` ✅ (#3), `ctxspan-extract-graphql` ✅ (#4), `ctxspan-extract-react` ✅ (#5).
 
 ---
 
@@ -76,10 +76,11 @@ Crates v0.3 **не добавлять в workspace**, пока не начата
 | **ctxspan-extract-express** | lib | express-routes: `app.get/post` → `route` + HANDLES |
 | **ctxspan-extract-nestjs** | lib | nestjs-routes: `@Controller` + `@Get/@Post` → `route` + HANDLES |
 | **ctxspan-extract-graphql** | lib | graphql: Nest `@Query/@Mutation` → RESOLVES; `.graphql` types |
+| **ctxspan-extract-react** | lib | react-components: PascalCase+JSX → component; useXxx → hook; RENDERS, USES_HOOK |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
 
-Crates **v0.3** (ещё не members): `-react`. Extractor `http-client` — модуль в `ctxspan-extract-ts`.
+Crates **v0.3** (ещё не members): нет. Extractor `http-client` — модуль в `ctxspan-extract-ts`.
 
 ### Граф зависимостей (v0.1)
 
@@ -100,6 +101,7 @@ flowchart BT
   CLI --> EXPRESS[ctxspan-extract-express]
   CLI --> NEST[ctxspan-extract-nestjs]
   CLI --> GQL[ctxspan-extract-graphql]
+  CLI --> REACT[ctxspan-extract-react]
   CLI --> CFG
   CLI --> CORE
   MCP --> CORE
@@ -111,6 +113,7 @@ flowchart BT
   EXPRESS --> CORE
   NEST --> CORE
   GQL --> CORE
+  REACT --> CORE
   CFG --> CORE
 ```
 

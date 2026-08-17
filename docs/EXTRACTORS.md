@@ -185,22 +185,24 @@ trait Extractor {
 
 ### react-components (v0.3, P0)
 
-**Узлы:** ReactComponent, Hook usage
+**Узлы:** `component:file#Name`, `hook:file#useXxx` (custom)
 
 **Рёбра:**
-- DEFINES (export function/class component)
-- IMPORTS
+- DEFINES (`file:*` → component / hook)
 - RENDERS (parent JSX → child component)
-- USES_HOOK (`useEffect`, custom hooks)
+- USES_HOOK (component → custom hook)
 
-**Источники:** tree-sitter TSX/JSX.
+**Источники:** tree-sitter TSX/JSX (компоненты); `.ts`/`.js` тоже для хуков.
 
 **Уверенность:**
-- явный `<UserCard />` — 0.85+
-- `{condition && <UserCard />}` — 0.7
-- `component={UserCard}` — 0.5
+- явный `<UserCard />` — 0.85
+- `{condition && <UserCard />}` / тернарный — 0.70
+- USES_HOOK custom `useXxx()` — 0.85
+- `component={UserCard}` — пропуск (не в v0.3 #5)
 
-**Не видит:** HOC, render props без явного JSX-тега.
+**Не видит:** HOC, render props без JSX-тега, `React.lazy`, html-теги (`div`), built-in `useState` / `useEffect` / …
+
+Живёт в `ctxspan-extract-react` (`ReactComponentsExtractor`), после graphql. Компонент — PascalCase + JSX (class — `extends Component`); хук — `use` + заглавная.
 
 ---
 
