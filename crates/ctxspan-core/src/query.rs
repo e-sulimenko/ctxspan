@@ -4,7 +4,7 @@ use anyhow::{bail, Context, Result};
 use serde::Serialize;
 
 use crate::graph::Node;
-use crate::memory::{effective_edge_kinds, MemoryGraph};
+use crate::memory::{effective_blast_radius_edge_kinds, effective_edge_kinds, MemoryGraph};
 use crate::store::{EdgeDirection, GraphStore, IncidentEdge};
 
 pub const DEFAULT_LIMIT: usize = 50;
@@ -94,6 +94,19 @@ pub struct SubgraphEdgeRef {
 pub struct NeighborsResponse {
   #[serde(flatten)]
   pub symbol: SymbolResponse,
+  pub depth: usize,
+  pub edge_kinds: Vec<String>,
+  pub nodes: Vec<NodeRef>,
+  pub edges: Vec<SubgraphEdgeRef>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct BlastRadiusResponse {
+  #[serde(flatten)]
+  pub symbol: SymbolResponse,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub origin: Option<String>,
+  pub summary: String,
   pub depth: usize,
   pub edge_kinds: Vec<String>,
   pub nodes: Vec<NodeRef>,
@@ -207,6 +220,17 @@ impl GraphQuery {
     let memory = MemoryGraph::from_store(&self.store)?;
     neighbors_with_memory(&self.store, &memory, name, depth, edge_kinds, limit)
   }
+
+  pub fn blast_radius(
+    &self,
+    name: &str,
+    depth: usize,
+    edge_kinds: Option<Vec<String>>,
+    limit: usize,
+  ) -> Result<BlastRadiusResponse> {
+    let memory = MemoryGraph::from_store(&self.store)?;
+    blast_radius_with_memory(&self.store, &memory, name, depth, edge_kinds, limit)
+  }
 }
 
 pub fn neighbors_with_memory(
@@ -254,6 +278,62 @@ pub fn neighbors_with_memory(
 
   Ok(NeighborsResponse {
     symbol,
+    depth,
+    edge_kinds: edge_kind_labels,
+    nodes,
+    edges,
+  })
+}
+
+pub fn blast_radius_with_memory(
+  store: &GraphStore,
+  memory: &MemoryGraph,
+  name: &str,
+  depth: usize,
+  edge_kinds: Option<Vec<String>>,
+  limit: usize,
+) -> Result<BlastRadiusResponse> {
+  if depth > crate::memory::MAX_NEIGHBORS_DEPTH {
+    anyhow::bail!(
+      "depth {depth} exceeds maximum {}",
+      crate::memory::MAX_NEIGHBORS_DEPTH
+    );
+  }
+
+  let (edge_kind_labels, edge_kind_filter) = effective_blast_radius_edge_kinds(edge_kinds);
+  let resolved = resolve_symbol(store, name)?;
+  let mut symbol = symbol_response(name, &resolved);
+
+  let (origin, nodes, edges, subgraph_partial) = match resolved {
+    ResolveResult::Unique(id) => {
+      let subgraph = memory.blast_radius(&id, depth, Some(&edge_kind_filter), limit)?;
+      (
+        Some(id),
+        subgraph.nodes.into_iter().map(node_ref).collect(),
+        subgraph
+          .edges
+          .into_iter()
+          .map(|e| SubgraphEdgeRef {
+            src: e.src,
+            dst: e.dst,
+            kind: e.kind,
+            confidence: e.confidence,
+          })
+          .collect(),
+        subgraph.partial,
+      )
+    }
+    _ => (None, Vec::new(), Vec::new(), false),
+  };
+
+  let partial = symbol.partial || subgraph_partial;
+  symbol.partial = partial;
+  let summary = format!("possibly_affected: {} nodes", nodes.len());
+
+  Ok(BlastRadiusResponse {
+    symbol,
+    origin,
+    summary,
     depth,
     edge_kinds: edge_kind_labels,
     nodes,
@@ -499,6 +579,69 @@ mod tests {
       .edges
       .iter()
       .any(|e| { e.src == "fn:demo::a" && e.dst == "fn:demo::b" && e.kind == "CALLS" }));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn blast_radius_incoming_from_column() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "column:public.users.user_id".to_owned(),
+              kind: "column".to_owned(),
+              name: Some("user_id".to_owned()),
+              path: None,
+            },
+            Node {
+              id: "fn:demo::save_user".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("save_user".to_owned()),
+              path: Some("src/lib.rs".to_owned()),
+            },
+            Node {
+              id: "route:POST /api/users".to_owned(),
+              kind: "route".to_owned(),
+              name: Some("POST /api/users".to_owned()),
+              path: Some("src/lib.rs".to_owned()),
+            },
+          ],
+          edges: vec![
+            Edge {
+              src: "fn:demo::save_user".to_owned(),
+              dst: "column:public.users.user_id".to_owned(),
+              kind: "WRITES".to_owned(),
+              confidence: 0.85,
+            },
+            Edge {
+              src: "route:POST /api/users".to_owned(),
+              dst: "fn:demo::save_user".to_owned(),
+              kind: "HANDLES".to_owned(),
+              confidence: 0.9,
+            },
+          ],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .blast_radius("column:public.users.user_id", 2, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert_eq!(
+      result.origin.as_deref(),
+      Some("column:public.users.user_id")
+    );
+    assert_eq!(result.summary, "possibly_affected: 3 nodes");
+    assert!(result.nodes.iter().any(|n| n.id == "fn:demo::save_user"));
+    assert!(result.nodes.iter().any(|n| n.id == "route:POST /api/users"));
+    assert!(!result.summary.to_lowercase().contains("safe"));
 
     let _ = fs::remove_file(path);
   }

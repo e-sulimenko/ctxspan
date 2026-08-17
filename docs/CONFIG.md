@@ -86,9 +86,11 @@ ctxspan stats
 }
 ```
 
-Перед `serve`: `ctxspan init` и `ctxspan index` в том же репо. После переиндексации — **Reload** MCP в Cursor.
+Перед `serve`: `ctxspan init` и `ctxspan index` в том же репо. После переиндексации или смены набора tools — перезапуск MCP.
 
-### Tools (6)
+**Reload в Settings часто недостаточно.** Cursor кэширует список tools (`snapshotEpoch`) на всё время жизни приложения. Если в UI всё ещё 6 tools, а `ctxspan blast-radius --help` уже есть — полностью выйти из Cursor (**Cmd+Q**, не закрытие окна) и открыть снова. Проверка, что бинарник живой: новый чат + в карточке MCP должен быть `blast_radius`.
+
+### Tools (7)
 
 | Tool | Когда использовать |
 |------|-------------------|
@@ -96,7 +98,8 @@ ctxspan stats
 | `callers` | Кто вызывает функцию (рефакторинг, breaking change) |
 | `callees` | Кого вызывает функция (понять логику fn) |
 | `references` | Все инцидентные рёбра кроме DEFINES |
-| `neighbors` | BFS вокруг символа — impact, связанный код |
+| `neighbors` | BFS вокруг символа — связанный код |
+| `blast_radius` | Что может задеть изменение column/collection/env (incoming, advisory) |
 | `stats` | Размер графа, проверка что index прошёл |
 
 Ответы — JSON (как CLI), лимит 50. Не дублирует grep по тексту — только граф вызовов/импортов.

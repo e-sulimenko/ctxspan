@@ -1,7 +1,10 @@
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
-use ctxspan_core::{GraphSession, DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH};
+use ctxspan_core::{
+  GraphSession, DEFAULT_BLAST_RADIUS_DEPTH, DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH,
+  MAX_NEIGHBORS_DEPTH,
+};
 use rmcp::{
   handler::server::wrapper::Parameters, schemars, tool, tool_handler, tool_router, ServerHandler,
   ServiceExt,
@@ -48,6 +51,22 @@ struct NeighborsParams {
 
 fn default_neighbors_depth() -> usize {
   DEFAULT_NEIGHBORS_DEPTH
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct BlastRadiusParams {
+  #[schemars(description = "Symbol name or node id (column, collection, env, fn, …)")]
+  name: String,
+  #[serde(default = "default_blast_radius_depth")]
+  #[schemars(description = "Traversal depth in hops (default 3, max 5)")]
+  depth: usize,
+  #[serde(default)]
+  #[schemars(description = "Edge kind filter (default: READS, WRITES, CALLS, HANDLES)")]
+  edge_kinds: Option<Vec<String>>,
+}
+
+fn default_blast_radius_depth() -> usize {
+  DEFAULT_BLAST_RADIUS_DEPTH
 }
 
 #[tool_router]
@@ -127,6 +146,28 @@ impl CtxspanServer {
   }
 
   #[tool(
+    description = "Incoming impact subgraph: what may be affected if this node changes (column, collection, env). Advisory only — never reports safe. Prefer over neighbors for schema/config blast radius."
+  )]
+  fn blast_radius(
+    &self,
+    Parameters(BlastRadiusParams {
+      name,
+      depth,
+      edge_kinds,
+    }): Parameters<BlastRadiusParams>,
+  ) -> Result<String, String> {
+    if depth > MAX_NEIGHBORS_DEPTH {
+      return Err(format!(
+        "depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}"
+      ));
+    }
+    self.with_session(|session| {
+      let response = session.blast_radius(&name, depth, edge_kinds, DEFAULT_LIMIT)?;
+      Ok(serde_json::to_string(&response)?)
+    })
+  }
+
+  #[tool(
     description = "Graph size (nodes/edges by kind). Use to verify index ran or compare before/after changes."
   )]
   fn stats(&self) -> Result<String, String> {
@@ -140,7 +181,7 @@ impl CtxspanServer {
 #[tool_handler(
   name = "ctxspan",
   version = "0.1.0",
-  instructions = "Rust code knowledge graph (CALLS, IMPORTS). Prefer these tools over grep for call-graph and symbol lookup. Workflow: find → callers/callees for a function; neighbors for impact/related code; stats to check index. Does not return source snippets — use editor read after locating symbols. Graph is static until ctxspan index + MCP reload."
+  instructions = "Code and system knowledge graph (CALLS, IMPORTS, READS, WRITES, HANDLES). Prefer these tools over grep for call-graph and impact. Workflow: find → callers/callees for a function; blast_radius for what may be affected by a column/collection/env change (advisory, never 'safe'); neighbors for a local subgraph; stats to check index. Does not return source snippets — use editor read after locating symbols. Graph is static until ctxspan index + MCP reload."
 )]
 impl ServerHandler for CtxspanServer {}
 

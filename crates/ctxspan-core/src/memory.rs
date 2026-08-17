@@ -9,6 +9,7 @@ use crate::graph::{Edge, Node};
 use crate::store::GraphStore;
 
 pub const DEFAULT_NEIGHBORS_DEPTH: usize = 2;
+pub const DEFAULT_BLAST_RADIUS_DEPTH: usize = 3;
 pub const MAX_NEIGHBORS_DEPTH: usize = 5;
 
 const EXCLUDED_DEFAULT_KIND: &str = "DEFINES";
@@ -107,6 +108,42 @@ impl MemoryGraph {
     edge_kinds: Option<&HashSet<String>>,
     node_limit: usize,
   ) -> Result<NeighborsSubgraph> {
+    self.walk(
+      start_id,
+      depth,
+      edge_kinds,
+      node_limit,
+      &[Direction::Outgoing, Direction::Incoming],
+    )
+  }
+
+  /// Incoming-only BFS toward dependents (READS/WRITES/CALLS/HANDLES by default).
+  pub fn blast_radius(
+    &self,
+    start_id: &str,
+    depth: usize,
+    edge_kinds: Option<&HashSet<String>>,
+    node_limit: usize,
+  ) -> Result<NeighborsSubgraph> {
+    let default_kinds: HashSet<String> = default_blast_radius_kinds().into_iter().collect();
+    let kinds = edge_kinds.unwrap_or(&default_kinds);
+    self.walk(
+      start_id,
+      depth,
+      Some(kinds),
+      node_limit,
+      &[Direction::Incoming],
+    )
+  }
+
+  fn walk(
+    &self,
+    start_id: &str,
+    depth: usize,
+    edge_kinds: Option<&HashSet<String>>,
+    node_limit: usize,
+    directions: &[Direction],
+  ) -> Result<NeighborsSubgraph> {
     if depth > MAX_NEIGHBORS_DEPTH {
       bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
     }
@@ -131,32 +168,30 @@ impl MemoryGraph {
         continue;
       }
 
-      for edge_idx in self
-        .graph
-        .edges_directed(current, Direction::Outgoing)
-        .chain(self.graph.edges_directed(current, Direction::Incoming))
-      {
-        let weight = edge_idx.weight();
-        if !edge_kind_allowed(&weight.kind, edge_kinds) {
-          continue;
-        }
+      for direction in directions {
+        for edge_idx in self.graph.edges_directed(current, *direction) {
+          let weight = edge_idx.weight();
+          if !edge_kind_allowed(&weight.kind, edge_kinds) {
+            continue;
+          }
 
-        let (src_idx, dst_idx) = (edge_idx.source(), edge_idx.target());
-        let neighbor_idx = if src_idx == current { dst_idx } else { src_idx };
+          let (src_idx, dst_idx) = (edge_idx.source(), edge_idx.target());
+          let neighbor_idx = if src_idx == current { dst_idx } else { src_idx };
 
-        let next_hop = hop + 1;
-        if visited.contains_key(&neighbor_idx) {
-          continue;
-        }
+          let next_hop = hop + 1;
+          if visited.contains_key(&neighbor_idx) {
+            continue;
+          }
 
-        if visited.len() >= node_limit {
-          partial = true;
-          continue;
-        }
+          if visited.len() >= node_limit {
+            partial = true;
+            continue;
+          }
 
-        visited.insert(neighbor_idx, next_hop);
-        if next_hop < depth {
-          queue.push_back((neighbor_idx, next_hop));
+          visited.insert(neighbor_idx, next_hop);
+          if next_hop < depth {
+            queue.push_back((neighbor_idx, next_hop));
+          }
         }
       }
     }
@@ -230,6 +265,31 @@ fn default_edge_kind_labels() -> Vec<String> {
     "REFERENCES".to_owned(),
     "IMPLEMENTS".to_owned(),
   ]
+}
+
+pub fn default_blast_radius_kinds() -> Vec<String> {
+  vec![
+    "READS".to_owned(),
+    "WRITES".to_owned(),
+    "CALLS".to_owned(),
+    "HANDLES".to_owned(),
+  ]
+}
+
+pub fn effective_blast_radius_edge_kinds(
+  edge_kinds: Option<Vec<String>>,
+) -> (Vec<String>, HashSet<String>) {
+  match edge_kinds {
+    Some(list) if !list.is_empty() => {
+      let set = list.iter().cloned().collect();
+      (list, set)
+    }
+    _ => {
+      let labels = default_blast_radius_kinds();
+      let set = labels.iter().cloned().collect();
+      (labels, set)
+    }
+  }
 }
 
 #[cfg(test)]
@@ -370,5 +430,95 @@ mod tests {
     assert_eq!(result.nodes.len(), 2);
 
     let _ = fs::remove_file(path);
+  }
+
+  fn impact_graph() -> MemoryGraph {
+    MemoryGraph::from_parts(
+      vec![
+        node("column:public.users.user_id", "column", "user_id"),
+        node("column:public.users.email", "column", "email"),
+        node("fn:demo::save_user", "fn", "save_user"),
+        node("route:POST /api/users", "route", "POST /api/users"),
+        node("table:public.users", "table", "users"),
+        node("mod:demo", "mod", "demo"),
+      ],
+      vec![
+        Edge {
+          src: "fn:demo::save_user".to_owned(),
+          dst: "column:public.users.user_id".to_owned(),
+          kind: "WRITES".to_owned(),
+          confidence: 0.85,
+        },
+        Edge {
+          src: "fn:demo::save_user".to_owned(),
+          dst: "column:public.users.email".to_owned(),
+          kind: "READS".to_owned(),
+          confidence: 0.8,
+        },
+        Edge {
+          src: "route:POST /api/users".to_owned(),
+          dst: "fn:demo::save_user".to_owned(),
+          kind: "HANDLES".to_owned(),
+          confidence: 0.9,
+        },
+        Edge {
+          src: "table:public.users".to_owned(),
+          dst: "column:public.users.user_id".to_owned(),
+          kind: "CONTAINS".to_owned(),
+          confidence: 0.95,
+        },
+        Edge {
+          src: "mod:demo".to_owned(),
+          dst: "fn:demo::save_user".to_owned(),
+          kind: "DEFINES".to_owned(),
+          confidence: 1.0,
+        },
+      ],
+    )
+  }
+
+  fn node(id: &str, kind: &str, name: &str) -> Node {
+    Node {
+      id: id.to_owned(),
+      kind: kind.to_owned(),
+      name: Some(name.to_owned()),
+      path: Some("src/lib.rs".to_owned()),
+    }
+  }
+
+  #[test]
+  fn blast_radius_follows_incoming_handles() {
+    let graph = impact_graph();
+    let result = graph
+      .blast_radius("column:public.users.user_id", 2, None, 50)
+      .unwrap();
+    let ids: HashSet<_> = result.nodes.iter().map(|n| n.id.as_str()).collect();
+    assert!(ids.contains("column:public.users.user_id"));
+    assert!(ids.contains("fn:demo::save_user"));
+    assert!(ids.contains("route:POST /api/users"));
+    assert_eq!(ids.len(), 3);
+    assert!(!result.partial);
+  }
+
+  #[test]
+  fn blast_radius_skips_outgoing_reads_and_schema_edges() {
+    let graph = impact_graph();
+    let result = graph
+      .blast_radius("column:public.users.user_id", 2, None, 50)
+      .unwrap();
+    let ids: HashSet<_> = result.nodes.iter().map(|n| n.id.as_str()).collect();
+    assert!(!ids.contains("column:public.users.email"));
+    assert!(!ids.contains("table:public.users"));
+    assert!(!ids.contains("mod:demo"));
+  }
+
+  #[test]
+  fn blast_radius_node_limit_sets_partial() {
+    let graph = impact_graph();
+    let result = graph
+      .blast_radius("column:public.users.user_id", 2, None, 2)
+      .unwrap();
+    assert!(result.partial);
+    assert!(result.nodes.len() <= 2);
   }
 }

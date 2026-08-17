@@ -4,8 +4,8 @@ use anyhow::Result;
 
 use crate::memory::MemoryGraph;
 use crate::query::{
-  neighbors_with_memory, CalleesResponse, CallersResponse, FindResponse, GraphQuery,
-  NeighborsResponse, ReferencesResponse, StatsResponse,
+  blast_radius_with_memory, neighbors_with_memory, BlastRadiusResponse, CalleesResponse,
+  CallersResponse, FindResponse, GraphQuery, NeighborsResponse, ReferencesResponse, StatsResponse,
 };
 
 pub struct GraphSession {
@@ -48,6 +48,23 @@ impl GraphSession {
     limit: usize,
   ) -> Result<NeighborsResponse> {
     neighbors_with_memory(
+      self.query.store(),
+      &self.memory,
+      name,
+      depth,
+      edge_kinds,
+      limit,
+    )
+  }
+
+  pub fn blast_radius(
+    &self,
+    name: &str,
+    depth: usize,
+    edge_kinds: Option<Vec<String>>,
+    limit: usize,
+  ) -> Result<BlastRadiusResponse> {
+    blast_radius_with_memory(
       self.query.store(),
       &self.memory,
       name,
@@ -118,6 +135,11 @@ mod tests {
 
     let neighbors = session.neighbors("a", 1, None, DEFAULT_LIMIT).unwrap();
     assert_eq!(neighbors.nodes.len(), 2);
+
+    let blast = session.blast_radius("b", 1, None, DEFAULT_LIMIT).unwrap();
+    assert_eq!(blast.origin.as_deref(), Some("fn:demo::b"));
+    assert!(blast.nodes.iter().any(|n| n.id == "fn:demo::a"));
+    assert!(blast.summary.starts_with("possibly_affected:"));
 
     let _ = fs::remove_file(path);
   }

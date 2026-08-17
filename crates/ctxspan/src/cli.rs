@@ -5,8 +5,8 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use ctxspan_config::{default_config_path, Config, CTXSPAN_DIR};
 use ctxspan_core::{
-  indexer, GoldenGraph, GraphQuery, GraphStore, IndexOptions, DEFAULT_LIMIT,
-  DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH,
+  indexer, GoldenGraph, GraphQuery, GraphStore, IndexOptions, DEFAULT_BLAST_RADIUS_DEPTH,
+  DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
 use ctxspan_extract_env::EnvVarsExtractor;
 use ctxspan_extract_mongo::MongoQueriesExtractor;
@@ -69,6 +69,16 @@ pub enum Command {
     #[arg(long = "edge-kind")]
     edge_kinds: Vec<String>,
   },
+  /// Incoming impact subgraph (what may be affected)
+  BlastRadius {
+    name: String,
+    /// Traversal depth in hops (default 3, max 5)
+    #[arg(long, default_value_t = DEFAULT_BLAST_RADIUS_DEPTH)]
+    depth: usize,
+    /// Edge kind filter (repeatable; default: READS, WRITES, CALLS, HANDLES)
+    #[arg(long = "edge-kind")]
+    edge_kinds: Vec<String>,
+  },
   /// Run MCP server (stdio)
   Serve,
   /// Compare graph against a golden JSON file
@@ -105,6 +115,11 @@ pub fn run() -> Result<()> {
           depth,
           edge_kinds,
         } => run_neighbors(&config_path, name, *depth, edge_kinds),
+        Command::BlastRadius {
+          name,
+          depth,
+          edge_kinds,
+        } => run_blast_radius(&config_path, name, *depth, edge_kinds),
         Command::Serve => ctxspan_mcp::serve(&config_path),
         Command::Check { file } => run_check(&config_path, file),
         Command::Init { .. } => unreachable!(),
@@ -171,6 +186,24 @@ fn run_neighbors(
     Some(edge_kinds.to_vec())
   };
   print_json(&query.neighbors(name, depth, kinds, DEFAULT_LIMIT)?)
+}
+
+fn run_blast_radius(
+  config_path: &Path,
+  name: &str,
+  depth: usize,
+  edge_kinds: &[String],
+) -> Result<()> {
+  if depth > MAX_NEIGHBORS_DEPTH {
+    bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
+  }
+  let query = open_graph(config_path)?;
+  let kinds = if edge_kinds.is_empty() {
+    None
+  } else {
+    Some(edge_kinds.to_vec())
+  };
+  print_json(&query.blast_radius(name, depth, kinds, DEFAULT_LIMIT)?)
 }
 
 fn run_check(config_path: &Path, golden_path: &Path) -> Result<()> {

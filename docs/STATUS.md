@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.2  
-**Фаза:** v0.2 — реализация (#7 закрыта; следующая #8)
+**Фаза:** v0.2 — реализация (#8 закрыта; следующая #9)
 
 ---
 
@@ -83,6 +83,14 @@
 - [x] `fixtures/data-slice/` + `Cargo.toml` / `src/main.rs` + golden **`v0.2-axum.json`**
 - [x] Unit + E2E: `axum.rs`, `axum_routes.rs`, `golden_data_slice_axum.rs`
 
+### v0.2 — задача #8
+
+- [x] `MemoryGraph::blast_radius` — incoming BFS, default kinds READS/WRITES/CALLS/HANDLES
+- [x] Query API + `GraphSession`: `BlastRadiusResponse` (`origin`, `summary: possibly_affected: N nodes`, `partial`)
+- [x] CLI `ctxspan blast-radius NODE` + MCP tool `blast_radius`
+- [x] E2E `blast_radius.rs` на data-slice: column→fn, rust fn→route, collection→fn
+- [ ] Полная цепочка column → fn → route в одном подграфе — #10 (fixture)
+
 ### Документация v0.2
 
 - [x] **[V0.2.md](V0.2.md)** — scope, критерии «готово», порядок работ (стиль v0.1)
@@ -107,13 +115,13 @@ _Ничего._
 | 5 | pg-queries + `ctxspan-extract-mongo` | ✅ |
 | 6 | `ctxspan-extract-env` | ✅ |
 | 7 | Axum HANDLES (route → fn) | ✅ |
-| 8 | `blast_radius` — core + CLI + MCP | ⬜ |
+| 8 | `blast_radius` — core + CLI + MCP | ✅ |
 | 9 | `env_usage` + `route_to_data` — CLI + MCP | ⬜ |
 | 10 | Golden `v0.2-blast-radius.json` + check | ⬜ |
 | 11 | Confidence/provenance в Query API | ⬜ |
 | 12 | Dogfooding OSS + README | ⬜ |
 
-**Ближайшая задача:** #8 — `blast_radius` (core BFS + CLI + MCP). Scope: [V0.2.md](V0.2.md).
+**Ближайшая задача:** #9 — `env_usage` + `route_to_data` (CLI + MCP). Scope: [V0.2.md](V0.2.md).
 
 ---
 
@@ -140,22 +148,18 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- Задача #7: Axum HANDLES (route → fn)
-  - `AxumRoutesExtractor` (`axum-routes`) в `ctxspan-extract-rust`
-  - `.route(path, method(handler))` → `route:*` + HANDLES на seed `fn:*`
-  - `fixtures/data-slice` + `v0.2-axum.json` + E2E
-  - `cargo test --workspace` зелёный
+- MCP: `target/debug/ctxspan serve` отдаёт 7 tools (`blast_radius` в `tools/list`); Cursor Settings остаётся на 6 из‑за кэша snapshot (`snapshotEpoch` с 2026-07-27). Reload процесс перезапускает, список tools не обновляет. Нужен полный выход Cursor (Cmd+Q). Заметка в [CONFIG.md](CONFIG.md) § MCP.
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
-| **Использован** | частично |
-| **Этап** | план + реализация #7 |
-| **Index** | `cargo run -p ctxspan -- index .` → 46 indexed / 31 skipped, 779 nodes, 1244 edges |
-| **Tools** | `stats`, `find("AxumRoutesExtractor")`, `find("Extractor")` |
-| **Оценка** | MCP без reload (23 nodes); index локально обновлён; реализация по Read |
-| **Улучшить** | reload MCP; `find("AxumRoutesExtractor")`, `callers` на `indexer::run` |
+| **Использован** | нет (MCP snapshot без `blast_radius`; проверка через прямой `tools/list` к бинарнику) |
+| **Этап** | диагностика MCP reload |
+| **Index** | `index .` → 0 indexed / 78 skipped, 800 nodes, 1276 edges |
+| **Tools** | агент: старые 6; бинарник: `blast_radius` + 6 |
+| **Оценка** | CLI ок; Cursor кэш tools не сбрасывается Reload |
+| **Улучшить** | в доке явно: Cmd+Q, не только Reload |
 
 ---
 
@@ -163,6 +167,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | #8: blast_radius incoming BFS, CLI + MCP, E2E data-slice |
 | 2026-08-17 | #7: axum-routes HANDLES, v0.2-axum golden, data-slice Axum stub |
 | 2026-07-31 | #6: ctxspan-extract-env, v0.2-env golden, discover env_example_files |
 | 2026-07-31 | Backlog v0.3+: TS path aliases, bare IMPORTS, method calls |
