@@ -4,8 +4,8 @@
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
 **Обновлено:** 2026-08-17  
-**Текущая версия:** v0.3  
-**Фаза:** v0.3 закрыта как нумерованные задачи #1–#8; дальше v0.4+ по roadmap
+**Текущая версия:** v0.3.1  
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#2 MCP find**
 
 ---
 
@@ -34,6 +34,14 @@
 Все нумерованные задачи [V0.3.md](V0.3.md) #1–#8 выполнены. Сводка: Express/NestJS HANDLES, GraphQL RESOLVES, React RENDERS, http-client CALLS, golden fullstack UI→API→data, dogfood GeekyAnts (`route` + HANDLES), README v0.3.
 
 OSS NestJS/React и precision URL-matching **не** блокируют закрытие фазы.
+
+### Документация v0.3.1
+
+- [x] **[V0.3.1.md](V0.3.1.md)** — scope хвоста до v0.4, критерии «готово», порядок #1–#20
+
+### v0.3.1 — задача #1
+
+- [x] Документ фазы + STATUS (этот пункт)
 
 ### v0.3 — задача #1
 
@@ -231,16 +239,28 @@ _Ничего._
 
 | # | Задача | Статус |
 |---|--------|--------|
-| 1 | `ctxspan-extract-express`: express-routes (HANDLES) | ✅ |
-| 2 | `fixtures/fullstack-slice/` (Express) + golden subset + E2E `route_to_data` | ✅ |
-| 3 | `ctxspan-extract-nestjs`: nestjs-routes | ✅ |
-| 4 | `ctxspan-extract-graphql`: schema + RESOLVES | ✅ |
-| 5 | `ctxspan-extract-react`: component, RENDERS, USES_HOOK | ✅ |
-| 6 | http-client: fetch/axios → CALLS seed route/gql | ✅ |
-| 7 | Golden `v0.3-fullstack.json` + check; `route_to_data` gql | ✅ |
-| 8 | Dogfooding OSS Express + README | ✅ |
+| 1 | V0.3.1.md + STATUS | ✅ |
+| 2 | MCP find: `id LIKE %#Name`; описание не «только Rust» | |
+| 3 | Express mount: `app.use('/user', router)` → `/user/roles` | |
+| 4 | env-vars: `process.env` на уровне модуля / class method | |
+| 5 | N-10: `drop()` не CALLS на `impl Drop` | |
+| 6 | Rust CALLS: method / `Type::method` (эвристика) | |
+| 7 | TS CALLS: `obj.foo()` / optional chaining | |
+| 8 | tsconfig `paths`: `@/…` → файл (без tsc) | |
+| 9 | Bare IMPORTS → `pkg:name` | |
+| 10 | TS EXTENDS / IMPLEMENTS | |
+| 11 | Nest `setGlobalPrefix(идентификатор)` если литерал рядом | |
+| 12 | GraphQL: Apollo `resolvers` map + `@Subscription` | |
+| 13 | React: `React.lazy`, `component={Cmp}` | |
+| 14 | Invalidation 2+ hop (re-export) | |
+| 15 | US-1.2: замер второго index; чинить только наш overhead | |
+| 16 | tsc / language service — только если #7–#9 мало | |
+| 17 | Semantic invalidation — spike / закрыть в доке | |
+| 18 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | |
+| 19 | OSS NestJS + умеренный React | |
+| 20 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 
-**Ближайшая задача:** v0.4+ (Kafka, Prisma, Next.js, …) — не начинать без явной просьбы. Scope закрытой фазы: [V0.3.md](V0.3.md).
+**Ближайшая задача:** #2 MCP find (`%#Name`). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -265,6 +285,7 @@ _Ничего._
 | react-components | PascalCase+JSX → component; custom useXxx → hook; RENDERS/USES_HOOK; html/`component={}`/built-in hooks — пропуск |
 | http-client | fetch/axios литерал → CALLS на seed route/gql; caller component предпочтительнее fn; шаблоны — пропуск |
 | golden fullstack | `v0.3-fullstack.json` = union слоёв + READS/WRITES; `blast_radius` колонки → RegisterForm (depth 3) |
+| Scope v0.3.1 | [V0.3.1.md](V0.3.1.md): хвост стека до v0.4; #16–#18 можно закрыть без кода; Prisma/Kafka/Next.js — нет |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -274,10 +295,9 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- v0.3 **#8 dogfood OSS Express + README**
-  - express-routes: `wrapper(Class.method)` / member_expression → HANDLES
-  - GeekyAnts: 11 route + HANDLES; `route-to-data GET /roles` → `UserController.getRoles`
-  - README v0.3; чеклист «v0.3 готова» закрыт; фаза #1–#8 done
+- v0.3.1 **#1 документ**
+  - [V0.3.1.md](V0.3.1.md): долг стека до v0.4, порядок #1–#20
+  - Extractors не менялись; ближайшая **#2 find**
 
 ### Dogfooding ctxspan
 
@@ -286,9 +306,9 @@ _Ничего._
 | **Использован** | да |
 | **Этап** | оба |
 | **Index** | без переиндексации graph-ai |
-| **Tools** | `find(ExpressRoutesExtractor)` — пусто (граф без unwrap); правки — по исходнику `lib.rs` |
-| **Оценка** | частично: MCP не видит новый handler unwrap до `ctxspan index` + reload |
-| **Улучшить** | после index+reload появится `last_handler_after`; OSS граф живёт вне graph-ai |
+| **Tools** | `find(find_nodes)` → `fn:ctxspan-core::store::find_nodes` (LIKE `%::name` — дыра #2) |
+| **Оценка** | удовлетворительно: пункт #2 подтверждён кодом store, не grep |
+| **Улучшить** | MCP description всё ещё «Find Rust symbols»; после #2 — `UserCard` / `file#Name` |
 
 ---
 
@@ -296,6 +316,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | v0.3.1 #1: V0.3.1.md scope долга до v0.4 |
 | 2026-08-17 | v0.3 #8: wrapper(Class.method) HANDLES, GeekyAnts 11 routes, README v0.3 |
 | 2026-08-17 | v0.3 #7: v0.3-fullstack golden UI→API→data, blast_radius column→RegisterForm |
 | 2026-08-17 | v0.3 #6: http-client fetch/axios CALLS seed route/gql, v0.3-http golden, callees RegisterForm |

@@ -11,7 +11,7 @@
 | Что | Где |
 |-----|-----|
 | Текущий статус | [STATUS.md](STATUS.md) |
-| Scope версии | [V0.3.md](V0.3.md) (закрыты: [V0.2.md](V0.2.md), [V0.1.md](V0.1.md)) |
+| Scope версии | [V0.3.1.md](V0.3.1.md) (закрыты: [V0.3.md](V0.3.md), [V0.2.md](V0.2.md), [V0.1.md](V0.1.md)) |
 | Продукт и roadmap | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) |
 | Архитектура | [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) |
 | История изменений кода | git log / PR |
@@ -23,7 +23,7 @@
 ## Workflow сессии
 
 ```
-1. Прочитать AGENTS.md → STATUS.md → V0.3.md
+1. Прочитать AGENTS.md → STATUS.md → V0.3.1.md
 2. Взять одну задачу из STATUS → «Дальше»
 3. Реализовать минимальный diff
 4. cargo test / ctxspan check (когда есть)
@@ -73,9 +73,21 @@
 
 ## Definition of Done
 
-### v0.3 (текущая)
+### v0.3.1 (текущая)
 
 Задача считается выполненной, если:
+
+1. Соответствует scope [V0.3.1.md](V0.3.1.md) (не тянет v0.4+: Kafka, Prisma, Next.js, embeddings).
+2. `cargo build` и `cargo test` проходят; `ctxspan check` v0.1, v0.2 и v0.3-fullstack goldens — без регрессии.
+3. Для extractors / graph — **unit + E2E** ([DEV.md § Тестирование](DEV.md#тестирование)); golden обновлён или добавлен ([GOLDEN_GRAPH.md](GOLDEN_GRAPH.md)).
+4. Id узлов по [NODE_IDS.md](NODE_IDS.md).
+5. [STATUS.md](STATUS.md) обновлён: задача отмечена, «Последняя сессия» и **«Dogfooding ctxspan»** заполнены.
+
+Релиз v0.3.1 — когда выполнен **весь** чеклист в [V0.3.1.md § «v0.3.1 готова»](V0.3.1.md#критерии-v031-готова). Пункты #16–#18 можно закрыть без кода, с причиной в STATUS.
+
+### v0.3 (закрыта как фаза)
+
+Задача считалась выполненной, если:
 
 1. Соответствует scope [V0.3.md](V0.3.md) (не тянет v0.4+: Kafka, Prisma, Next.js, embeddings).
 2. `cargo build` и `cargo test` проходят; `ctxspan check` v0.1 и v0.2 goldens — без регрессии.
@@ -83,7 +95,7 @@
 4. Id узлов по [NODE_IDS.md](NODE_IDS.md).
 5. [STATUS.md](STATUS.md) обновлён: задача отмечена, «Последняя сессия» и **«Dogfooding ctxspan»** заполнены.
 
-Релиз v0.3 — когда выполнен **весь** чеклист в [V0.3.md § «v0.3 готова»](V0.3.md#критерии-v03-готова).
+Релиз v0.3 — чеклист [V0.3.md § «v0.3 готова»](V0.3.md#критерии-v03-готова) ✅.
 
 ### v0.2 (закрыта как фаза)
 
@@ -108,7 +120,7 @@
 | Событие | Документ |
 |---------|----------|
 | Закончили задачу / сессию | **STATUS.md** |
-| Изменился scope версии | **V0.3.md** (или V0.x.md) |
+| Изменился scope версии | **V0.3.1.md** (или V0.3.md / V0.x.md) |
 | Архитектурное решение | **KNOWLEDGE_BASE.md** (ADR) или `docs/adr/NNN-title.md` |
 | Новый extractor | **EXTRACTORS.md** + код |
 | Новый kind узла | **NODE_IDS.md** |
