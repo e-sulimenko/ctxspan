@@ -140,7 +140,8 @@ impl MemoryGraph {
     )
   }
 
-  /// Outgoing-only BFS from a route (HANDLES/CALLS/READS/WRITES by default).
+  /// Outgoing-only BFS from a route or GraphQL operation
+  /// (HANDLES/RESOLVES/CALLS/READS/WRITES by default).
   pub fn route_to_data(
     &self,
     start_id: &str,
@@ -309,6 +310,7 @@ pub fn effective_blast_radius_edge_kinds(
 pub fn default_route_to_data_kinds() -> Vec<String> {
   vec![
     "HANDLES".to_owned(),
+    "RESOLVES".to_owned(),
     "CALLS".to_owned(),
     "READS".to_owned(),
     "WRITES".to_owned(),

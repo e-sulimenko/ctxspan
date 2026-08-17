@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "description": "fullstack-slice: graphql subset (gql, RESOLVES, schema types)",
+  "nodes": [
+    {
+      "id": "gql:Query.users",
+      "kind": "gql",
+      "name": "Query.users"
+    },
+    {
+      "id": "gql_type:User",
+      "kind": "gql_type",
+      "name": "User",
+      "path": "schema.graphql"
+    },
+    {
+      "id": "fn:src/users.resolver.ts#UsersResolver.users",
+      "kind": "fn",
+      "name": "UsersResolver.users",
+      "path": "src/users.resolver.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "gql:Query.users",
+      "dst": "fn:src/users.resolver.ts#UsersResolver.users",
+      "kind": "RESOLVES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "file:schema.graphql",
+      "dst": "gql_type:User",
+      "kind": "DEFINES",
+      "min_confidence": 0.85
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

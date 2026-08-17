@@ -10,6 +10,7 @@ use ctxspan_core::{
 };
 use ctxspan_extract_env::EnvVarsExtractor;
 use ctxspan_extract_express::ExpressRoutesExtractor;
+use ctxspan_extract_graphql::GraphqlExtractor;
 use ctxspan_extract_mongo::MongoQueriesExtractor;
 use ctxspan_extract_nestjs::NestJsRoutesExtractor;
 use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
@@ -83,13 +84,13 @@ pub enum Command {
   },
   /// Code that READS an env var (names only, never values)
   EnvUsage { name: String },
-  /// Outgoing subgraph from an HTTP route to handlers and data
+  /// Outgoing subgraph from an HTTP route or GraphQL operation to handlers and data
   RouteToData {
     name: String,
     /// Traversal depth in hops (default 3, max 5)
     #[arg(long, default_value_t = DEFAULT_ROUTE_TO_DATA_DEPTH)]
     depth: usize,
-    /// Edge kind filter (repeatable; default: HANDLES, CALLS, READS, WRITES)
+    /// Edge kind filter (repeatable; default: HANDLES, RESOLVES, CALLS, READS, WRITES)
     #[arg(long = "edge-kind")]
     edge_kinds: Vec<String>,
   },
@@ -316,6 +317,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &EnvVarsExtractor,
       &ExpressRoutesExtractor,
       &NestJsRoutesExtractor,
+      &GraphqlExtractor,
     ],
     &graph_path,
     options,

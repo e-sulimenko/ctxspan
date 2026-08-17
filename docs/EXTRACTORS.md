@@ -169,14 +169,15 @@ trait Extractor {
 - READS / WRITES (resolver fn → PG column / Mongo collection — через pg-queries / mongodb-queries)
 
 **Источники:**
-- `.graphql` / `.gql` schema files
-- NestJS: `@Query()`, `@Mutation()`, `@Resolver()`
-- Apollo Server: `resolvers: { Query: { users: ... } }`
-- code-first schema builders (best effort)
+- `.graphql` / `.gql` schema files — эвристика: `type User` → `gql_type:User`; поля в `type Query` / `type Mutation` → `gql:Query.name`
+- NestJS code-first: `@Query()`, `@Mutation()` на методе класса → `gql` + RESOLVES на seed `fn:file#Class.method` (имя метода; строковый первый аргумент перекрывает)
+- Apollo Server: `resolvers: { Query: { users: ... } }` — не в v0.3 #4 (backlog)
 
-**Уверенность:** 0.9+ для декораторов NestJS; 0.85+ для `.graphql` + named resolver fn
+**Уверенность:** 0.90 для Nest `@Query`/`@Mutation`; 0.85 для DEFINES из `.graphql` / `.gql`
 
-**Не видит:** schema, собранная только в runtime; stitched schemas.
+**Не видит:** schema, собранная только в runtime; stitched schemas; `@Subscription`; `@Get`/`@Post` (это nestjs-routes).
+
+Живёт в `ctxspan-extract-graphql` (`GraphqlExtractor`), после nestjs-routes. Нужен seed fn (typescript-core) и discover `.graphql`/`.gql`.
 
 ---
 

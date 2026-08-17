@@ -120,7 +120,7 @@ ctxspan stats
 index:
   incremental: true   # default; skip unchanged files on re-index
 
-# extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars, axum-routes, express-routes, nestjs-routes]
+# extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars, axum-routes, express-routes, nestjs-routes, graphql]
 # v0.3: express-routes, nestjs-routes, graphql, react-components, http-client
 # mcp: { result_limit: 50 }
 ```

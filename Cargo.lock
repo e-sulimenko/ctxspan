@@ -312,6 +312,7 @@ dependencies = [
  "ctxspan-core",
  "ctxspan-extract-env",
  "ctxspan-extract-express",
+ "ctxspan-extract-graphql",
  "ctxspan-extract-mongo",
  "ctxspan-extract-nestjs",
  "ctxspan-extract-rust",
@@ -361,6 +362,18 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-express"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ctxspan-core",
+ "tree-sitter",
+ "tree-sitter-javascript",
+ "tree-sitter-language",
+ "tree-sitter-typescript",
+]
+
+[[package]]
+name = "ctxspan-extract-graphql"
 version = "0.1.0"
 dependencies = [
  "anyhow",

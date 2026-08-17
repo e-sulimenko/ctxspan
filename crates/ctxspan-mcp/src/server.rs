@@ -80,14 +80,14 @@ struct EnvUsageParams {
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 struct RouteToDataParams {
   #[schemars(
-    description = "HTTP route name or node id (e.g. POST /api/users, route:POST /api/users)"
+    description = "HTTP route or GraphQL operation (e.g. POST /api/users, gql:Query.users)"
   )]
   name: String,
   #[serde(default = "default_route_to_data_depth")]
   #[schemars(description = "Traversal depth in hops (default 3, max 5)")]
   depth: usize,
   #[serde(default)]
-  #[schemars(description = "Edge kind filter (default: HANDLES, CALLS, READS, WRITES)")]
+  #[schemars(description = "Edge kind filter (default: HANDLES, RESOLVES, CALLS, READS, WRITES)")]
   edge_kinds: Option<Vec<String>>,
 }
 
@@ -207,7 +207,7 @@ impl CtxspanServer {
   }
 
   #[tool(
-    description = "Outgoing subgraph from an HTTP route: HANDLES → handler fn → CALLS → READS/WRITES (Axum in v0.2). Prefer over neighbors for route → data."
+    description = "Outgoing subgraph from an HTTP route or GraphQL operation: HANDLES/RESOLVES → handler fn → CALLS → READS/WRITES. Prefer over neighbors for route → data."
   )]
   fn route_to_data(
     &self,

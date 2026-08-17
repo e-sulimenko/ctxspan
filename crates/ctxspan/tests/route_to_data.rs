@@ -103,3 +103,37 @@ fn route_to_data_fullstack_nestjs_post_users() {
 
   cleanup_work_dir(&work);
 }
+
+#[test]
+fn route_to_data_fullstack_graphql_query_users() {
+  let workspace = repo_root();
+  let work = isolated_work_dir("route-to-data-graphql");
+  let fixture = workspace.join("fixtures/fullstack-slice");
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["init", "--force"])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["index", fixture.to_str().unwrap()])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["route-to-data", "gql:Query.users"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains(
+      "fn:src/users.resolver.ts#UsersResolver.users",
+    ))
+    .stdout(predicate::str::contains("gql:Query.users"))
+    .stdout(predicate::str::contains("column:public.users.user_id"))
+    .stdout(predicate::str::contains("\"extractor\""))
+    .stdout(predicate::str::contains("graphql"));
+
+  cleanup_work_dir(&work);
+}

@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.3  
-**Фаза:** v0.3 — #3 nestjs-routes закрыта; ближайшая **#4 graphql**
+**Фаза:** v0.3 — #4 graphql закрыта; ближайшая **#5 react-components**
 
 ---
 
@@ -50,6 +50,14 @@
 - [x] `setGlobalPrefix('…')` (литерал); пропуск `@Query` / `@Mutation` / `@Resolver`
 - [x] CLI после express-routes; `fixtures/fullstack-slice/src/users.controller.ts`
 - [x] Golden **`v0.3-nestjs.json`** + E2E `golden_fullstack_nestjs.rs` + `route-to-data POST /users`
+
+### v0.3 — задача #4
+
+- [x] Crate **`ctxspan-extract-graphql`** + `GraphqlExtractor` (`graphql`)
+- [x] Nest `@Query` / `@Mutation` → `gql:Query.name` / `gql:Mutation.name` + RESOLVES на `fn:file#Class.method` (0.90)
+- [x] Schema-first: discover `.graphql`/`.gql`; `type User` → `gql_type:User`; поля `type Query` → `gql:Query.*` + DEFINES
+- [x] `route_to_data` default kinds + RESOLVES; CLI после nestjs-routes
+- [x] Fixture `users.resolver.ts` + `schema.graphql`; golden **`v0.3-graphql.json`**; `route-to-data gql:Query.users`
 
 ### v0.2 — задача #1
 
@@ -180,13 +188,13 @@ _Ничего._
 | 1 | `ctxspan-extract-express`: express-routes (HANDLES) | ✅ |
 | 2 | `fixtures/fullstack-slice/` (Express) + golden subset + E2E `route_to_data` | ✅ |
 | 3 | `ctxspan-extract-nestjs`: nestjs-routes | ✅ |
-| 4 | `ctxspan-extract-graphql`: schema + RESOLVES | |
+| 4 | `ctxspan-extract-graphql`: schema + RESOLVES | ✅ |
 | 5 | `ctxspan-extract-react`: component, RENDERS, USES_HOOK | |
 | 6 | http-client: fetch/axios → CALLS seed route/gql | |
 | 7 | Golden `v0.3-fullstack.json` + check; `route_to_data` gql | |
 | 8 | Dogfooding OSS Express + README | |
 
-**Ближайшая задача:** #4 `ctxspan-extract-graphql`: schema + RESOLVES. Scope: [V0.3.md](V0.3.md).
+**Ближайшая задача:** #5 `ctxspan-extract-react`: component, RENDERS, USES_HOOK. Scope: [V0.3.md](V0.3.md).
 
 ---
 
@@ -207,6 +215,7 @@ _Ничего._
 | Scope v0.3 | [V0.3.md](V0.3.md): Express, NestJS, GraphQL, React, fetch/axios → route/gql |
 | express-routes | `app.get/post` + `router.route().get`; path литерал с `/`; handler — identifier в seed fn; anonymous/`app.use` — пропуск |
 | nestjs-routes | `@Controller` на export class; HTTP-декораторы — соседи method в class_body; handler `Class.method`; `@Query` — graphql |
+| graphql | Nest `@Query/@Mutation` → RESOLVES (не HANDLES); schema `.graphql`/`.gql` эвристика; Apollo object-map — backlog |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -216,21 +225,21 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- v0.3 **#3 nestjs-routes**
-  - Crate `ctxspan-extract-nestjs`: `@Controller('users')` + `@Post()` / `@Get(':id')` → HANDLES
-  - `setGlobalPrefix` в unit; fixture без prefix (`POST /users`, не пересекается с Express `/api/users`)
-  - Golden `v0.3-nestjs.json`; `route-to-data POST /users` → `UsersController.create` + column + `nestjs-routes`
+- v0.3 **#4 graphql**
+  - Crate `ctxspan-extract-graphql`: Nest `@Query()` / `@Mutation()` → `gql` + RESOLVES на `fn:file#Class.method`
+  - Schema-first: discover `.graphql`/`.gql`; `type User` / `type Query { users }` → `gql_type` / `gql` + DEFINES
+  - `route_to_data` default kinds + RESOLVES; golden `v0.3-graphql.json`; `route-to-data gql:Query.users` → resolver + column + `graphql`
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
 | **Использован** | да |
-| **Этап** | код |
-| **Index** | без переиндексации graph-ai |
-| **Tools** | `find(ExpressRoutesExtractor)` — пусто (граф без нового crate) |
-| **Оценка** | частично: образец — исходник express crate; Nest AST сверяли unit-тестами |
-| **Улучшить** | после `ctxspan index` + reload MCP появится `NestJsRoutesExtractor` |
+| **Этап** | оба |
+| **Index** | без переиндексации graph-ai (граф без нового crate) |
+| **Tools** | `find(NestJsRoutesExtractor)` — пусто; `callers(default_route_to_data_kinds)` → `memory::route_to_data` |
+| **Оценка** | частично: образец Nest AST — исходник nestjs crate; Query API kinds — MCP callers |
+| **Улучшить** | после `ctxspan index` + reload MCP появится `GraphqlExtractor`; `find` не ищет имена типов crate |
 
 ---
 
@@ -238,6 +247,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | v0.3 #4: graphql RESOLVES, v0.3-graphql golden, route-to-data gql:Query.users |
 | 2026-08-17 | v0.3 #3: nestjs-routes HANDLES, v0.3-nestjs golden, route-to-data POST /users |
 | 2026-08-17 | v0.3 #2: fixtures/fullstack-slice, v0.3-express golden, route-to-data Express |
 | 2026-08-17 | v0.3 #1: ctxspan-extract-express, HANDLES app.get/post |

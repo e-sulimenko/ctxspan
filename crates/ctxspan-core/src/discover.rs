@@ -27,6 +27,17 @@ pub fn typescript_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec
   Ok(files)
 }
 
+/// Discover GraphQL schema files (`.graphql`, `.gql`) under `repo_root`.
+pub fn graphql_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathBuf>> {
+  let mut files = Vec::new();
+  for ext in ["graphql", "gql"] {
+    files.extend(discover_by_extension(repo_root, extra_ignore, ext)?);
+  }
+  files.sort();
+  files.dedup();
+  Ok(files)
+}
+
 /// Discover `.env.example` files under `repo_root` (by basename).
 pub fn env_example_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathBuf>> {
   let repo_root = repo_root
@@ -227,6 +238,31 @@ mod tests {
 
     let files = typescript_files(&tmp, &["**/node_modules/".to_owned()]).unwrap();
     assert_eq!(files, vec![PathBuf::from("src/api/users.ts")]);
+
+    let _ = fs::remove_dir_all(&tmp);
+  }
+
+  #[test]
+  fn discovers_graphql_files() {
+    let tmp = std::env::temp_dir().join(format!("ctxspan-discover-gql-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    write_file(
+      &tmp.join("schema.graphql"),
+      "type Query { users: [User!]! }\n",
+    );
+    write_file(&tmp.join("src/extra.gql"), "type User { id: ID }\n");
+    write_file(&tmp.join("src/main.rs"), "fn main() {}\n");
+
+    let files = graphql_files(&tmp, &[]).unwrap();
+    assert_eq!(
+      files,
+      vec![
+        PathBuf::from("schema.graphql"),
+        PathBuf::from("src/extra.gql"),
+      ]
+    );
 
     let _ = fs::remove_dir_all(&tmp);
   }

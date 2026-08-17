@@ -186,7 +186,7 @@ column:public.users.user_id <-[WRITES]- fn:server::save_user
 | kind | Направление | Пример |
 |------|-------------|--------|
 | `HANDLES` | route → fn | Express/NestJS, как Axum |
-| `RESOLVES` | gql operation → fn | `gql:Query.users --RESOLVES--> fn:…#users` |
+| `RESOLVES` | gql operation → fn | `gql:Query.users --RESOLVES--> fn:…#UsersResolver.users` |
 | `RENDERS` | component → component | `<UserCard />` в JSX родителя |
 | `USES_HOOK` | component → hook | `useAuth()` в компоненте |
 | `CALLS` | fn/component → route или gql | `fetch('/api/users')` / `axios.post` при совпадении с seed |

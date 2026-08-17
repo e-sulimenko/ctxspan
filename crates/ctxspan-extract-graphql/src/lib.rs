@@ -1,0 +1,468 @@
+mod parse;
+mod schema;
+
+use std::collections::HashMap;
+use std::fs;
+
+use anyhow::{Context, Result};
+use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use tree_sitter::Node as TsNode;
+
+use crate::parse::{is_graphql_file, is_ts_file, parse_source};
+use crate::schema::extract_schema;
+
+pub const CONFIDENCE: f32 = 0.90;
+
+const GQL_DECORATORS: &[(&str, &str)] = &[("Query", "Query"), ("Mutation", "Mutation")];
+
+const SKIP_HTTP: &[&str] = &["Get", "Post", "Put", "Patch", "Delete"];
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct GraphqlExtractor;
+
+impl Extractor for GraphqlExtractor {
+  fn name(&self) -> &str {
+    "graphql"
+  }
+
+  fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
+    let repo_root = ctx
+      .repo_root
+      .canonicalize()
+      .unwrap_or_else(|_| ctx.repo_root.clone());
+
+    let seed_fns: Vec<Node> = ctx
+      .seed_nodes
+      .iter()
+      .filter(|n| n.kind == "fn")
+      .cloned()
+      .collect();
+    let resolver = HandlerResolver::from_seed(&seed_fns);
+
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+
+    for relative in &ctx.files {
+      let absolute = repo_root.join(relative);
+      let file_path = relative.to_string_lossy().replace('\\', "/");
+
+      if is_graphql_file(relative) {
+        let source =
+          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
+        extract_schema(&source, &file_path, &mut nodes, &mut edges);
+        continue;
+      }
+
+      if !is_ts_file(relative) {
+        continue;
+      }
+      let source =
+        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
+      let tree = parse_source(&source, &file_path)?;
+      collect_resolvers(
+        tree.root_node(),
+        &source,
+        &file_path,
+        &resolver,
+        &mut nodes,
+        &mut edges,
+      );
+    }
+
+    Ok(ExtractResult { nodes, edges })
+  }
+}
+
+struct HandlerResolver {
+  by_path_name: HashMap<(String, String), String>,
+  by_name: HashMap<String, Vec<String>>,
+}
+
+impl HandlerResolver {
+  fn from_seed(seed_fns: &[Node]) -> Self {
+    let mut by_path_name = HashMap::new();
+    let mut by_name: HashMap<String, Vec<String>> = HashMap::new();
+    for node in seed_fns {
+      let Some(name) = fn_name(node) else {
+        continue;
+      };
+      if let Some(path) = node.path.clone() {
+        by_path_name.insert((path, name.clone()), node.id.clone());
+      }
+      by_name.entry(name).or_default().push(node.id.clone());
+    }
+    Self {
+      by_path_name,
+      by_name,
+    }
+  }
+
+  fn resolve(&self, file_path: &str, class_method: &str) -> Option<String> {
+    if let Some(id) = self
+      .by_path_name
+      .get(&(file_path.to_owned(), class_method.to_owned()))
+    {
+      return Some(id.clone());
+    }
+    let matches = self.by_name.get(class_method)?;
+    if matches.len() == 1 {
+      Some(matches[0].clone())
+    } else {
+      None
+    }
+  }
+}
+
+fn fn_name(node: &Node) -> Option<String> {
+  if let Some(name) = node.name.clone() {
+    return Some(name);
+  }
+  let id = node.id.strip_prefix("fn:")?;
+  id.rsplit_once('#').map(|(_, name)| name.to_owned())
+}
+
+fn collect_resolvers(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  resolver: &HandlerResolver,
+  nodes: &mut Vec<Node>,
+  edges: &mut Vec<Edge>,
+) {
+  if node.kind() == "class_declaration" {
+    extract_resolver_class(node, source, file_path, resolver, nodes, edges);
+  }
+  for i in 0..node.named_child_count() {
+    collect_resolvers(
+      node.named_child(i).unwrap(),
+      source,
+      file_path,
+      resolver,
+      nodes,
+      edges,
+    );
+  }
+}
+
+fn extract_resolver_class(
+  class: TsNode,
+  source: &str,
+  file_path: &str,
+  resolver: &HandlerResolver,
+  nodes: &mut Vec<Node>,
+  edges: &mut Vec<Edge>,
+) {
+  let Some(class_name) = class
+    .child_by_field_name("name")
+    .map(|n| node_text(n, source))
+  else {
+    return;
+  };
+  let Some(body) = class.child_by_field_name("body") else {
+    return;
+  };
+
+  let mut pending_decorators = Vec::new();
+  for i in 0..body.named_child_count() {
+    let member = body.named_child(i).unwrap();
+    if member.kind() == "decorator" {
+      pending_decorators.push(member);
+      continue;
+    }
+    if member.kind() != "method_definition" {
+      pending_decorators.clear();
+      continue;
+    }
+    let method_name = member
+      .child_by_field_name("name")
+      .map(|n| node_text(n, source));
+    let Some(method_name) = method_name else {
+      pending_decorators.clear();
+      continue;
+    };
+    if method_name == "constructor" {
+      pending_decorators.clear();
+      continue;
+    }
+    let gql_op = method_gql_op_from(&pending_decorators, source, &method_name);
+    pending_decorators.clear();
+    let Some((op_type, op_name)) = gql_op else {
+      continue;
+    };
+    let class_method = format!("{class_name}.{method_name}");
+    let Some(fn_id) = resolver.resolve(file_path, &class_method) else {
+      continue;
+    };
+    push_resolves(nodes, edges, &op_type, &op_name, &fn_id, file_path);
+  }
+}
+
+fn method_gql_op_from(
+  decorators: &[TsNode],
+  source: &str,
+  method_name: &str,
+) -> Option<(String, String)> {
+  for decorator in decorators {
+    let Some((name, arg)) = decorator_call(*decorator, source) else {
+      continue;
+    };
+    if SKIP_HTTP.contains(&name.as_str()) {
+      return None;
+    }
+    if let Some(op_type) = gql_op_type(&name) {
+      let op_name = arg.unwrap_or_else(|| method_name.to_owned());
+      return Some((op_type, op_name));
+    }
+  }
+  None
+}
+
+fn decorator_call(decorator: TsNode, source: &str) -> Option<(String, Option<String>)> {
+  let inner = decorator.named_child(0)?;
+  match inner.kind() {
+    "identifier" => Some((node_text(inner, source), None)),
+    "call_expression" => {
+      let function = inner.child_by_field_name("function")?;
+      let name = match function.kind() {
+        "identifier" => node_text(function, source),
+        "member_expression" => node_text(function.child_by_field_name("property")?, source),
+        _ => return None,
+      };
+      let arg = inner
+        .child_by_field_name("arguments")
+        .and_then(|args| args.named_child(0))
+        .and_then(|first| string_literal_text(first, source));
+      Some((name, arg))
+    }
+    _ => None,
+  }
+}
+
+fn gql_op_type(name: &str) -> Option<String> {
+  GQL_DECORATORS
+    .iter()
+    .find(|(ident, _)| *ident == name)
+    .map(|(_, op)| (*op).to_owned())
+}
+
+fn push_resolves(
+  nodes: &mut Vec<Node>,
+  edges: &mut Vec<Edge>,
+  op_type: &str,
+  op_name: &str,
+  fn_id: &str,
+  file_path: &str,
+) {
+  let qualifier = format!("{op_type}.{op_name}");
+  let gql_id = format!("gql:{qualifier}");
+  if !nodes.iter().any(|n| n.id == gql_id) {
+    nodes.push(Node {
+      id: gql_id.clone(),
+      kind: "gql".to_owned(),
+      name: Some(qualifier),
+      path: Some(file_path.to_owned()),
+    });
+  }
+  if edges
+    .iter()
+    .any(|e| e.src == gql_id && e.dst == fn_id && e.kind == "RESOLVES")
+  {
+    return;
+  }
+  edges.push(Edge::new(gql_id, fn_id, "RESOLVES", CONFIDENCE));
+}
+
+fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
+  if node.kind() != "string" {
+    return None;
+  }
+  Some(unquote(&node_text(node, source)))
+}
+
+fn unquote(s: &str) -> String {
+  let s = s.trim();
+  if s.len() >= 2 {
+    let bytes = s.as_bytes();
+    if (bytes[0] == b'"' && bytes[s.len() - 1] == b'"')
+      || (bytes[0] == b'\'' && bytes[s.len() - 1] == b'\'')
+    {
+      return s[1..s.len() - 1].to_owned();
+    }
+  }
+  s.to_owned()
+}
+
+fn node_text(node: TsNode, source: &str) -> String {
+  node.utf8_text(source.as_bytes()).unwrap_or("").to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::path::PathBuf;
+  use std::sync::atomic::{AtomicU64, Ordering};
+
+  fn extract_with_seed(files: &[(&str, &str)], seed: &[Node]) -> ExtractResult {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let tmp = std::env::temp_dir().join(format!(
+      "ctxspan-graphql-extract-{}-{}-{}",
+      std::process::id(),
+      COUNTER.fetch_add(1, Ordering::Relaxed),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    for (rel, content) in files {
+      let path = tmp.join(rel);
+      if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).unwrap();
+      }
+      std::fs::write(path, content).unwrap();
+    }
+
+    let ctx = ExtractContext::with_seed(
+      &tmp,
+      files.iter().map(|(rel, _)| PathBuf::from(*rel)).collect(),
+      seed.to_vec(),
+      Vec::new(),
+    );
+    let result = GraphqlExtractor.extract(&ctx).unwrap();
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
+  }
+
+  fn seed_fn(id: &str, name: &str, path: &str) -> Node {
+    Node {
+      id: id.to_owned(),
+      kind: "fn".to_owned(),
+      name: Some(name.to_owned()),
+      path: Some(path.to_owned()),
+    }
+  }
+
+  fn resolves(result: &ExtractResult, gql: &str, fn_id: &str) -> bool {
+    result
+      .edges
+      .iter()
+      .any(|e| e.kind == "RESOLVES" && e.src == gql && e.dst == fn_id && e.confidence >= 0.85)
+  }
+
+  #[test]
+  fn query_method_name() {
+    let seed = vec![seed_fn(
+      "fn:src/users.resolver.ts#UsersResolver.users",
+      "UsersResolver.users",
+      "src/users.resolver.ts",
+    )];
+    let source = r#"
+@Resolver()
+export class UsersResolver {
+  @Query()
+  users() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/users.resolver.ts", source)], &seed);
+    assert!(resolves(
+      &result,
+      "gql:Query.users",
+      "fn:src/users.resolver.ts#UsersResolver.users"
+    ));
+  }
+
+  #[test]
+  fn query_custom_name() {
+    let seed = vec![seed_fn(
+      "fn:src/users.resolver.ts#UsersResolver.list",
+      "UsersResolver.list",
+      "src/users.resolver.ts",
+    )];
+    let source = r#"
+@Resolver()
+export class UsersResolver {
+  @Query('custom')
+  list() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/users.resolver.ts", source)], &seed);
+    assert!(resolves(
+      &result,
+      "gql:Query.custom",
+      "fn:src/users.resolver.ts#UsersResolver.list"
+    ));
+  }
+
+  #[test]
+  fn mutation_method_name() {
+    let seed = vec![seed_fn(
+      "fn:src/users.resolver.ts#UsersResolver.createUser",
+      "UsersResolver.createUser",
+      "src/users.resolver.ts",
+    )];
+    let source = r#"
+@Resolver()
+export class UsersResolver {
+  @Mutation()
+  createUser() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/users.resolver.ts", source)], &seed);
+    assert!(resolves(
+      &result,
+      "gql:Mutation.createUser",
+      "fn:src/users.resolver.ts#UsersResolver.createUser"
+    ));
+  }
+
+  #[test]
+  fn skips_http_get() {
+    let seed = vec![seed_fn(
+      "fn:src/users.controller.ts#UsersController.create",
+      "UsersController.create",
+      "src/users.controller.ts",
+    )];
+    let source = r#"
+@Controller('users')
+export class UsersController {
+  @Post()
+  create() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/users.controller.ts", source)], &seed);
+    assert!(result.edges.iter().all(|e| e.kind != "RESOLVES"));
+    assert!(result.nodes.iter().all(|n| n.kind != "gql"));
+  }
+
+  #[test]
+  fn skips_without_seed() {
+    let source = r#"
+@Resolver()
+export class UsersResolver {
+  @Query()
+  users() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/users.resolver.ts", source)], &[]);
+    assert!(result.edges.iter().all(|e| e.kind != "RESOLVES"));
+  }
+
+  #[test]
+  fn schema_graphql_types() {
+    let source = r#"
+type User {
+  user_id: ID
+}
+
+type Query {
+  users: [User!]!
+}
+"#;
+    let result = extract_with_seed(&[("schema.graphql", source)], &[]);
+    assert!(result.nodes.iter().any(|n| n.id == "gql_type:User"));
+    assert!(result.nodes.iter().any(|n| n.id == "gql:Query.users"));
+    assert!(result.edges.iter().any(|e| {
+      e.src == "file:schema.graphql" && e.dst == "gql:Query.users" && e.kind == "DEFINES"
+    }));
+  }
+}

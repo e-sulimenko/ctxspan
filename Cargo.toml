@@ -11,6 +11,7 @@ members = [
     "crates/ctxspan-extract-env",
     "crates/ctxspan-extract-express",
     "crates/ctxspan-extract-nestjs",
+    "crates/ctxspan-extract-graphql",
     "crates/ctxspan-mcp",
 ]
 
