@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#3 Express mount**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#4 env module/class**
 
 ---
 
@@ -49,6 +49,13 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] MCP description: не «Find Rust symbols»; `fn:crate::foo`, `fn:file#Name`, `component:…#Name`
 - [x] Unit `find_hash_suffix_and_class_method` (Rust `b`, `UserCard` без колонки name, `getRoles` / `UserController.getRoles`)
 - [x] E2E fullstack: `find RegisterForm` / `createUser` / `UserCard`
+
+### v0.3.1 — задача #3
+
+- [x] express-routes: `app.use` / `router.use` литерал + identifier; `Router()` / `express.Router()` + `export default`; default import `./` `../`
+- [x] Префиксы транзитивно (`/v0` + `/user` + `/roles`); без mount — литерал как раньше
+- [x] Unit same-file / nested GeekyAnts-мини; E2E `index_express_mount_prefix`; `skips_app_use` без регрессии
+- [x] OSS: `route:GET /v0/user/roles` + `route-to-data` → `UserController.getRoles`; `GET /roles` нет
 
 ### v0.3 — задача #1
 
@@ -248,7 +255,7 @@ _Ничего._
 |---|--------|--------|
 | 1 | V0.3.1.md + STATUS | ✅ |
 | 2 | MCP find: `id LIKE %#Name`; описание не «только Rust» | ✅ |
-| 3 | Express mount: `app.use('/user', router)` → `/user/roles` | |
+| 3 | Express mount: `app.use('/user', router)` → `/user/roles` | ✅ |
 | 4 | env-vars: `process.env` на уровне модуля / class method | |
 | 5 | N-10: `drop()` не CALLS на `impl Drop` | |
 | 6 | Rust CALLS: method / `Type::method` (эвристика) | |
@@ -267,7 +274,7 @@ _Ничего._
 | 19 | OSS NestJS + умеренный React | |
 | 20 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 
-**Ближайшая задача:** #3 Express mount (`app.use('/user', router)` → `/user/roles`). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #4 env-vars (`process.env` на уровне модуля / class method). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -286,7 +293,7 @@ _Ничего._
 | typescript-core backlog v0.3+ | Path aliases (`@/…`), bare package `IMPORTS` (`'pg'`), TS method calls (`obj.foo()`) — через tsc / language service; см. [V0.2.md](V0.2.md) |
 | v0.2 закрыта как фаза | #1–#12 done; хвост 5% / OQ-22 не блокируют v0.3; Express HANDLES = v0.3 |
 | Scope v0.3 | [V0.3.md](V0.3.md): Express, NestJS, GraphQL, React, fetch/axios → route/gql |
-| express-routes | `app.get/post` + `router.get`; last handler identifier / `Class.method` / `wrapper(Class.method)`; `app.use` mount — пропуск |
+| express-routes | `app.get/post` + `router.get`; last handler identifier / `Class.method` / `wrapper(Class.method)`; mount: литерал `use` + default export Router, транзитивный join (`/v0/user/roles`) |
 | nestjs-routes | `@Controller` на export class; HTTP-декораторы — соседи method в class_body; handler `Class.method`; `@Query` — graphql |
 | graphql | Nest `@Query/@Mutation` → RESOLVES (не HANDLES); schema `.graphql`/`.gql` эвристика; Apollo object-map — backlog |
 | react-components | PascalCase+JSX → component; custom useXxx → hook; RENDERS/USES_HOOK; html/`component={}`/built-in hooks — пропуск |
@@ -303,9 +310,10 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- v0.3.1 **#2 MCP find**
-  - `find_nodes` / `count`: `%::` / `%#` / `%.` (id и name); MCP description без «только Rust»
-  - unit + E2E fullstack `find RegisterForm` / `createUser`; ближайшая **#3 Express mount**
+- v0.3.1 **#3 Express mount**
+  - `app.use` / `router.use` литерал + default-import Router; транзитивный prefix
+  - OSS `route:GET /v0/user/roles` HANDLES `UserController.getRoles`; ближайшая **#4 env**
+  - graph-ai `index --force`: 109 files, 1194 nodes / 1967 edges; MCP видит новый граф без отдельного reload
 
 ### Dogfooding ctxspan
 
@@ -313,10 +321,10 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | без переиндексации; MCP reload после #2 |
-| **Tools** | `stats` 851/1374; `find(find_nodes)` → `fn:ctxspan-core::store::find_nodes`; `find(createUser)` → `fn:fixtures/data-slice/src/db/users.ts#createUser`; `find(findUser)` → `#findUser`; `find(UserCard)` / `getRoles` → 0 (нет `component` / Class.method в этом индексе) |
-| **Оценка** | удовлетворительно: description без «Rust»; `#Name` находится |
-| **Улучшить** | `.method` на этом графе нечем проверить (нет `UserController.getRoles`); CALLS на методы store пустые |
+| **Index** | graph-ai `index --force` (109 files → 1194/1967); GeekyAnts `/tmp` 81 files, 527/598 |
+| **Tools** | MCP `stats`; `find(ExpressRoutesExtractor)` → struct+impl; `find(parse_mount_call)` → fn; `callers(parse_mount_call)` → `collect_facts`; `find(UserCard)` / `RegisterForm` → `component:fixtures/fullstack-slice/…`; `find(getRoles)` → 0 (нет в graph-ai) |
+| **Оценка** | удовлетворительно |
+| **Улучшить** | `getRoles` только на OSS clone; `find("GET /v0")` не матчит полный route name |
 
 ---
 
@@ -324,6 +332,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | v0.3.1 #3: Express mount prefix, GeekyAnts `GET /v0/user/roles` |
 | 2026-08-17 | v0.3.1 #2: find `%#Name` / `.method`, MCP description не «только Rust» |
 | 2026-08-17 | v0.3.1 #1: V0.3.1.md scope долга до v0.4 |
 | 2026-08-17 | v0.3 #8: wrapper(Class.method) HANDLES, GeekyAnts 11 routes, README v0.3 |

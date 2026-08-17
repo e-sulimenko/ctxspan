@@ -129,7 +129,7 @@ Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 | pg-queries | fn → READS/WRITES from SQL string literals (`query("…")` / `.query("…")` in TS/JS and `.rs`) |
 | mongodb-queries | `collection:*`, READS/WRITES |
 | env-vars | `env:NAME` from `process.env` / `env::var`; `.env.example` → DOCUMENTS (names only) |
-| express-routes | Express `app.get/post` / `router.get` → `route` + HANDLES (`wrapper(Class.method)` ok) |
+| express-routes | Express `app.get/post` / `router.get` → `route` + HANDLES; `app.use`/`router.use` mount prefix |
 | nestjs-routes | `@Controller` + `@Get/@Post/…` → `route` + HANDLES |
 | graphql | Nest `@Query/@Mutation`; `.graphql` schema → `gql` / `gql_type` + RESOLVES |
 | react-components | `component`, `hook`; RENDERS, USES_HOOK |
@@ -138,7 +138,7 @@ Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 ## Limitations
 
 - **CALLS** — free functions and import paths; method calls and macros are skipped (Rust and TS).
-- **Express** — path is the literal on `router.get('/roles', …)`, not the mount prefix (`app.use('/user', router)` is skipped). Anonymous last handler is skipped.
+- **Express** — `app.use('/prefix', router)` / `router.use` склеивает литеральный prefix с `router.get` (default export + relative import). Anonymous last handler, `use(fn)` без path, named re-export Router — skipped.
 - **http-client** — string literal URL only; template strings and OpenAPI-generated clients are skipped.
 - **sqlx macros** (`sqlx::query!`) — v0.4+; SQL **literals** in `.rs` / `.ts` are indexed.
 - **Env** — names only, never values; `.env` is not indexed.

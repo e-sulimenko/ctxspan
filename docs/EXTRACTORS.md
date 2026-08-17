@@ -130,10 +130,11 @@ trait Extractor {
 - `app.get('/users', getUsers)`, `router.post('/users', createUser)`
 - `router.route('/users').get(handler)` — path из `.route(литерал)`
 - middleware: последний handler после path (`router.get('/users/:id', auth, getUser)`; `wrapper(UserController.getRoles)` / `UserController.getRoles`)
+- mount: `app.use('/prefix', router)` / `router.use('/prefix', child)` — литерал path + identifier; Router из `Router()` / `express.Router()` и `export default`; default import `./` / `../` (в т.ч. `index.ts`); префиксы транзитивно
 
 **Уверенность:** 0.85+ (реализация 0.90) для строкового литерала path (начинается с `/`) + именованной функции в seed `fn:*`
 
-**Не видит:** `app.use(dynamicRouter)`, path из переменной, anonymous `(req, res) => {}`, `app.use` без HTTP-метода.
+**Не видит:** `app.use(dynamicRouter)`, path из переменной, anonymous `(req, res) => {}`, `app.use(fn)` без path, named re-export Router, второй аргумент `use` не identifier.
 
 Живёт в `ctxspan-extract-express` (`ExpressRoutesExtractor`), после typescript-core (нужен seed fn).
 

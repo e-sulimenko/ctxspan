@@ -131,3 +131,49 @@ export function mount(app) {
 
   let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn index_express_mount_prefix() {
+  let root = temp_repo();
+  write(
+    &root.join("src/roles.ts"),
+    r#"
+import { Router } from 'express'
+
+export function getRoles() {}
+
+const router = Router()
+router.get('/roles', getRoles)
+export default router
+"#,
+  );
+  write(
+    &root.join("src/app.ts"),
+    r#"
+import roles from './roles'
+
+export function mount(app) {
+  app.use('/user', roles)
+}
+"#,
+  );
+
+  Config::init_at(&root, true).unwrap();
+  let config_path = default_config_path(&root);
+  let config = Config::load(&config_path).unwrap();
+  let repo_root = config.repo_root(&config_path).unwrap();
+  let graph_path = config.graph_db_path(&config_path);
+
+  let plan = indexer::plan(&repo_root, &config.ignore).unwrap();
+  indexer::run(&plan, EXTRACTORS, &graph_path, IndexOptions::default()).unwrap();
+
+  let store = GraphStore::open(&graph_path).unwrap();
+  assert!(store.get_node("route:GET /user/roles").unwrap().is_some());
+  assert!(store.get_node("route:GET /roles").unwrap().is_none());
+  let handles = store.edges_out("route:GET /user/roles", "HANDLES").unwrap();
+  assert!(handles
+    .iter()
+    .any(|(edge, _)| edge.dst == "fn:src/roles.ts#getRoles"));
+
+  let _ = fs::remove_dir_all(&root);
+}

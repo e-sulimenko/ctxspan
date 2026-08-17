@@ -1,15 +1,17 @@
 mod parse;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
-use crate::parse::{is_ts_file, parse_source};
+use crate::parse::{is_ts_file, parse_source, resolve_module_file, resolve_relative_module};
 
 pub const CONFIDENCE: f32 = 0.90;
+const MAX_MOUNT_DEPTH: usize = 8;
 
 const HTTP_METHODS: &[(&str, &str)] = &[
   ("get", "GET"),
@@ -40,10 +42,9 @@ impl Extractor for ExpressRoutesExtractor {
       .cloned()
       .collect();
     let resolver = HandlerResolver::from_seed(&seed_fns);
+    let indexed_files = ctx.files.clone();
 
-    let mut nodes = Vec::new();
-    let mut edges = Vec::new();
-
+    let mut all_facts = Vec::new();
     for relative in &ctx.files {
       if !is_ts_file(relative) {
         continue;
@@ -53,14 +54,52 @@ impl Extractor for ExpressRoutesExtractor {
         fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
-      collect_routes(
+      let mut facts = FileFacts {
+        file_path: file_path.clone(),
+        ..FileFacts::default()
+      };
+      collect_facts(
         tree.root_node(),
         &source,
         &file_path,
-        &resolver,
-        &mut nodes,
-        &mut edges,
+        &indexed_files,
+        &mut facts,
       );
+      all_facts.push(facts);
+    }
+
+    let facts_by_file: HashMap<String, FileFacts> = all_facts
+      .iter()
+      .map(|f| (f.file_path.clone(), f.clone()))
+      .collect();
+
+    let incoming = mount_incoming(&all_facts, &facts_by_file);
+
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    for facts in &all_facts {
+      for route in &facts.routes {
+        let Some(fn_id) = resolver.resolve(&facts.file_path, &route.handler) else {
+          continue;
+        };
+        let paths = mounted_route_paths(
+          &route.object,
+          &facts.file_path,
+          &route.path,
+          &facts_by_file,
+          &incoming,
+        );
+        for path in paths {
+          push_route(
+            &mut nodes,
+            &mut edges,
+            &route.method,
+            &path,
+            &fn_id,
+            &facts.file_path,
+          );
+        }
+      }
     }
 
     Ok(ExtractResult { nodes, edges })
@@ -115,33 +154,282 @@ fn fn_name(node: &Node) -> Option<String> {
   id.rsplit_once('#').map(|(_, name)| name.to_owned())
 }
 
-fn collect_routes(
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct RouterKey {
+  file: String,
+  ident: String,
+}
+
+#[derive(Debug, Clone, Default)]
+struct FileFacts {
+  file_path: String,
+  router_idents: HashSet<String>,
+  default_export: Option<String>,
+  default_imports: HashMap<String, String>,
+  routes: Vec<PendingRoute>,
+  mounts: Vec<(String, String, String)>,
+}
+
+#[derive(Debug, Clone)]
+struct PendingRoute {
+  object: String,
+  method: String,
+  path: String,
+  handler: String,
+}
+
+fn collect_facts(
   node: TsNode,
   source: &str,
   file_path: &str,
-  resolver: &HandlerResolver,
-  nodes: &mut Vec<Node>,
-  edges: &mut Vec<Edge>,
+  indexed_files: &[PathBuf],
+  facts: &mut FileFacts,
 ) {
-  if let Some((method, path, handler)) = parse_route_call(node, source) {
-    if let Some(fn_id) = resolver.resolve(file_path, &handler) {
-      push_route(nodes, edges, &method, &path, &fn_id, file_path);
+  if let Some(ident) = parse_router_binding(node, source) {
+    facts.router_idents.insert(ident);
+  }
+  if let Some(ident) = parse_export_default_ident(node, source) {
+    facts.default_export = Some(ident);
+  }
+  if let Some((ident, specifier)) = parse_default_import(node, source) {
+    if let Some(module_path) = resolve_relative_module(file_path, &specifier) {
+      if let Some(target) = resolve_module_file(&module_path, indexed_files) {
+        facts.default_imports.insert(ident, target);
+      }
     }
+  }
+  if let Some(route) = parse_route_call(node, source) {
+    facts.routes.push(route);
+  }
+  if let Some(mount) = parse_mount_call(node, source) {
+    facts.mounts.push(mount);
   }
 
   for i in 0..node.named_child_count() {
-    collect_routes(
+    collect_facts(
       node.named_child(i).unwrap(),
       source,
       file_path,
-      resolver,
-      nodes,
-      edges,
+      indexed_files,
+      facts,
     );
   }
 }
 
-fn parse_route_call(node: TsNode, source: &str) -> Option<(String, String, String)> {
+fn resolve_router(
+  facts_by_file: &HashMap<String, FileFacts>,
+  file_path: &str,
+  ident: &str,
+) -> Option<RouterKey> {
+  let facts = facts_by_file.get(file_path)?;
+  if facts.router_idents.contains(ident) {
+    return Some(RouterKey {
+      file: file_path.to_owned(),
+      ident: ident.to_owned(),
+    });
+  }
+  let target = facts.default_imports.get(ident)?;
+  let target_facts = facts_by_file.get(target)?;
+  let exported = target_facts.default_export.as_ref()?;
+  if !target_facts.router_idents.contains(exported) {
+    return None;
+  }
+  Some(RouterKey {
+    file: target.clone(),
+    ident: exported.clone(),
+  })
+}
+
+fn mount_incoming(
+  all_facts: &[FileFacts],
+  facts_by_file: &HashMap<String, FileFacts>,
+) -> HashMap<RouterKey, Vec<(Option<RouterKey>, String)>> {
+  let mut incoming: HashMap<RouterKey, Vec<(Option<RouterKey>, String)>> = HashMap::new();
+  for facts in all_facts {
+    for (parent_ident, prefix, child_ident) in &facts.mounts {
+      let Some(child) = resolve_router(facts_by_file, &facts.file_path, child_ident) else {
+        continue;
+      };
+      let parent = resolve_router(facts_by_file, &facts.file_path, parent_ident);
+      incoming
+        .entry(child)
+        .or_default()
+        .push((parent, prefix.clone()));
+    }
+  }
+  incoming
+}
+
+fn prefixes_for(
+  key: &RouterKey,
+  incoming: &HashMap<RouterKey, Vec<(Option<RouterKey>, String)>>,
+  visiting: &mut HashSet<RouterKey>,
+  depth: usize,
+) -> Vec<String> {
+  if depth > MAX_MOUNT_DEPTH {
+    return vec![String::new()];
+  }
+  let Some(parents) = incoming.get(key) else {
+    return vec![String::new()];
+  };
+  if parents.is_empty() {
+    return vec![String::new()];
+  }
+  if !visiting.insert(key.clone()) {
+    return vec![String::new()];
+  }
+  let mut out = Vec::new();
+  for (parent, prefix) in parents {
+    match parent {
+      None => out.push(join_http_path(&[prefix])),
+      Some(p) => {
+        for pre in prefixes_for(p, incoming, visiting, depth + 1) {
+          out.push(join_http_path(&[&pre, prefix]));
+        }
+      }
+    }
+  }
+  visiting.remove(key);
+  if out.is_empty() {
+    vec![String::new()]
+  } else {
+    out
+  }
+}
+
+fn join_http_path(parts: &[&str]) -> String {
+  let mut segs = Vec::new();
+  for part in parts {
+    for seg in part.split('/') {
+      if !seg.is_empty() {
+        segs.push(seg);
+      }
+    }
+  }
+  if segs.is_empty() {
+    "/".to_owned()
+  } else {
+    format!("/{}", segs.join("/"))
+  }
+}
+
+fn mounted_route_paths(
+  object_ident: &str,
+  file_path: &str,
+  route_path: &str,
+  facts_by_file: &HashMap<String, FileFacts>,
+  incoming: &HashMap<RouterKey, Vec<(Option<RouterKey>, String)>>,
+) -> Vec<String> {
+  let Some(key) = resolve_router(facts_by_file, file_path, object_ident) else {
+    return vec![route_path.to_owned()];
+  };
+  prefixes_for(&key, incoming, &mut HashSet::new(), 0)
+    .into_iter()
+    .map(|pre| join_http_path(&[&pre, route_path]))
+    .collect()
+}
+
+fn parse_router_binding(node: TsNode, source: &str) -> Option<String> {
+  if node.kind() != "variable_declarator" {
+    return None;
+  }
+  let name = node.child_by_field_name("name")?;
+  if name.kind() != "identifier" {
+    return None;
+  }
+  let value = node.child_by_field_name("value")?;
+  if !is_router_factory(value, source) {
+    return None;
+  }
+  Some(node_text(name, source))
+}
+
+fn is_router_factory(node: TsNode, source: &str) -> bool {
+  if node.kind() != "call_expression" {
+    return false;
+  }
+  let Some(function) = node.child_by_field_name("function") else {
+    return false;
+  };
+  match function.kind() {
+    "identifier" => node_text(function, source) == "Router",
+    "member_expression" => function
+      .child_by_field_name("property")
+      .is_some_and(|p| node_text(p, source) == "Router"),
+    _ => false,
+  }
+}
+
+fn parse_export_default_ident(node: TsNode, source: &str) -> Option<String> {
+  if node.kind() != "export_statement" {
+    return None;
+  }
+  let mut saw_default = false;
+  let mut ident = None;
+  let mut cursor = node.walk();
+  for child in node.children(&mut cursor) {
+    let kind = child.kind();
+    let text = node_text(child, source);
+    if kind == "default" || text == "default" {
+      saw_default = true;
+    } else if kind == "identifier" {
+      ident = Some(text);
+    }
+  }
+  if saw_default {
+    ident
+  } else {
+    None
+  }
+}
+
+fn parse_default_import(node: TsNode, source: &str) -> Option<(String, String)> {
+  if node.kind() != "import_statement" {
+    return None;
+  }
+  let source_node = node.child_by_field_name("source")?;
+  let specifier = string_literal_text(source_node, source)?;
+  let clause = node.named_child(0)?;
+  let ident_node = match clause.kind() {
+    "identifier" => clause,
+    "import_clause" => {
+      let inner = clause.named_child(0)?;
+      if inner.kind() != "identifier" {
+        return None;
+      }
+      inner
+    }
+    _ => return None,
+  };
+  Some((node_text(ident_node, source), specifier))
+}
+
+fn parse_mount_call(node: TsNode, source: &str) -> Option<(String, String, String)> {
+  if node.kind() != "call_expression" {
+    return None;
+  }
+  let function = node.child_by_field_name("function")?;
+  if function.kind() != "member_expression" {
+    return None;
+  }
+  let property = function.child_by_field_name("property")?;
+  if node_text(property, source) != "use" {
+    return None;
+  }
+  let object = function.child_by_field_name("object")?;
+  if object.kind() != "identifier" {
+    return None;
+  }
+  let args = node.child_by_field_name("arguments")?;
+  let path = route_path_literal(args.named_child(0)?, source)?;
+  let child = args.named_child(1)?;
+  if child.kind() != "identifier" {
+    return None;
+  }
+  Some((node_text(object, source), path, node_text(child, source)))
+}
+
+fn parse_route_call(node: TsNode, source: &str) -> Option<PendingRoute> {
   if node.kind() != "call_expression" {
     return None;
   }
@@ -151,6 +439,7 @@ fn parse_route_call(node: TsNode, source: &str) -> Option<(String, String, Strin
   }
   let property = function.child_by_field_name("property")?;
   let method = http_method(&node_text(property, source))?;
+  let object_ident = call_object_ident(function, source)?;
   let args_node = node.child_by_field_name("arguments")?;
   let first = args_node.named_child(0)?;
 
@@ -164,7 +453,33 @@ fn parse_route_call(node: TsNode, source: &str) -> Option<(String, String, Strin
     (path, handler)
   };
 
-  Some((method, path, handler))
+  Some(PendingRoute {
+    object: object_ident,
+    method,
+    path,
+    handler,
+  })
+}
+
+fn call_object_ident(function: TsNode, source: &str) -> Option<String> {
+  let mut node = function.child_by_field_name("object")?;
+  loop {
+    match node.kind() {
+      "identifier" => return Some(node_text(node, source)),
+      "member_expression" => {
+        node = node.child_by_field_name("object")?;
+      }
+      "call_expression" => {
+        let inner = node.child_by_field_name("function")?;
+        if inner.kind() == "member_expression" {
+          node = inner.child_by_field_name("object")?;
+          continue;
+        }
+        return None;
+      }
+      _ => return None,
+    }
+  }
 }
 
 fn route_path_from_chain(mut node: TsNode, source: &str) -> Option<String> {
@@ -567,5 +882,104 @@ export function routes(router) {
       &seed,
     );
     assert!(result.edges.is_empty());
+  }
+
+  #[test]
+  fn same_file_mount_prefixes_path() {
+    let seed = vec![seed_fn("fn:src/app.ts#getRoles", "getRoles", "src/app.ts")];
+    let source = r#"
+import { Router } from 'express'
+export function getRoles() {}
+const r = Router()
+r.get('/roles', getRoles)
+export function mount(app) {
+  app.use('/user', r)
+}
+"#;
+    let result = extract_with_seed(&[("src/app.ts", source)], &seed);
+    assert!(
+      handles(&result, "route:GET /user/roles", "fn:src/app.ts#getRoles"),
+      "nodes={:?} edges={:?}",
+      result.nodes.iter().map(|n| &n.id).collect::<Vec<_>>(),
+      result
+        .edges
+        .iter()
+        .map(|e| format!("{}-{}->{}", e.src, e.kind, e.dst))
+        .collect::<Vec<_>>()
+    );
+    assert!(!result.nodes.iter().any(|n| n.id == "route:GET /roles"));
+  }
+
+  #[test]
+  fn unmounted_router_keeps_literal_path() {
+    let seed = vec![seed_fn(
+      "fn:src/routes/user/index.ts#getRoles",
+      "getRoles",
+      "src/routes/user/index.ts",
+    )];
+    let source = r#"
+const router = express.Router()
+export function getRoles() {}
+router.get('/roles', getRoles)
+export default router
+"#;
+    let result = extract_with_seed(&[("src/routes/user/index.ts", source)], &seed);
+    assert!(handles(
+      &result,
+      "route:GET /roles",
+      "fn:src/routes/user/index.ts#getRoles"
+    ));
+  }
+
+  #[test]
+  fn nested_default_import_mount() {
+    let seed = vec![seed_fn(
+      "fn:src/controllers/user.ts#UserController.getRoles",
+      "UserController.getRoles",
+      "src/controllers/user.ts",
+    )];
+    let user = r#"
+import express from 'express'
+const router = express.Router()
+router.get('/roles', wrapper(UserController.getRoles))
+export default router
+"#;
+    let routes = r#"
+import { Router } from 'express'
+import user from './user'
+const router = Router()
+router.use('/user', user)
+export default router
+"#;
+    let app = r#"
+import routes from './routes'
+export function main(app) {
+  app.use('/v0', routes)
+}
+"#;
+    let result = extract_with_seed(
+      &[
+        ("src/routes/user/index.ts", user),
+        ("src/routes/index.ts", routes),
+        ("src/index.ts", app),
+      ],
+      &seed,
+    );
+    assert!(
+      handles(
+        &result,
+        "route:GET /v0/user/roles",
+        "fn:src/controllers/user.ts#UserController.getRoles"
+      ),
+      "nodes={:?} edges={:?}",
+      result.nodes.iter().map(|n| &n.id).collect::<Vec<_>>(),
+      result
+        .edges
+        .iter()
+        .map(|e| format!("{}-{}->{}", e.src, e.kind, e.dst))
+        .collect::<Vec<_>>()
+    );
+    assert!(!result.nodes.iter().any(|n| n.id == "route:GET /roles"));
+    assert!(!result.nodes.iter().any(|n| n.id == "route:GET /user/roles"));
   }
 }
