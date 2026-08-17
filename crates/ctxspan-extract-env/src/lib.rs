@@ -1,0 +1,190 @@
+mod dotenv;
+mod ids;
+mod rust_patterns;
+mod ts_parse;
+mod ts_patterns;
+
+use std::collections::HashSet;
+use std::fs;
+
+use anyhow::{Context, Result};
+use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+
+use crate::dotenv::parse_env_example;
+use crate::ids::{env_id, file_id};
+use crate::rust_patterns::collect_rust_env_reads;
+use crate::ts_parse::{is_env_example_file, is_rust_file, is_ts_file, parse_source};
+use crate::ts_patterns::collect_ts_env_reads;
+
+pub const CONFIDENCE: f32 = 0.95;
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct EnvVarsExtractor;
+
+impl Extractor for EnvVarsExtractor {
+  fn name(&self) -> &str {
+    "env-vars"
+  }
+
+  fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
+    let repo_root = ctx
+      .repo_root
+      .canonicalize()
+      .unwrap_or_else(|_| ctx.repo_root.clone());
+
+    let seed_fns: Vec<Node> = ctx
+      .seed_nodes
+      .iter()
+      .filter(|n| n.kind == "fn")
+      .cloned()
+      .collect();
+    let known_fn_ids: HashSet<String> = seed_fns.iter().map(|n| n.id.clone()).collect();
+
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+
+    for relative in &ctx.files {
+      let absolute = repo_root.join(relative);
+      let file_path = relative.to_string_lossy().replace('\\', "/");
+
+      if is_env_example_file(relative) {
+        let source = fs::read_to_string(&absolute)
+          .with_context(|| format!("read {}", absolute.display()))?;
+        extract_env_example(&file_path, &source, &mut nodes, &mut edges);
+        continue;
+      }
+
+      if is_ts_file(relative) {
+        let source = fs::read_to_string(&absolute)
+          .with_context(|| format!("read {}", absolute.display()))?;
+        let tree = parse_source(&source, &file_path)?;
+        collect_ts_env_reads(
+          tree.root_node(),
+          &source,
+          &file_path,
+          &known_fn_ids,
+          &mut nodes,
+          &mut edges,
+        );
+        continue;
+      }
+
+      if is_rust_file(relative) {
+        let source = fs::read_to_string(&absolute)
+          .with_context(|| format!("read {}", absolute.display()))?;
+        collect_rust_env_reads(&source, &file_path, &seed_fns, &mut nodes, &mut edges)?;
+      }
+    }
+
+    Ok(ExtractResult { nodes, edges })
+  }
+}
+
+fn extract_env_example(
+  file_path: &str,
+  source: &str,
+  nodes: &mut Vec<Node>,
+  edges: &mut Vec<Edge>,
+) {
+  let file_node_id = file_id(file_path);
+  if !nodes.iter().any(|n| n.id == file_node_id) {
+    nodes.push(Node {
+      id: file_node_id.clone(),
+      kind: "file".to_owned(),
+      name: Some(".env.example".to_owned()),
+      path: Some(file_path.to_owned()),
+    });
+  }
+
+  for key in parse_env_example(source) {
+    let env_node_id = env_id(&key);
+    if !nodes.iter().any(|n| n.id == env_node_id) {
+      nodes.push(Node {
+        id: env_node_id.clone(),
+        kind: "env".to_owned(),
+        name: Some(key.clone()),
+        path: Some(file_path.to_owned()),
+      });
+    }
+    if !edges.iter().any(|e| {
+      e.src == file_node_id && e.dst == env_node_id && e.kind == "DOCUMENTS"
+    }) {
+      edges.push(Edge {
+        src: file_node_id.clone(),
+        dst: env_node_id,
+        kind: "DOCUMENTS".to_owned(),
+        confidence: CONFIDENCE,
+      });
+    }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use std::path::PathBuf;
+
+  fn extract_with_seed(files: &[(&str, &str)], seed: &[Node]) -> ExtractResult {
+    let tmp = std::env::temp_dir().join(format!(
+      "ctxspan-env-extract-{}-{}",
+      std::process::id(),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let _ = std::fs::remove_dir_all(&tmp);
+    for (rel, content) in files {
+      let path = tmp.join(rel);
+      if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).unwrap();
+      }
+      std::fs::write(path, content).unwrap();
+    }
+
+    let ctx = ExtractContext::with_seed(
+      &tmp,
+      files.iter().map(|(rel, _)| PathBuf::from(*rel)).collect(),
+      seed.to_vec(),
+      Vec::new(),
+    );
+    let result = EnvVarsExtractor.extract(&ctx).unwrap();
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
+  }
+
+  #[test]
+  fn process_env_reads_with_seed_fn() {
+    let seed = vec![Node {
+      id: "fn:src/config/auth.ts#verifyToken".to_owned(),
+      kind: "fn".to_owned(),
+      name: Some("verifyToken".to_owned()),
+      path: Some("src/config/auth.ts".to_owned()),
+    }];
+    let result = extract_with_seed(
+      &[(
+        "src/config/auth.ts",
+        "export function verifyToken() { return process.env.JWT_SECRET; }",
+      )],
+      &seed,
+    );
+    assert!(result.nodes.iter().any(|n| n.id == "env:JWT_SECRET"));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "READS"
+        && e.src == "fn:src/config/auth.ts#verifyToken"
+        && e.dst == "env:JWT_SECRET"
+    }));
+  }
+
+  #[test]
+  fn env_example_documents() {
+    let result = extract_with_seed(&[(".env.example", "JWT_SECRET=changeme\n")], &[]);
+    assert!(result.nodes.iter().any(|n| n.id == "file:.env.example"));
+    assert!(result.nodes.iter().any(|n| n.id == "env:JWT_SECRET"));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "DOCUMENTS"
+        && e.src == "file:.env.example"
+        && e.dst == "env:JWT_SECRET"
+    }));
+  }
+}

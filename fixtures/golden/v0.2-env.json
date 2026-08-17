@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "description": "data-slice: env-vars subset (env, file, READS, DOCUMENTS)",
+  "nodes": [
+    {
+      "id": "env:JWT_SECRET",
+      "kind": "env",
+      "name": "JWT_SECRET"
+    },
+    {
+      "id": "file:.env.example",
+      "kind": "file",
+      "name": ".env.example",
+      "path": ".env.example"
+    },
+    {
+      "id": "fn:src/config/auth.ts#verifyToken",
+      "kind": "fn",
+      "name": "verifyToken",
+      "path": "src/config/auth.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "fn:src/config/auth.ts#verifyToken",
+      "dst": "env:JWT_SECRET",
+      "kind": "READS",
+      "min_confidence": 0.9
+    },
+    {
+      "src": "file:.env.example",
+      "dst": "env:JWT_SECRET",
+      "kind": "DOCUMENTS",
+      "min_confidence": 0.9
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

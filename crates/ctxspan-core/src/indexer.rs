@@ -46,6 +46,7 @@ pub fn plan(repo_root: &Path, extra_ignore: &[String]) -> Result<IndexPlan> {
   let mut files = discover::rust_files(&repo_root, extra_ignore)?;
   files.extend(discover::sql_files(&repo_root, extra_ignore)?);
   files.extend(discover::typescript_files(&repo_root, extra_ignore)?);
+  files.extend(discover::env_example_files(&repo_root, extra_ignore)?);
   files.sort();
   files.dedup();
   Ok(IndexPlan { repo_root, files })

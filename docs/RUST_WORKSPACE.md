@@ -47,8 +47,7 @@ graph-ai/
     ctxspan-extract-sql/     # v0.2 sql-migrations + pg-queries ✅
     ctxspan-extract-ts/      # v0.2 typescript-core ✅
     ctxspan-extract-mongo/   # v0.2 mongodb-queries ✅
-    # --- v0.2 (ещё не в workspace) ---
-    ctxspan-extract-env/     # env-vars
+    ctxspan-extract-env/     # v0.2 env-vars ✅
     # --- v0.3 ---
     ctxspan-extract-express/
     ctxspan-extract-nestjs/
@@ -72,6 +71,7 @@ Crates v0.2–v0.3 **не добавлять в workspace**, пока не на�
 | **ctxspan-extract-sql** | lib | sql-migrations + pg-queries: migration/table/column, fn→READS/WRITES |
 | **ctxspan-extract-ts** | lib | typescript-core: TS/JS mod/fn/class, IMPORTS/CALLS |
 | **ctxspan-extract-mongo** | lib | mongodb-queries: collection nodes, fn→READS/WRITES |
+| **ctxspan-extract-env** | lib | env-vars: env nodes, fn→READS, file→DOCUMENTS |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
 
@@ -90,6 +90,7 @@ flowchart BT
   CLI --> SQL[ctxspan-extract-sql]
   CLI --> TS[ctxspan-extract-ts]
   CLI --> MONGO[ctxspan-extract-mongo]
+  CLI --> ENV[ctxspan-extract-env]
   CLI --> CFG
   CLI --> CORE
   MCP --> CORE
@@ -97,6 +98,7 @@ flowchart BT
   SQL --> CORE
   TS --> CORE
   MONGO --> CORE
+  ENV --> CORE
   CFG --> CORE
 ```
 
@@ -183,6 +185,7 @@ members = [
     "crates/ctxspan-extract-sql",
     "crates/ctxspan-extract-ts",
     "crates/ctxspan-extract-mongo",
+    "crates/ctxspan-extract-env",
     "crates/ctxspan-mcp",
 ]
 

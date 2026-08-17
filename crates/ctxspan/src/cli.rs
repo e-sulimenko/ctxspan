@@ -12,6 +12,7 @@ use ctxspan_extract_rust::RustExtractor;
 use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
 use ctxspan_extract_ts::TypeScriptExtractor;
 use ctxspan_extract_mongo::MongoQueriesExtractor;
+use ctxspan_extract_env::EnvVarsExtractor;
 
 #[derive(Parser)]
 #[command(
@@ -230,7 +231,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
   };
   let report = indexer::run(
     &plan,
-    &[&RustExtractor, &SqlMigrationsExtractor, &TypeScriptExtractor, &PgQueriesExtractor, &MongoQueriesExtractor],
+    &[&RustExtractor, &SqlMigrationsExtractor, &TypeScriptExtractor, &PgQueriesExtractor, &MongoQueriesExtractor, &EnvVarsExtractor],
     &graph_path,
     options,
   )?;

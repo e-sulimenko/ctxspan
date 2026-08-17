@@ -27,6 +27,62 @@ pub fn typescript_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec
   Ok(files)
 }
 
+/// Discover `.env.example` files under `repo_root` (by basename).
+pub fn env_example_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathBuf>> {
+  let repo_root = repo_root
+    .canonicalize()
+    .unwrap_or_else(|_| repo_root.to_path_buf());
+
+  let mut custom_ignore_builder = GitignoreBuilder::new(&repo_root);
+  for pattern in extra_ignore {
+    custom_ignore_builder.add_line(None, pattern)?;
+  }
+  let custom_ignore = custom_ignore_builder.build()?;
+
+  let mut builder = WalkBuilder::new(&repo_root);
+  builder
+    .git_ignore(true)
+    .git_global(true)
+    .git_exclude(true)
+    .hidden(false)
+    .follow_links(false)
+    .require_git(false);
+
+  let mut files = Vec::new();
+  for entry in builder.build() {
+    let entry = match entry {
+      Ok(entry) => entry,
+      Err(_) => continue,
+    };
+
+    let path = entry.path();
+    let is_dir = entry.file_type().is_some_and(|ft| ft.is_dir());
+    if custom_ignore
+      .matched_path_or_any_parents(path, is_dir)
+      .is_ignore()
+    {
+      continue;
+    }
+
+    if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+      continue;
+    }
+
+    if path.file_name().and_then(|n| n.to_str()) != Some(".env.example") {
+      continue;
+    }
+
+    let relative = path
+      .strip_prefix(&repo_root)
+      .unwrap_or(path)
+      .to_path_buf();
+    files.push(relative);
+  }
+
+  files.sort();
+  Ok(files)
+}
+
 fn discover_by_extension(
   repo_root: &Path,
   extra_ignore: &[String],
@@ -170,6 +226,31 @@ mod tests {
 
     let files = typescript_files(&tmp, &["**/node_modules/".to_owned()]).unwrap();
     assert_eq!(files, vec![PathBuf::from("src/api/users.ts")]);
+
+    let _ = fs::remove_dir_all(&tmp);
+  }
+
+  #[test]
+  fn discovers_env_example_files() {
+    let tmp = std::env::temp_dir().join(format!(
+      "ctxspan-discover-env-{}",
+      std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    write_file(&tmp.join(".env.example"), "JWT_SECRET=changeme\n");
+    write_file(&tmp.join("apps/api/.env.example"), "PORT=3000\n");
+    write_file(&tmp.join(".env"), "JWT_SECRET=secret\n");
+
+    let files = env_example_files(&tmp, &[]).unwrap();
+    assert_eq!(
+      files,
+      vec![
+        PathBuf::from(".env.example"),
+        PathBuf::from("apps/api/.env.example"),
+      ]
+    );
 
     let _ = fs::remove_dir_all(&tmp);
   }
