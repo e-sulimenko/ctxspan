@@ -37,3 +37,35 @@ fn route_to_data_data_slice_post_users() {
 
   cleanup_work_dir(&work);
 }
+
+#[test]
+fn route_to_data_fullstack_express_post_users() {
+  let workspace = repo_root();
+  let work = isolated_work_dir("route-to-data-express");
+  let fixture = workspace.join("fixtures/fullstack-slice");
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["init", "--force"])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["index", fixture.to_str().unwrap()])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["route-to-data", "POST /api/users"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("fn:src/users.ts#createUser"))
+    .stdout(predicate::str::contains("route:POST /api/users"))
+    .stdout(predicate::str::contains("column:public.users.user_id"))
+    .stdout(predicate::str::contains("\"extractor\""))
+    .stdout(predicate::str::contains("express-routes"));
+
+  cleanup_work_dir(&work);
+}

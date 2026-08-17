@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "description": "fullstack-slice: express-routes subset (route, HANDLES)",
+  "nodes": [
+    {
+      "id": "route:POST /api/users",
+      "kind": "route",
+      "name": "POST /api/users",
+      "path": "src/app.ts"
+    },
+    {
+      "id": "route:GET /api/users/:id",
+      "kind": "route",
+      "name": "GET /api/users/:id",
+      "path": "src/app.ts"
+    },
+    {
+      "id": "fn:src/users.ts#createUser",
+      "kind": "fn",
+      "name": "createUser",
+      "path": "src/users.ts"
+    },
+    {
+      "id": "fn:src/users.ts#getUser",
+      "kind": "fn",
+      "name": "getUser",
+      "path": "src/users.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "route:POST /api/users",
+      "dst": "fn:src/users.ts#createUser",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "route:GET /api/users/:id",
+      "dst": "fn:src/users.ts#getUser",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

@@ -9,7 +9,7 @@ alwaysApply: true
 1. [AGENTS.md](../../AGENTS.md)
 2. [docs/STATUS.md](../../docs/STATUS.md)
 
-Scope текущей версии: [docs/V0.2.md](../../docs/V0.2.md).
+Scope текущей версии: [docs/V0.3.md](../../docs/V0.3.md).
 
 После сессии обнови `docs/STATUS.md`. Коммиты — только по запросу пользователя. Общение — на русском, если пользователь пишет по-русски.
 

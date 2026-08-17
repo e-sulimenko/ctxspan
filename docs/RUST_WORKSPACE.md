@@ -48,16 +48,17 @@ graph-ai/
     ctxspan-extract-ts/      # v0.2 typescript-core ✅
     ctxspan-extract-mongo/   # v0.2 mongodb-queries ✅
     ctxspan-extract-env/     # v0.2 env-vars ✅
-    # --- v0.3 ---
-    ctxspan-extract-express/
-    ctxspan-extract-nestjs/
-    ctxspan-extract-graphql/
-    ctxspan-extract-react/
+    ctxspan-extract-express/ # v0.3 express-routes ✅
+    # --- v0.3 (добавлять по одному при реализации) ---
+    ctxspan-extract-nestjs/  # nestjs-routes
+    ctxspan-extract-graphql/ # graphql
+    ctxspan-extract-react/   # react-components
+    # http-client — в ctxspan-extract-ts (не отдельный crate)
   fixtures/
   docs/
 ```
 
-Crates v0.2–v0.3 **не добавлять в workspace**, пока не начата реализация — иначе шум и пустые `Cargo.toml`.
+Crates v0.3 **не добавлять в workspace**, пока не начата реализация — иначе шум и пустые `Cargo.toml`. `ctxspan-extract-express` ✅ (#1).
 
 ---
 
@@ -69,11 +70,14 @@ Crates v0.2–v0.3 **не добавлять в workspace**, пока не на�
 | **ctxspan-config** | lib | Parse/load `ctxspan.yaml`, defaults ([CONFIG.md](CONFIG.md)) |
 | **ctxspan-extract-rust** | lib | tree-sitter Rust, узлы + IMPORTS + CALLS; axum-routes: route → HANDLES |
 | **ctxspan-extract-sql** | lib | sql-migrations + pg-queries: migration/table/column, fn→READS/WRITES |
-| **ctxspan-extract-ts** | lib | typescript-core: TS/JS mod/fn/class, IMPORTS/CALLS |
+| **ctxspan-extract-ts** | lib | typescript-core: TS/JS mod/fn/class, IMPORTS/CALLS; v0.3: http-client (fetch/axios → CALLS route/gql) |
 | **ctxspan-extract-mongo** | lib | mongodb-queries: collection nodes, fn→READS/WRITES |
 | **ctxspan-extract-env** | lib | env-vars: env nodes, fn→READS, file→DOCUMENTS |
+| **ctxspan-extract-express** | lib | express-routes: `app.get/post` → `route` + HANDLES |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
+
+Crates **v0.3** (ещё не members): `-nestjs`, `-graphql`, `-react`. Extractor `http-client` — модуль в `ctxspan-extract-ts`.
 
 ### Граф зависимостей (v0.1)
 
@@ -91,6 +95,7 @@ flowchart BT
   CLI --> TS[ctxspan-extract-ts]
   CLI --> MONGO[ctxspan-extract-mongo]
   CLI --> ENV[ctxspan-extract-env]
+  CLI --> EXPRESS[ctxspan-extract-express]
   CLI --> CFG
   CLI --> CORE
   MCP --> CORE
@@ -99,6 +104,7 @@ flowchart BT
   TS --> CORE
   MONGO --> CORE
   ENV --> CORE
+  EXPRESS --> CORE
   CFG --> CORE
 ```
 

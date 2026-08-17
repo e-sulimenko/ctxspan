@@ -36,8 +36,11 @@ golden/
   v0.2-env.json                 # data-slice env-vars (#6)
   v0.2-axum.json                # data-slice axum-routes HANDLES (#7)
   v0.2-blast-radius.json        # полный vertical slice (#10)
-  v0.3-kafka-user-created.json
-  v0.3-rabbitmq-email-send.json
+  v0.3-express.json             # fullstack-slice express-routes HANDLES
+  v0.3-nestjs.json              # nestjs-routes
+  v0.3-graphql.json             # gql + RESOLVES
+  v0.3-react.json               # component + RENDERS
+  v0.3-fullstack.json           # UI → API → handler → data
 ```
 
 CI: `graph-ai index . && graph-ai check golden/v0.1-rust.json`  

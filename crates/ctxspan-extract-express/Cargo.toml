@@ -1,0 +1,14 @@
+[package]
+name = "ctxspan-extract-express"
+description = "Express route extractor for ctxspan (app.get/post → HANDLES)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ctxspan-core = { path = "../ctxspan-core" }
+tree-sitter.workspace = true
+tree-sitter-javascript.workspace = true
+tree-sitter-language.workspace = true
+tree-sitter-typescript.workspace = true

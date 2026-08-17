@@ -2,7 +2,7 @@
 
 Конкретные ситуации: что спрашивает человек или агент, что делает graph-ai, что получается на выходе.
 
-Фаза указана по roadmap: **v0.1** (только Rust-код), **v0.2** (системный срез), **v0.3** (React, очереди).
+Фаза указана по roadmap: **v0.1** (только Rust-код), **v0.2** (системный срез), **v0.3** (Express, NestJS, GraphQL, React), **v0.4+** (очереди, ORM).
 
 ---
 
@@ -79,25 +79,29 @@ users.user_id (SqlColumn)
 
 ---
 
-## 6. «Куда уходит POST /users?» (v0.2)
+## 6. «Куда уходит POST /users?» (v0.2+)
 
 **Запрос:** `route_to_data("POST /users")`
 
-**Цепочка:** HttpRoute → handler fn → WRITES → SqlTable → (optional) PUBLISHES → KafkaTopic / RabbitMQExchange
+**Цепочка:** HttpRoute → handler fn → WRITES → column/collection
+
+**v0.2:** Axum. **v0.3:** тот же tool для Express и NestJS; для GraphQL origin `gql:Query.name` / `gql:Mutation.name` (RESOLVES → fn → READS/WRITES).
 
 ---
 
-## 7. Kafka: кто пишет в топик user.created? (v0.3)
+## 7. Kafka: кто пишет в топик user.created? (v0.4+)
 
-**Узлы:** `KafkaTopic:user.created`
+**Узлы:** `topic:user.created`
 
 **Рёбра:** PUBLISHES ← функции с `producer.send("user.created", ...)` или конфиг
 
-**Запрос:** `neighbors("KafkaTopic:user.created", edge_kinds=["PUBLISHES", "CONSUMES"])`
+**Запрос:** `neighbors("topic:user.created", edge_kinds=["PUBLISHES", "CONSUMES"])`
+
+Не входит в [V0.3.md](V0.3.md).
 
 ---
 
-## 8. RabbitMQ: кто слушает очередь email.send? (v0.3)
+## 8. RabbitMQ: кто слушает очередь email.send? (v0.4+)
 
 **Отличие от Kafka:** нужны exchange, queue, binding.
 
@@ -128,31 +132,29 @@ Queue:email.send --CONSUMES--> send_email_handler()
 
 **Вопрос:** «Что происходит при Submit на форме регистрации?»
 
-**Цепочка (идеал):**
+**Цепочка (идеал v0.3):**
 ```
-ReactComponent:RegisterForm
-  --CALLS--> fetch POST /api/register
-  --HANDLES--> HttpRoute POST /register (backend)
-  --CALLS--> register_user()
-  --WRITES--> users
-  --PUBLISHES--> user.registered (Kafka или RabbitMQ)
+component:web/src/RegisterForm.tsx#RegisterForm
+  --CALLS--> route:POST /api/register     # fetch/axios литерал
+  --HANDLES--> fn:…#registerUser
+  --WRITES--> column:public.users.user_id
 ```
 
-**Реальность v0.3:** часть рёбер с confidence 0.5–0.7; агент дочитывает файлы по span.
+**Реальность v0.3:** URL-matching с confidence 0.6–0.8; агент дочитывает файлы по span. Очереди (PUBLISHES) — не в этой версии.
 
 ---
 
-## 11. CI: граф не сломался после изменения extractor (v0.3)
+## 11. CI: граф не сломался после изменения extractor (v0.1+)
 
-**Команда:** `graph-ai index --check demo/`
+**Команда:** `ctxspan check fixtures/golden/v0.3-fullstack.json` (после `index`)
 
-**Сравнение:** текущий граф vs golden graph (эталон).
+**Сравнение:** текущий граф vs golden JSON.
 
 **При расхождении:** CI падает, maintainer смотрит diff рёбер.
 
 ---
 
-## 12. Monorepo: зависимость между crate и frontend (v0.3+)
+## 12. Monorepo: зависимость между crate и frontend (v0.4+)
 
 **Кontekst:** Rust workspace + `packages/web`.
 
@@ -171,13 +173,13 @@ ReactComponent:RegisterForm
 | 3 | neighbors | ✅ | ✅ | ✅ |
 | 4 | blast_radius колонки | ❌ | ✅ | ✅ |
 | 5 | env_usage | ❌ | ✅ | ✅ |
-| 6 | route_to_data | ❌ | ✅ | ✅ |
-| 7 | Kafka | ❌ | ❌ | ✅ |
-| 8 | RabbitMQ | ❌ | ❌ | ✅ |
+| 6 | route_to_data (Axum / Express / NestJS / gql) | ❌ | Axum | ✅ |
+| 7 | Kafka | ❌ | ❌ | ❌ (v0.4+) |
+| 8 | RabbitMQ | ❌ | ❌ | ❌ (v0.4+) |
 | 9 | React components | ❌ | ❌ | ✅ |
-| 10 | Full-stack цепочка | ❌ | частично | ✅ |
+| 10 | Full-stack цепочка (UI → API → DB) | ❌ | частично | ✅ |
 | 11 | CI golden graph | ✅ базово | ✅ | ✅ |
-| 12 | Monorepo boundaries | ❌ | частично | ✅ |
+| 12 | Monorepo boundaries | ❌ | частично | ❌ (v0.4+) |
 
 ---
 
@@ -186,6 +188,6 @@ ReactComponent:RegisterForm
 Проектирование demo-репозитория — **после v0.1** или перед v0.2.
 
 Зафиксировано заранее:
-- Kafka и RabbitMQ — **два отдельных** mini-demo (разная модель узлов).
-- React — только в demo для **v0.3**.
+- Kafka и RabbitMQ — **два отдельных** mini-demo в **v0.4+** (разная модель узлов).
+- React / Express / NestJS / GraphQL — demo и golden в **v0.3** (`fixtures/fullstack-slice/`).
 - Идентификаторы узлов — см. [NODE_IDS.md](NODE_IDS.md).

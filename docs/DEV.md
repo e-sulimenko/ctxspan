@@ -11,7 +11,7 @@
 | Что | Где |
 |-----|-----|
 | Текущий статус | [STATUS.md](STATUS.md) |
-| Scope версии | [V0.2.md](V0.2.md) (закрыта: [V0.1.md](V0.1.md)) |
+| Scope версии | [V0.3.md](V0.3.md) (закрыты: [V0.2.md](V0.2.md), [V0.1.md](V0.1.md)) |
 | Продукт и roadmap | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) |
 | Архитектура | [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) |
 | История изменений кода | git log / PR |
@@ -23,7 +23,7 @@
 ## Workflow сессии
 
 ```
-1. Прочитать AGENTS.md → STATUS.md → V0.2.md
+1. Прочитать AGENTS.md → STATUS.md → V0.3.md
 2. Взять одну задачу из STATUS → «Дальше»
 3. Реализовать минимальный diff
 4. cargo test / ctxspan check (когда есть)
@@ -73,17 +73,23 @@
 
 ## Definition of Done
 
-### v0.2 (текущая)
+### v0.3 (текущая)
 
 Задача считается выполненной, если:
 
-1. Соответствует scope [V0.2.md](V0.2.md) (не тянет v0.3+).
-2. `cargo build` и `cargo test` проходят; `ctxspan check fixtures/golden/v0.1-rust.json` — без регрессии.
+1. Соответствует scope [V0.3.md](V0.3.md) (не тянет v0.4+: Kafka, Prisma, Next.js, embeddings).
+2. `cargo build` и `cargo test` проходят; `ctxspan check` v0.1 и v0.2 goldens — без регрессии.
 3. Для extractors / graph — **unit + E2E** ([DEV.md § Тестирование](DEV.md#тестирование)); golden обновлён или добавлен ([GOLDEN_GRAPH.md](GOLDEN_GRAPH.md)).
 4. Id узлов по [NODE_IDS.md](NODE_IDS.md).
 5. [STATUS.md](STATUS.md) обновлён: задача отмечена, «Последняя сессия» и **«Dogfooding ctxspan»** заполнены.
 
-Релиз v0.2 — когда выполнен **весь** чеклист в [V0.2.md § «v0.2 готова»](V0.2.md#критерии-v02-готова).
+Релиз v0.3 — когда выполнен **весь** чеклист в [V0.3.md § «v0.3 готова»](V0.3.md#критерии-v03-готова).
+
+### v0.2 (закрыта как фаза)
+
+1. Соответствует scope [V0.2.md](V0.2.md).
+2. Регрессия: `ctxspan check fixtures/golden/v0.1-rust.json` и `v0.2-blast-radius.json`.
+3. Хвост US-1.2 (второй index < 5% wall-clock на крошечных fixture) **не** блокирует v0.3.
 
 ### v0.1 (закрыта)
 
@@ -102,7 +108,7 @@
 | Событие | Документ |
 |---------|----------|
 | Закончили задачу / сессию | **STATUS.md** |
-| Изменился scope версии | **V0.2.md** (или V0.x.md) |
+| Изменился scope версии | **V0.3.md** (или V0.x.md) |
 | Архитектурное решение | **KNOWLEDGE_BASE.md** (ADR) или `docs/adr/NNN-title.md` |
 | Новый extractor | **EXTRACTORS.md** + код |
 | Новый kind узла | **NODE_IDS.md** |
@@ -124,8 +130,12 @@ graph-ai/
     ctxspan-config/            # ctxspan.yaml
     ctxspan-extract-rust/      # v0.1 rust-core + v0.2 axum-routes
     ctxspan-mcp/               # v0.1 — rmcp
-    # v0.2+: ctxspan-extract-ts, -sql, -mongo, -env
-    # v0.3+: ctxspan-extract-express, -nestjs, -graphql, -react
+    ctxspan-extract-ts/          # v0.2 typescript-core; v0.3 http-client
+    ctxspan-extract-sql/         # v0.2
+    ctxspan-extract-mongo/       # v0.2
+    ctxspan-extract-env/         # v0.2
+    ctxspan-extract-express/     # v0.3 express-routes
+    # v0.3: ctxspan-extract-nestjs, -graphql, -react
   fixtures/
 ```
 
@@ -149,7 +159,7 @@ cargo run -p ctxspan -- --help
 | **Unit** | `cargo test -p ctxspan-core`, `-p ctxspan-extract-*`, … | Логика парсера, store, golden.check, ids |
 | **E2E (CLI)** | `crates/ctxspan/tests/*.rs` | Новый subcommand, index pipeline, регрессия fixture |
 | **Golden JSON** | `fixtures/golden/*.json` | Новые узлы/рёбра в графе — обновить или новый файл |
-| **Регрессия** | `regression.rs`, `golden*.rs` | Сводный smoke v0.1 + v0.2 subset |
+| **Регрессия** | `regression.rs`, `golden*.rs` | Сводный smoke v0.1 + v0.2 + v0.3 subset |
 
 ### E2E: изолированный `.ctxspan`
 
@@ -179,6 +189,7 @@ Fixture индексируется по **абсолютному пути**; `gr
 |----------|---------|
 | v0.1 regression | `ctxspan index fixtures/rust-mini --force && ctxspan check fixtures/golden/v0.1-rust.json` |
 | v0.2 sql subset | `ctxspan index fixtures/data-slice && ctxspan check fixtures/golden/v0.2-sql-migrations.json` |
+| v0.3 express subset | `ctxspan index fixtures/fullstack-slice && ctxspan check fixtures/golden/v0.3-express.json` |
 | Полная регрессия в CI | `cargo test -p ctxspan regression` |
 | Dogfooding | Локально index [mini-redis](https://github.com/tokio-rs/mini-redis), `.ctxspan/` в gitignore |
 | MCP | `ctxspan serve` + конфиг Cursor ([CONFIG.md](CONFIG.md)) |

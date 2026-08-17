@@ -101,7 +101,7 @@ ctxspan stats
 | `neighbors` | BFS вокруг символа — связанный код |
 | `blast_radius` | Что может задеть изменение column/collection/env (incoming, advisory) |
 | `env_usage` | Какой код читает env-переменную (имена, не значения) |
-| `route_to_data` | HTTP route → handler → READS/WRITES (Axum) |
+| `route_to_data` | HTTP route или GraphQL operation → handler → READS/WRITES (Axum v0.2; Express/NestJS/gql — v0.3) |
 | `stats` | Размер графа, проверка что index прошёл |
 
 Ответы — JSON (как CLI), лимит 50. На рёбрах (`blast_radius`, `route_to_data`, `neighbors`, `references`): `confidence` и `provenance.extractor` (имя extractor). `blast_radius` также отдаёт `advisory` и `partial: true` при обрезке. Не дублирует grep по тексту — только граф вызовов/импортов.
@@ -120,7 +120,8 @@ ctxspan stats
 index:
   incremental: true   # default; skip unchanged files on re-index
 
-# extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars, axum-routes]
+# extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars, axum-routes, express-routes]
+# v0.3: express-routes, nestjs-routes, graphql, react-components, http-client
 # mcp: { result_limit: 50 }
 ```
 
@@ -131,4 +132,6 @@ index:
 ## Связанные документы
 
 - [V0.1.md](V0.1.md)
+- [V0.2.md](V0.2.md)
+- [V0.3.md](V0.3.md)
 - [DEV.md](DEV.md)

@@ -9,6 +9,7 @@ use ctxspan_core::{
   DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, DEFAULT_ROUTE_TO_DATA_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
 use ctxspan_extract_env::EnvVarsExtractor;
+use ctxspan_extract_express::ExpressRoutesExtractor;
 use ctxspan_extract_mongo::MongoQueriesExtractor;
 use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
 use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
@@ -312,6 +313,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &PgQueriesExtractor,
       &MongoQueriesExtractor,
       &EnvVarsExtractor,
+      &ExpressRoutesExtractor,
     ],
     &graph_path,
     options,

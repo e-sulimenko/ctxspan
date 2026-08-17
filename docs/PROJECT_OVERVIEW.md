@@ -2,7 +2,7 @@
 
 > Полное описание проекта для людей, которые не знакомы с деталями разработки, но должны понять: что это, зачем нужно, какие преимущества даёт и как будет работать.
 >
-> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** идея и проектирование, код ещё не написан (до MVP).
+> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1 и v0.2 закрыты как фазы; текущий фокус — [v0.3](V0.3.md) (Express, NestJS, GraphQL, React).
 
 ---
 
@@ -1106,7 +1106,7 @@ topic:user.created
 | **React** | `react-components` | v0.3 | `component`, hooks; `RENDERS`, `USES_HOOK` |
 | **Express** | `express-routes` | v0.3 | `route:GET /path` `--HANDLES-->` handler |
 | **NestJS** | `nestjs-routes` | v0.3 | `@Controller` + `@Get/@Post` → `route` → handler |
-| **GraphQL** | `graphql` | v0.3 | `gql:Query.users`, `gql:Type.User`; `RESOLVES` → fn; связь с PG/Mongo |
+| **GraphQL** | `graphql` | v0.3 | `gql:Query.users`, `gql_type:User`; `RESOLVES` → fn; связь с PG/Mongo |
 
 Примеры связей:
 
@@ -1150,9 +1150,9 @@ MongoDB:
 
 ---
 
-### v0.1 — Rust, граф кода (текущий фокус)
+### v0.1 — Rust, граф кода
 
-**Цель:** рабочий граф Rust-кода + CLI + MCP для Cursor.
+**Цель:** рабочий граф Rust-кода + CLI + MCP для Cursor. **Статус:** закрыта ([V0.1.md](V0.1.md)).
 
 **Что входит:**
 - Команды: index, find, callers, callees, references, stats, serve, check
@@ -1182,10 +1182,12 @@ MongoDB:
 - **pg-queries** — `pool.query('SELECT ...')`, SQL-строки в Node/Rust коде → READS/WRITES
 - **mongodb-queries** — `collection('users')`, mongoose model → READS/WRITES на коллекции
 - **env-vars**
-- MCP tools: blast_radius, env_usage (route_to_data — частично, без HTTP до v0.3)
+- **axum-routes** — HANDLES; MCP: blast_radius, env_usage, route_to_data (Axum)
 - Инкрементальная индексация
 
 **Что не входит в v0.2:** React, Express, NestJS, GraphQL.
+
+**Статус:** закрыта как фаза — [V0.2.md](V0.2.md). Express HANDLES — v0.3.
 
 **Killer question v0.2:** «Что сломается, если удалить колонку `users.user_id` или поле в коллекции `users`?»
 
@@ -1193,18 +1195,19 @@ MongoDB:
 
 ### v0.3 — React + Express + NestJS + GraphQL
 
-**Цель:** full-stack на целевом стеке; цепочки REST/GraphQL → код → PostgreSQL/MongoDB → React.
+**Цель:** full-stack на целевом стеке; цепочки REST/GraphQL → код → PostgreSQL/MongoDB → React.  
+**Статус:** текущая фаза — [V0.3.md](V0.3.md).
 
 **Что добавляется:**
 - **react-components** — компоненты, hooks, JSX-дерево
 - **express-routes** — REST → handler
 - **nestjs-routes** — декораторы → handler
 - **graphql** — `.graphql` schema, `@Query`/`@Mutation`, Apollo/NestJS GraphQL → RESOLVES → fn
-- Связь UI → API (fetch/axios → route или gql operation)
-- Full-stack demo + golden graph
-- MCP: route_to_data для REST и GraphQL
+- **http-client** — fetch/axios → CALLS на seed `route` / `gql`
+- Full-stack fixture + golden graph
+- MCP: `route_to_data` для REST (Express/NestJS) и GraphQL
 
-**Оценка сроков:** +6–10 недель после v0.2 (четыре framework extractors).
+**Оценка сроков:** +6–10 недель после v0.2 (четыре framework extractors + http-client).
 
 ### v0.4+ — когда-нибудь
 
@@ -1249,13 +1252,14 @@ MongoDB:
 
 | Аспект | Статус |
 |--------|--------|
-| Документация | Готова для старта v0.1 |
-| Архитектурные решения (ADR) | Приняты |
-| Открытые вопросы | Закрыты (2025-06-26) |
-| Исходный код | Не написан |
-| MVP (v0.1) | Не начат |
+| Документация | v0.1–v0.3 scope в git; живой статус — [STATUS.md](STATUS.md) |
+| Архитектурные решения (ADR) | Приняты ([KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md)) |
+| Исходный код | v0.1 + v0.2 в workspace; v0.3 extractors — по [V0.3.md](V0.3.md) |
+| MVP (v0.1) | Закрыта |
+| Системный срез (v0.2) | Закрыта как фаза (хвост 5% index не блокирует) |
+| Full-stack (v0.3) | Документы готовы; реализация с express-routes |
 
-**Следующий шаг:** каркас CLI + `ctxspan.yaml` + tree-sitter Rust.
+**Следующий шаг:** [V0.3.md](V0.3.md) задача #1 — `ctxspan-extract-express`.
 
 ---
 
@@ -1266,7 +1270,8 @@ MongoDB:
 | [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) | Архитектура, roadmap, ADR |
 | [BACKGROUND.md](BACKGROUND.md) | Предыстория, граф vs RAG |
 | [V0.1.md](V0.1.md) | Scope v0.1 (закрыта) |
-| [V0.2.md](V0.2.md) | Scope v0.2, критерии готовности |
+| [V0.2.md](V0.2.md) | Scope v0.2 (закрыта как фаза) |
+| [V0.3.md](V0.3.md) | Scope v0.3, критерии готовности |
 | [USER_STORIES.md](USER_STORIES.md) | User stories по версиям |
 | [SCENARIOS.md](SCENARIOS.md) | Конкретные сценарии: запрос → ответ |
 | [EXTRACTORS.md](EXTRACTORS.md) | План извлекателей |

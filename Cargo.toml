@@ -9,6 +9,7 @@ members = [
     "crates/ctxspan-extract-ts",
     "crates/ctxspan-extract-mongo",
     "crates/ctxspan-extract-env",
+    "crates/ctxspan-extract-express",
     "crates/ctxspan-mcp",
 ]
 

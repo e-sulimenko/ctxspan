@@ -20,6 +20,7 @@ ctxspan-extract-sql = { path = "../ctxspan-extract-sql" }
 ctxspan-extract-ts = { path = "../ctxspan-extract-ts" }
 ctxspan-extract-mongo = { path = "../ctxspan-extract-mongo" }
 ctxspan-extract-env = { path = "../ctxspan-extract-env" }
+ctxspan-extract-express = { path = "../ctxspan-extract-express" }
 ctxspan-mcp = { path = "../ctxspan-mcp" }
 serde.workspace = true
 serde_json.workspace = true

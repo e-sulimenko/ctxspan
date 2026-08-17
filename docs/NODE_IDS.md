@@ -82,6 +82,8 @@ route:POST /api/users
 
 JSX без отдельного kind: связь `RENDERS` идёт между `component:*` узлами.
 
+Встроенные `useState` / `useEffect` **не обязаны** быть узлами в v0.3; custom hooks — да.
+
 ---
 
 ## API
@@ -92,7 +94,8 @@ JSX без отдельного kind: связь `RENDERS` идёт между `
 | `gql` | `OperationType.name` | `gql:Query.users`, `gql:Mutation.createUser` |
 | `gql_type` | `TypeName` | `gql_type:User` |
 
-REST: метод — uppercase. GraphQL (v0.3): `Query`, `Mutation`, `Subscription` + имя поля. OpenAPI-only — v0.4+.
+REST: метод — uppercase. GraphQL (v0.3): `Query`, `Mutation`, `Subscription` + имя поля. OpenAPI-only — v0.4+.  
+Kind типа схемы — **`gql_type`**, не `gql:Type.User`.
 
 ---
 
@@ -177,6 +180,18 @@ REST: метод — uppercase. GraphQL (v0.3): `Query`, `Mutation`, `Subscripti
 fn:server::create_user -[CALLS]-> fn:server::save_user
 column:public.users.user_id <-[WRITES]- fn:server::save_user
 ```
+
+### Рёбра v0.3 (новые kind)
+
+| kind | Направление | Пример |
+|------|-------------|--------|
+| `HANDLES` | route → fn | Express/NestJS, как Axum |
+| `RESOLVES` | gql operation → fn | `gql:Query.users --RESOLVES--> fn:…#users` |
+| `RENDERS` | component → component | `<UserCard />` в JSX родителя |
+| `USES_HOOK` | component → hook | `useAuth()` в компоненте |
+| `CALLS` | fn/component → route или gql | `fetch('/api/users')` / `axios.post` при совпадении с seed |
+
+`HANDLES` и `CALLS` уже есть в v0.1–v0.2; в v0.3 те же строки, новые концы рёбер.
 
 ---
 

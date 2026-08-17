@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-**v0.4+** — Prisma, TypeORM, Next.js, Kafka, Fastify, ClickHouse, …
+Scope текущей версии: [V0.3.md](V0.3.md). **v0.4+** — Prisma, TypeORM, Next.js, Kafka, Fastify, ClickHouse, …
 
 Общий trait (черновик):
 
@@ -128,11 +128,14 @@ trait Extractor {
 
 **Источники:**
 - `app.get('/users', getUsers)`, `router.post('/users', createUser)`
-- `express.Router()` chains
+- `router.route('/users').get(handler)` — path из `.route(литерал)`
+- middleware: последний identifier после path (`router.get('/users/:id', auth, getUser)`)
 
-**Уверенность:** 0.85+ для строкового литерала path + именованной функции
+**Уверенность:** 0.85+ (реализация 0.90) для строкового литерала path (начинается с `/`) + именованной функции в seed `fn:*`
 
-**Не видит:** `app.use(dynamicRouter)`, path из переменной.
+**Не видит:** `app.use(dynamicRouter)`, path из переменной, anonymous `(req, res) => {}`, `app.use` без HTTP-метода.
+
+Живёт в `ctxspan-extract-express` (`ExpressRoutesExtractor`), после typescript-core (нужен seed fn).
 
 ---
 
@@ -156,7 +159,7 @@ trait Extractor {
 
 ### graphql (v0.3, P0)
 
-**Узлы:** GraphQLOperation (`gql:Query.users`, `gql:Mutation.createUser`), GraphQLType (`gql:Type.User`)
+**Узлы:** GraphQLOperation (`gql:Query.users`, `gql:Mutation.createUser`), GraphQLType (`gql_type:User`)
 
 **Рёбра:**
 - RESOLVES (operation → resolver fn)
@@ -195,6 +198,24 @@ trait Extractor {
 - `component={UserCard}` — 0.5
 
 **Не видит:** HOC, render props без явного JSX-тега.
+
+---
+
+### http-client (v0.3, P0)
+
+**Узлы:** не создаёт новые; только рёбра на seed `route:*` / `gql:*`.
+
+**Рёбра:** CALLS (fn или `component` → route / gql operation)
+
+**Источники:**
+- `fetch('/api/users')`, `fetch('/api/users', { method: 'POST' })`
+- `axios.get/post/put/delete/patch('/api/users')`
+
+**Уверенность:** 0.6–0.8 если path литерал совпал с существующим `route` или именем операции `gql`.
+
+**Не видит:** шаблонные URL, клиенты из OpenAPI codegen, graphql-tag без seed-операции.
+
+Живёт в `ctxspan-extract-ts` (`HttpClientExtractor`), **после** express/nestjs/graphql в пайплайне.
 
 ---
 
@@ -248,7 +269,8 @@ trait Extractor {
 | 9 | nestjs-routes | v0.3 |
 | 10 | graphql | v0.3 |
 | 11 | react-components | v0.3 |
-| 12+ | см. таблицу v0.4+ | v0.4+ |
+| 12 | http-client | v0.3 |
+| 13+ | см. таблицу v0.4+ | v0.4+ |
 
 ---
 

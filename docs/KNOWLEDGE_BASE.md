@@ -183,8 +183,9 @@ CREATE TABLE edges (
 ### v0.3 — React + Express + NestJS + GraphQL
 
 - **react-components**, **express-routes**, **nestjs-routes**, **graphql** (schema + resolvers)
-- Связь UI → API (fetch/axios → REST или GraphQL operation)
-- Full-stack demo + golden graph на целевом стеке
+- **http-client** (fetch/axios → CALLS route/gql)
+- Full-stack fixture + golden graph на целевом стеке
+- Подробно: [V0.3.md](V0.3.md)
 
 ### v0.4+ — отложено
 
@@ -257,7 +258,7 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 ### ADR-007: Один repo — один graph (OQ-7)
 
-**Решение:** multi-repo откладываем до v0.3, конфиг `graph-ai.yaml`.
+**Решение:** multi-repo откладываем до **v0.4+** (в roadmap: monorepo multi-root). v0.3 — один repo / один graph, как v0.1–v0.2.
 
 ### ADR-008: Vertical slice (OQ-8)
 
