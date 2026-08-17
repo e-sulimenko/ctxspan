@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#5 N-10 drop**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#6 Rust impl fn id**
 
 ---
 
@@ -37,7 +37,7 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 
 ### Документация v0.3.1
 
-- [x] **[V0.3.1.md](V0.3.1.md)** — scope хвоста до v0.4, критерии «готово», порядок #1–#20
+- [x] **[V0.3.1.md](V0.3.1.md)** — scope хвоста до v0.4, критерии «готово», порядок #1–#21
 
 ### v0.3.1 — задача #1
 
@@ -63,6 +63,13 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] class method → `fn:file#Class.method` (не `#handle`)
 - [x] Unit + E2E `env-usage LOG_LEVEL` / `NODE_ENV`; constructor без fallback на модуль
 - [x] OSS: `env` **2**, READS **2**; `env-usage LOG_LEVEL` → `mod:src/providers/logger`; `NODE_ENV` → `Schema.handle`
+
+### v0.3.1 — задача #5
+
+- [x] Simple-name CALLS не резолвятся на `fn` из `impl` (`drop(x)` ≠ `Drop::drop`)
+- [x] Узел `fn` из impl остаётся; free `fn drop()` и `std::mem::drop` без регрессии
+- [x] Unit `prelude_drop_does_not_call_impl_drop` / `free_fn_drop_still_resolves`; `v0.1-rust.json` exit 0
+- [x] N-10 закрыт в OPEN_QUESTIONS
 
 ### v0.3 — задача #1
 
@@ -264,24 +271,25 @@ _Ничего._
 | 2 | MCP find: `id LIKE %#Name`; описание не «только Rust» | ✅ |
 | 3 | Express mount: `app.use('/user', router)` → `/user/roles` | ✅ |
 | 4 | env-vars: `process.env` на уровне модуля / class method | ✅ |
-| 5 | N-10: `drop()` не CALLS на `impl Drop` | |
-| 6 | Rust CALLS: method / `Type::method` (эвристика) | |
-| 7 | TS CALLS: `obj.foo()` / optional chaining | |
-| 8 | tsconfig `paths`: `@/…` → файл (без tsc) | |
-| 9 | Bare IMPORTS → `pkg:name` | |
-| 10 | TS EXTENDS / IMPLEMENTS | |
-| 11 | Nest `setGlobalPrefix(идентификатор)` если литерал рядом | |
-| 12 | GraphQL: Apollo `resolvers` map + `@Subscription` | |
-| 13 | React: `React.lazy`, `component={Cmp}` | |
-| 14 | Invalidation 2+ hop (re-export) | |
-| 15 | US-1.2: замер второго index; чинить только наш overhead | |
-| 16 | tsc / language service — только если #7–#9 мало | |
-| 17 | Semantic invalidation — spike / закрыть в доке | |
-| 18 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | |
-| 19 | OSS NestJS + умеренный React | |
-| 20 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
+| 5 | N-10: `drop()` не CALLS на `impl Drop` | ✅ |
+| 6 | Rust NODE_IDS: `fn` из `impl` ≠ free `fn` | |
+| 7 | Rust CALLS: method / `Type::method` (эвристика) | |
+| 8 | TS CALLS: `obj.foo()` / optional chaining | |
+| 9 | tsconfig `paths`: `@/…` → файл (без tsc) | |
+| 10 | Bare IMPORTS → `pkg:name` | |
+| 11 | TS EXTENDS / IMPLEMENTS | |
+| 12 | Nest `setGlobalPrefix(идентификатор)` если литерал рядом | |
+| 13 | GraphQL: Apollo `resolvers` map + `@Subscription` | |
+| 14 | React: `React.lazy`, `component={Cmp}` | |
+| 15 | Invalidation 2+ hop (re-export) | |
+| 16 | US-1.2: замер второго index; чинить только наш overhead | |
+| 17 | tsc / language service — только если #8–#10 мало | |
+| 18 | Semantic invalidation — spike / закрыть в доке | |
+| 19 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | |
+| 20 | OSS NestJS + умеренный React | |
+| 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 
-**Ближайшая задача:** #5 N-10 (`drop()` не CALLS на `impl Drop`). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #6 Rust NODE_IDS (`fn` из `impl` ≠ free `fn`). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -296,7 +304,7 @@ _Ничего._
 | sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries ✅ (#5) |
 | Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust ✅ (#7) |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
-| v0.1.1 backlog | N-10 drop(), Rust method calls — параллельно, не блокирует v0.2 |
+| v0.1.1 backlog | N-10 drop() ✅ v0.3.1 #5; impl fn id — #6; Rust method calls — #7 |
 | typescript-core backlog v0.3+ | Path aliases (`@/…`), bare package `IMPORTS` (`'pg'`), TS method calls (`obj.foo()`) — через tsc / language service; см. [V0.2.md](V0.2.md) |
 | v0.2 закрыта как фаза | #1–#12 done; хвост 5% / OQ-22 не блокируют v0.3; Express HANDLES = v0.3 |
 | Scope v0.3 | [V0.3.md](V0.3.md): Express, NestJS, GraphQL, React, fetch/axios → route/gql |
@@ -306,9 +314,11 @@ _Ничего._
 | react-components | PascalCase+JSX → component; custom useXxx → hook; RENDERS/USES_HOOK; html/`component={}`/built-in hooks — пропуск |
 | http-client | fetch/axios литерал → CALLS на seed route/gql; caller component предпочтительнее fn; шаблоны — пропуск |
 | golden fullstack | `v0.3-fullstack.json` = union слоёв + READS/WRITES; `blast_radius` колонки → RegisterForm (depth 3) |
-| Scope v0.3.1 | [V0.3.1.md](V0.3.1.md): хвост стека до v0.4; #16–#18 можно закрыть без кода; Prisma/Kafka/Next.js — нет |
+| Scope v0.3.1 | [V0.3.1.md](V0.3.1.md): хвост стека до v0.4; #17–#19 можно закрыть без кода; Prisma/Kafka/Next.js — нет |
 | find MCP | `%::name` / `%#name` / `%.name` (id и name); лимит 50; без LIKE ESCAPE; description не «только Rust» |
 | env module/class | `process.env` вне fn → `mod:`/`file:` seed; class method → `fn:file#Class.method`; constructor/field — не модуль |
+| N-10 drop | simple-name CALLS пропускают `fn` из `impl`; узел остаётся; free `fn drop` без регрессии |
+| Rust impl fn id | v0.3.1 #6: qualifier с Type, kind `fn`; не kind `method`; формат в NODE_IDS при коде |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -318,20 +328,21 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- v0.3.1 **#4 env module / class method**
-  - `process.env` на модуле → `mod:`; class method → `fn:file#Class.method`
-  - OSS `env-usage LOG_LEVEL` / `NODE_ENV`; ближайшая **#5 N-10 drop**
+- v0.3.1 scope: **#6 Rust impl fn id** (бывший хвост N-10 / dogfood)
+  - `fn` из `impl` и free `fn` сейчас один id — в чеклист до method CALLS
+  - бывшие #6–#20 сдвинуты в **#7–#21**; без кода теперь **#17–#19**
+  - ближайшая **#6** (NODE_IDS), затем #7 method CALLS
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
 | **Использован** | да |
-| **Этап** | оба |
-| **Index** | graph-ai `index --force` 109 files → 1205/1988; GeekyAnts `/tmp` 81 files → 529/600 (`env` 2, READS 2) |
-| **Tools** | MCP `find(enclosing_ts_reader_id)` → fn; `env_usage(JWT_SECRET)` → `verifyToken` + `.env.example`; CLI OSS `env-usage LOG_LEVEL` → `mod:src/providers/logger`; `NODE_ENV` → `Schema.handle` |
-| **Оценка** | удовлетворительно |
-| **Улучшить** | `LOG_LEVEL` нет в graph-ai (только OSS); `env-usage` reader на модуле — `mod`, не fn |
+| **Этап** | план |
+| **Index** | граф до #5 (MCP); `symbol_id` callers не показали `symbols.rs` — индекс устарел |
+| **Tools** | MCP `find(symbol_id)` → `fn:ctxspan-extract-rust::module::symbol_id`; `callers` → `resolve_simple_name`, `walk_mod` |
+| **Оценка** | частично |
+| **Улучшить** | один id на impl/free `fn` — теперь #6; callers неполные без reindex |
 
 ---
 
@@ -339,6 +350,8 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | v0.3.1: #6 Rust impl fn ≠ free fn id; бывшие #6–#20 → #7–#21 |
+| 2026-08-17 | v0.3.1 #5: N-10 drop() не CALLS на impl Drop |
 | 2026-08-17 | v0.3.1 #4: process.env на модуле и Class.method, GeekyAnts env-usage |
 | 2026-08-17 | v0.3.1 #3: Express mount prefix, GeekyAnts `GET /v0/user/roles` |
 | 2026-08-17 | v0.3.1 #2: find `%#Name` / `.method`, MCP description не «только Rust» |

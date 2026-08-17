@@ -37,6 +37,7 @@ impl Extractor for RustExtractor {
     let crates = cargo::discover_crates(&repo_root)?;
     let mut nodes = Vec::new();
     let mut edges = Vec::new();
+    let mut impl_fn_ids = HashSet::new();
 
     for relative in &ctx.files {
       if relative.extension().is_none_or(|ext| ext != "rs") {
@@ -97,6 +98,7 @@ impl Extractor for RustExtractor {
         &file_path,
         &mod_node_id,
       );
+      impl_fn_ids.extend(symbols.impl_fn_ids);
       for node in symbols.nodes {
         push_node(&mut nodes, node);
       }
@@ -157,7 +159,7 @@ impl Extractor for RustExtractor {
       .cloned()
       .chain(edges.iter().cloned())
       .collect();
-    let call_index = CallIndex::build(&call_nodes, &call_edges);
+    let call_index = CallIndex::build(&call_nodes, &call_edges, impl_fn_ids);
 
     for relative in &ctx.files {
       if relative.extension().is_none_or(|ext| ext != "rs") {
@@ -331,6 +333,38 @@ mod tests {
   fn external_call_creates_no_edge() {
     let result = extract_repo(&[("src/lib.rs", "fn a() { std::mem::drop(1); }")]);
     assert!(!result.edges.iter().any(|e| e.kind == "CALLS"));
+  }
+
+  #[test]
+  fn prelude_drop_does_not_call_impl_drop() {
+    let result = extract_repo(&[(
+      "src/lib.rs",
+      "struct G;\nimpl Drop for G { fn drop(&mut self) {} }\nfn uses_drop() { drop(G); }",
+    )]);
+    assert!(result.nodes.iter().any(|n| n.id == "fn:demo::drop"));
+    assert!(result.nodes.iter().any(|n| n.kind == "impl"));
+    assert!(!result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:demo::uses_drop" && e.dst == "fn:demo::drop" }));
+  }
+
+  #[test]
+  fn free_fn_drop_still_resolves() {
+    let result = extract_repo(&[("src/lib.rs", "fn drop() {}\nfn uses_drop() { drop(); }")]);
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:demo::uses_drop" && e.dst == "fn:demo::drop" }));
+  }
+
+  #[test]
+  fn free_fn_helper_still_resolves() {
+    let result = extract_repo(&[("src/lib.rs", "fn helper() {}\nfn uses() { helper(); }")]);
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:demo::uses" && e.dst == "fn:demo::helper" }));
   }
 
   #[test]

@@ -143,8 +143,6 @@ Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 - **sqlx macros** (`sqlx::query!`) — v0.4+; SQL **literals** in `.rs` / `.ts` are indexed.
 - **Env** — names only, never values; `.env` is not indexed. Module-level `process.env` → `mod:`/`file:`; class method → `fn:file#Class.method`.
 - **blast_radius** — static analysis; dynamic SQL and ORM magic may be missing.
-- Known Rust CALLS issue: `drop()` may resolve to `Drop::drop` — [N-10](docs/OPEN_QUESTIONS.md#n-10-calls--drop-ложно-матчится-на-dropdrop--v011).
-
 ## License
 
 Licensed under **MIT OR Apache-2.0** at your option.

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use ctxspan_core::{Edge, Node};
 use tree_sitter::{Node as TsNode, Tree};
 
@@ -8,6 +10,7 @@ pub const CONFIDENCE: f32 = 0.95;
 pub struct SymbolExtract {
   pub nodes: Vec<Node>,
   pub edges: Vec<Edge>,
+  pub impl_fn_ids: HashSet<String>,
 }
 
 pub fn extract_symbols(
@@ -21,6 +24,7 @@ pub fn extract_symbols(
   let mut out = SymbolExtract {
     nodes: Vec::new(),
     edges: Vec::new(),
+    impl_fn_ids: HashSet::new(),
   };
   walk_node(
     tree.root_node(),
@@ -30,6 +34,7 @@ pub fn extract_symbols(
     file_path,
     parent_mod_id,
     mod_segments,
+    false,
     &mut out,
   );
   out
@@ -43,11 +48,13 @@ fn walk_node(
   file_path: &str,
   parent_mod_id: &str,
   current_mod_segments: &[String],
+  in_impl: bool,
   out: &mut SymbolExtract,
 ) {
   match node.kind() {
     "function_item" => {
       if let Some(name) = field_name(node, source, "name") {
+        let id = symbol_id("fn", crate_name, current_mod_segments, &name);
         push_symbol(
           out,
           "fn",
@@ -57,6 +64,9 @@ fn walk_node(
           file_path,
           parent_mod_id,
         );
+        if in_impl {
+          out.impl_fn_ids.insert(id);
+        }
       }
     }
     "struct_item" => {
@@ -134,6 +144,7 @@ fn walk_node(
             file_path,
             &child_mod_id,
             &child_mod,
+            in_impl,
             out,
           );
         }
@@ -156,6 +167,7 @@ fn walk_node(
       file_path,
       parent_mod_id,
       current_mod_segments,
+      in_impl || node.kind() == "impl_item",
       out,
     );
   }
@@ -244,5 +256,14 @@ mod tests {
       .edges
       .iter()
       .any(|e| { e.kind == "DEFINES" && e.src == "mod:demo" && e.dst == "fn:demo::greet" }));
+  }
+
+  #[test]
+  fn records_impl_method_fn_ids() {
+    let source = "struct G;\nimpl Drop for G { fn drop(&mut self) {} }\nfn uses() {}";
+    let tree = parse::parse_source(source).unwrap();
+    let out = extract_symbols(source, &tree, "demo", &[], "src/lib.rs", "mod:demo");
+    assert!(out.impl_fn_ids.contains("fn:demo::drop"));
+    assert!(!out.impl_fn_ids.contains("fn:demo::uses"));
   }
 }

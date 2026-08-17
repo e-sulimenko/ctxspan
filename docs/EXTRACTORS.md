@@ -30,7 +30,7 @@ trait Extractor {
 - CALLS (прямой вызов `foo()`) — 0.85–0.95
 - CALLS через trait / макрос — 0.3–0.6 или пропуск
 
-**Ограничения:** `macro_rules!`, `include!`, trait objects, `dyn`, async trait.
+**Ограничения:** `macro_rules!`, `include!`, trait objects, `dyn`, async trait. Simple-name CALLS (`foo()`, `drop(x)`) не резолвятся на `fn` из `impl` (N-10); method `S.m()` / `Type::method` — пропуск (#7). Id impl-метода совпадает с free `fn` до #6.
 
 ---
 

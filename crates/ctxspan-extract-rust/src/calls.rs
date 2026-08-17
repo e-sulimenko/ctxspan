@@ -13,11 +13,12 @@ pub const CONFIDENCE_IMPORT: f32 = 0.85;
 #[derive(Debug, Clone)]
 pub struct CallIndex {
   known_fn_ids: HashSet<String>,
+  impl_fn_ids: HashSet<String>,
   imports_by_mod: HashMap<String, Vec<String>>,
 }
 
 impl CallIndex {
-  pub fn build(nodes: &[ctxspan_core::Node], edges: &[Edge]) -> Self {
+  pub fn build(nodes: &[ctxspan_core::Node], edges: &[Edge], impl_fn_ids: HashSet<String>) -> Self {
     let known_fn_ids = nodes
       .iter()
       .filter(|n| n.kind == "fn")
@@ -34,6 +35,7 @@ impl CallIndex {
 
     Self {
       known_fn_ids,
+      impl_fn_ids,
       imports_by_mod,
     }
   }
@@ -224,7 +226,7 @@ fn resolve_simple_name(
   index: &CallIndex,
 ) -> Option<(String, f32)> {
   let same_mod = symbol_id("fn", crate_name, mod_segments, name);
-  if index.known_fn_ids.contains(&same_mod) {
+  if index.known_fn_ids.contains(&same_mod) && !index.impl_fn_ids.contains(&same_mod) {
     return Some((same_mod, CONFIDENCE_SAME_MOD));
   }
 
@@ -329,7 +331,7 @@ mod tests {
   use ctxspan_core::Node;
 
   fn index_from(nodes: &[Node], edges: &[Edge]) -> CallIndex {
-    CallIndex::build(nodes, edges)
+    CallIndex::build(nodes, edges, HashSet::new())
   }
 
   #[test]
