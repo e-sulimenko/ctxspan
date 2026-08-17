@@ -137,7 +137,7 @@ Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 
 ## Limitations
 
-- **CALLS** — free functions and import paths; method calls and macros are skipped (Rust and TS).
+- **CALLS** — Rust: free fn, import/path, unique method/`Type::method` → `Type.method`; macros skipped. TS method calls skipped (#8).
 - **Express** — `app.use('/prefix', router)` / `router.use` склеивает литеральный prefix с `router.get` (default export + relative import). Anonymous last handler, `use(fn)` без path, named re-export Router — skipped.
 - **http-client** — string literal URL only; template strings and OpenAPI-generated clients are skipped.
 - **sqlx macros** (`sqlx::query!`) — v0.4+; SQL **literals** in `.rs` / `.ts` are indexed.

@@ -71,6 +71,12 @@
       "min_confidence": 0.85
     },
     {
+      "src": "fn:rust_mini::negative_method",
+      "dst": "fn:rust_mini::S.m",
+      "kind": "CALLS",
+      "min_confidence": 0.85
+    },
+    {
       "src": "mod:rust_mini",
       "dst": "mod:rust_mini::child",
       "kind": "IMPORTS",

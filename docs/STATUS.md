@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#7 Rust method CALLS**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#8 TS method CALLS**
 
 ---
 
@@ -37,7 +37,7 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 
 ### Документация v0.3.1
 
-- [x] **[V0.3.1.md](V0.3.1.md)** — scope хвоста до v0.4, критерии «готово», порядок #1–#21
+- [x] **[V0.3.1.md](V0.3.1.md)** — scope хвоста до v0.4, критерии «готово», порядок #1–#22
 
 ### v0.3.1 — задача #1
 
@@ -77,6 +77,12 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] Free `fn drop` и `impl Drop { fn drop }` — разные id; `drop(G)` без CALLS на `G.drop`
 - [x] CALLS из тела метода: src `fn:demo::S.m`; golden `fn:rust_mini::S.m`
 - [x] NODE_IDS зафиксирован; trait в id нет
+
+### v0.3.1 — задача #7
+
+- [x] Unique `recv.m()` / `Type::method` → CALLS на `fn:…::Type.method` (confidence 0.85)
+- [x] Два типа с одним именем метода → нет ребра; free path / `std::mem::drop` без регрессии
+- [x] Golden `negative_method` → `S.m`; `v0.1-rust.json` exit 0
 
 ### v0.3 — задача #1
 
@@ -280,7 +286,7 @@ _Ничего._
 | 4 | env-vars: `process.env` на уровне модуля / class method | ✅ |
 | 5 | N-10: `drop()` не CALLS на `impl Drop` | ✅ |
 | 6 | Rust NODE_IDS: `fn` из `impl` ≠ free `fn` | ✅ |
-| 7 | Rust CALLS: method / `Type::method` (эвристика) | |
+| 7 | Rust CALLS: method / `Type::method` (эвристика) | ✅ |
 | 8 | TS CALLS: `obj.foo()` / optional chaining | |
 | 9 | tsconfig `paths`: `@/…` → файл (без tsc) | |
 | 10 | Bare IMPORTS → `pkg:name` | |
@@ -295,8 +301,9 @@ _Ничего._
 | 19 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | |
 | 20 | OSS NestJS + умеренный React | |
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
+| 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #7 Rust CALLS method / `Type::method`. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #8 TS CALLS `obj.foo()` / optional chaining. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -311,7 +318,7 @@ _Ничего._
 | sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries ✅ (#5) |
 | Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust ✅ (#7) |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
-| v0.1.1 backlog | N-10 drop() ✅ v0.3.1 #5; impl fn id ✅ #6; Rust method calls — #7 |
+| v0.1.1 backlog | N-10 drop() ✅ #5; impl fn id ✅ #6; Rust method CALLS ✅ #7 |
 | typescript-core backlog v0.3+ | Path aliases (`@/…`), bare package `IMPORTS` (`'pg'`), TS method calls (`obj.foo()`) — через tsc / language service; см. [V0.2.md](V0.2.md) |
 | v0.2 закрыта как фаза | #1–#12 done; хвост 5% / OQ-22 не блокируют v0.3; Express HANDLES = v0.3 |
 | Scope v0.3 | [V0.3.md](V0.3.md): Express, NestJS, GraphQL, React, fetch/axios → route/gql |
@@ -326,6 +333,7 @@ _Ничего._
 | env module/class | `process.env` вне fn → `mod:`/`file:` seed; class method → `fn:file#Class.method`; constructor/field — не модуль |
 | N-10 drop | simple-name CALLS пропускают `fn` из `impl`; узел остаётся; free `fn drop` без регрессии |
 | Rust impl fn id | `fn:crate::mod::Type.method`; kind `fn`; trait не в id; `find drop` → `%.drop` |
+| Rust method CALLS | unique `.m` / `Type::method` на `impl_fn_ids`; неоднозначно → нет ребра; 0.85 |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -335,10 +343,10 @@ _Ничего._
 
 **Дата:** 2026-08-18
 
-- v0.3.1 **#6 Rust impl fn id**
-  - `impl G { fn drop }` → `fn:demo::G.drop` / name `G.drop`; free `fn drop` без изменения
-  - golden `fn:rust_mini::S.m`; CALLS из метода с src `S.m`
-  - ближайшая **#7 Rust method CALLS**
+- v0.3.1 **#7 Rust method CALLS**
+  - unique `S.m()` / `S::m()` → `fn:…::S.m`; два `fn m` → нет ребра
+  - golden `negative_method` → `S.m`
+  - dogfood: поле **Рекомендации**; MCP перепроверён (граф до #6/#7); UX → **#22**; ближайшая **#8**
 
 ### Dogfooding ctxspan
 
@@ -346,10 +354,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | граф до #6 (MCP) |
-| **Tools** | MCP `find(walk_mod)` → `fn:ctxspan-extract-rust::calls::walk_mod`; `callers` → `extract_calls` + self |
+| **Index** | MCP-граф до #7 (без method CALLS в индексе) |
+| **Tools** | `find(parse_callee)` → rust `calls::parse_callee`; `callers` → `resolve_call_target`; `find(resolve_call_target)` → rust+ts; `callers(resolve_call_target)` → `walk_function_body` |
 | **Оценка** | удовлетворительно |
-| **Улучшить** | индекс без `Type.method` пока не `ctxspan index`; `find drop` на impl-методе не проверяли на живом графе |
+| **Улучшить** | перепроверил MCP 2026-08-18: `find S.m` и `fn:rust_mini::S.m` — пусто; `find m` → **`fn:rust_mini::m`** (id до #6); `callees(negative_method)` / `callers(m)` — **[]** (нет CALLS #7). `stats` 1216/2011, возраста индекса нет |
+| **Рекомендации** | (1) `stats`: возраст индекса / warning если граф старше файлов. (2) `callers`/`callees`: `confidence` в ответе (эвристика 0.85 vs path 0.95). (3) `find` явно `Type.method` vs free `fn`. → **v0.3.1 #22** / [N-9](OPEN_QUESTIONS.md#n-9-mcp-agent-ux-post-v01) |
 
 ---
 
@@ -357,6 +366,8 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-18 | v0.3.1 #22: MCP UX stats age / callers confidence / find Type.method (dogfood) |
+| 2026-08-18 | v0.3.1 #7: unique Rust method CALLS; dogfood Рекомендации |
 | 2026-08-18 | v0.3.1 #6: impl fn id `Type.method`, golden `S.m` |
 | 2026-08-17 | v0.3.1: #6 Rust impl fn ≠ free fn id; бывшие #6–#20 → #7–#21 |
 | 2026-08-17 | v0.3.1 #5: N-10 drop() не CALLS на impl Drop |

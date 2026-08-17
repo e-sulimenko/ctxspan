@@ -393,12 +393,36 @@ mod tests {
   }
 
   #[test]
-  fn method_call_creates_no_edge() {
+  fn unique_method_call_resolves() {
     let result = extract_repo(&[(
       "src/lib.rs",
       "struct S;\nimpl S { fn m(&self) {} }\nfn a() { S.m(); }",
     )]);
     assert!(result.nodes.iter().any(|n| n.id == "fn:demo::S.m"));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::S.m" }));
+  }
+
+  #[test]
+  fn unique_ufcs_method_call_resolves() {
+    let result = extract_repo(&[(
+      "src/lib.rs",
+      "struct S;\nimpl S { fn m() {} }\nfn a() { S::m(); }",
+    )]);
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::S.m" }));
+  }
+
+  #[test]
+  fn ambiguous_method_name_creates_no_edge() {
+    let result = extract_repo(&[(
+      "src/lib.rs",
+      "struct S;\nimpl S { fn m(&self) {} }\nstruct T;\nimpl T { fn m(&self) {} }\nfn a() { S.m(); }",
+    )]);
     assert!(!result.edges.iter().any(|e| e.kind == "CALLS"));
   }
 

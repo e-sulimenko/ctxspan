@@ -417,6 +417,9 @@ v0.1 API зафиксирован (6 tools, JSON как CLI). Подсказки
 | **User Rules (глобально)** | Подсказка в настройках Cursor для всех репо с ctxspan |
 | **`index` / `check` как MCP tools** | Индекс и golden из агента без shell |
 | **Авто-discovery конфига** | Обход вверх от `cwd` или env `CTXSPAN_CONFIG` (обход бага Cursor `cwd`) |
+| **`stats` возраст индекса** | Агент видит, что граф старше файлов, без догадки «надо index + reload» |
+| **`callers`/`callees` + confidence** | Эвристика 0.85 vs path 0.95; сейчас только id/name/path |
+| **`find`: Type.method vs free fn** | В выдаче явно `name`/`id` impl-метода (`S.m`), не только короткий `m` |
 
 Связано: [CONFIG.md](CONFIG.md) § MCP, [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-).
 
@@ -430,6 +433,6 @@ v0.1 API зафиксирован (6 tools, JSON как CLI). Подсказки
 
 **Решение:** исключить `fn` из `impl_item` как targets simple-name CALLS. Узел `fn` остаётся в графе (`find drop` ок). Нет unique import → нет ребра (prelude `drop` внешний). Free `fn drop()` в том же модуле и path-вызовы (`std::mem::drop`, `crate::foo`) без изменений.
 
-**Остаток:** method `S.m()` / `Type::method` CALLS — [v0.3.1 #7](V0.3.1.md). Id impl-метода: `Type.method` (#6).
+Id impl-метода: `Type.method` (#6). Method / UFCS CALLS — unique-name (#7).
 
 Отклонено: whitelist std intrinsics; rust-analyzer ([OQ-5](#oq-5-как-разрешать-ссылки-и-вызовы-в-коде-)).

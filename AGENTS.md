@@ -99,7 +99,7 @@ cargo run -p ctxspan -- serve   # MCP stdio
 7. **Имена узлов** — строго [docs/NODE_IDS.md](docs/NODE_IDS.md) (`kind:qualifier`).
 8. **Тесты** — unit в crate **+** E2E в `crates/ctxspan/tests/` при изменении index/CLI/extractors; golden JSON при новых узлах/рёбрах. См. [docs/DEV.md § Тестирование](docs/DEV.md#тестирование).
 9. **Язык общения с пользователем** — русский, если он пишет по-русски.
-10. **Dogfooding ctxspan** — в конце сессии (и в ответе пользователю при плане/реализации) кратко отчитаться об использовании MCP **ctxspan**: см. [docs/DEV.md § Dogfooding ctxspan](docs/DEV.md#dogfooding-ctxspan-mcp) и блок в [STATUS.md](docs/STATUS.md).
+10. **Dogfooding ctxspan** — в конце сессии отчитаться об MCP: [DEV.md § Dogfooding](docs/DEV.md#dogfooding-ctxspan-mcp). Обязательно поля **Улучшить** (эта задача) и **Рекомендации** (чего хотелось бы от продукта, чего ещё нет).
 
 ---
 

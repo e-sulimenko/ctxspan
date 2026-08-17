@@ -44,6 +44,7 @@ impl CallIndex {
 #[derive(Debug, Clone)]
 enum Callee {
   Simple(String),
+  Method(String),
   Path {
     prefix: Option<String>,
     segments: Vec<String>,
@@ -223,6 +224,7 @@ fn resolve_call_target(
     Callee::Simple(name) => {
       resolve_simple_name(&name, crate_name, mod_segments, mod_node_id, index)
     }
+    Callee::Method(name) => unique_impl_method(index, &name),
     Callee::Path { prefix, segments } => {
       let is_explicit = matches!(
         prefix.as_deref(),
@@ -292,8 +294,44 @@ fn resolve_path_call(
 
   match fn_targets.len() {
     1 => Some((fn_targets[0].clone(), confidence)),
+    n if n > 1 => None,
+    _ => unique_impl_type_method(index, &resolved),
+  }
+}
+
+fn unique_impl_method(index: &CallIndex, method: &str) -> Option<(String, f32)> {
+  let hits: Vec<&String> = index
+    .impl_fn_ids
+    .iter()
+    .filter(|id| impl_fn_method_name(id) == Some(method))
+    .collect();
+  match hits.len() {
+    1 => Some((hits[0].clone(), CONFIDENCE_IMPORT)),
     _ => None,
   }
+}
+
+fn unique_impl_type_method(index: &CallIndex, resolved: &[String]) -> Option<(String, f32)> {
+  if resolved.len() < 2 {
+    return None;
+  }
+  let method = resolved.last()?;
+  let ty = resolved.get(resolved.len() - 2)?;
+  let qual = format!("{ty}.{method}");
+  let hits: Vec<&String> = index
+    .impl_fn_ids
+    .iter()
+    .filter(|id| id.rsplit("::").next() == Some(qual.as_str()))
+    .collect();
+  match hits.len() {
+    1 => Some((hits[0].clone(), CONFIDENCE_IMPORT)),
+    _ => None,
+  }
+}
+
+fn impl_fn_method_name(fn_id: &str) -> Option<&str> {
+  let last = fn_id.rsplit("::").next()?;
+  last.rsplit_once('.').map(|(_, method)| method)
 }
 
 fn fn_name_matches(fn_id: &str, name: &str) -> bool {
@@ -303,7 +341,16 @@ fn fn_name_matches(fn_id: &str, name: &str) -> bool {
 fn parse_callee(node: TsNode, source: &str) -> Option<Callee> {
   match node.kind() {
     "identifier" => Some(Callee::Simple(node_text(node, source))),
-    "field_expression" | "macro_invocation" => None,
+    "macro_invocation" => None,
+    "field_expression" => {
+      let field = node.child_by_field_name("field")?;
+      let name = node_text(field, source);
+      if name.is_empty() {
+        None
+      } else {
+        Some(Callee::Method(name))
+      }
+    }
     "scoped_identifier" => {
       let path = node.child_by_field_name("path")?;
       let name = node.child_by_field_name("name")?;
