@@ -3,9 +3,9 @@
 > **Живой документ.** Обновлять в конце каждой сессии разработки (человеком или агентом).  
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
-**Обновлено:** 2026-07-31  
+**Обновлено:** 2026-08-17  
 **Текущая версия:** v0.2  
-**Фаза:** v0.2 — реализация (#6 закрыта; следующая #7)
+**Фаза:** v0.2 — реализация (#7 закрыта; следующая #8)
 
 ---
 
@@ -75,6 +75,14 @@
 - [x] `fixtures/data-slice/` + `.env.example`, `src/config/auth.ts` + golden **`v0.2-env.json`**
 - [x] Unit + E2E: `env_vars.rs`, `golden_data_slice_env.rs`
 
+### v0.2 — задача #7
+
+- [x] `AxumRoutesExtractor` (`axum-routes`) в `ctxspan-extract-rust`
+- [x] `.route("/path", get|post|put|delete|patch(handler))` → узел `route:METHOD path`, ребро HANDLES → seed `fn:*`
+- [x] CLI: 7 extractors (axum-routes сразу после rust-core)
+- [x] `fixtures/data-slice/` + `Cargo.toml` / `src/main.rs` + golden **`v0.2-axum.json`**
+- [x] Unit + E2E: `axum.rs`, `axum_routes.rs`, `golden_data_slice_axum.rs`
+
 ### Документация v0.2
 
 - [x] **[V0.2.md](V0.2.md)** — scope, критерии «готово», порядок работ (стиль v0.1)
@@ -98,14 +106,14 @@ _Ничего._
 | 4 | `ctxspan-extract-ts`: typescript-core | ✅ |
 | 5 | pg-queries + `ctxspan-extract-mongo` | ✅ |
 | 6 | `ctxspan-extract-env` | ✅ |
-| 7 | Axum HANDLES (route → fn) | ⬜ |
+| 7 | Axum HANDLES (route → fn) | ✅ |
 | 8 | `blast_radius` — core + CLI + MCP | ⬜ |
 | 9 | `env_usage` + `route_to_data` — CLI + MCP | ⬜ |
 | 10 | Golden `v0.2-blast-radius.json` + check | ⬜ |
 | 11 | Confidence/provenance в Query API | ⬜ |
 | 12 | Dogfooding OSS + README | ⬜ |
 
-**Ближайшая задача:** #7 — Axum HANDLES (route → fn). Scope: [V0.2.md](V0.2.md).
+**Ближайшая задача:** #8 — `blast_radius` (core BFS + CLI + MCP). Scope: [V0.2.md](V0.2.md).
 
 ---
 
@@ -118,7 +126,7 @@ _Ничего._
 | Incremental | BLAKE3 hash; schema v2; invalidation 1 hop (CALLS/IMPORTS → dependents) |
 | Incremental backlog v0.3+ | Транзитивная invalidation (re-export chains); семантика (сигнатура без rename) |
 | sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries ✅ (#5) |
-| Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust (#7) |
+| Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust ✅ (#7) |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
 | v0.1.1 backlog | N-10 drop(), Rust method calls — параллельно, не блокирует v0.2 |
 | typescript-core backlog v0.3+ | Path aliases (`@/…`), bare package `IMPORTS` (`'pg'`), TS method calls (`obj.foo()`) — через tsc / language service; см. [V0.2.md](V0.2.md) |
@@ -130,13 +138,12 @@ _Ничего._
 
 ## Последняя сессия
 
-**Дата:** 2026-07-31
+**Дата:** 2026-08-17
 
-- Задача #6: `ctxspan-extract-env` (env-vars)
-  - `discover::env_example_files`, `EnvVarsExtractor`
-  - READS: `process.env.*` (TS), `std::env::var` / `env::var` (Rust)
-  - DOCUMENTS: `.env.example` → `env:*`
-  - `fixtures/data-slice` + `v0.2-env.json` + E2E
+- Задача #7: Axum HANDLES (route → fn)
+  - `AxumRoutesExtractor` (`axum-routes`) в `ctxspan-extract-rust`
+  - `.route(path, method(handler))` → `route:*` + HANDLES на seed `fn:*`
+  - `fixtures/data-slice` + `v0.2-axum.json` + E2E
   - `cargo test --workspace` зелёный
 
 ### Dogfooding ctxspan
@@ -144,11 +151,11 @@ _Ничего._
 | Поле | Значение |
 |------|----------|
 | **Использован** | частично |
-| **Этап** | реализация #6 + `index` |
-| **Index** | `cargo run -p ctxspan -- index .` → 17 indexed / 56 skipped, 734 nodes, 1180 edges |
-| **Tools** | `stats`, `find("EnvVarsExtractor")` — MCP без reload, старый граф (23 nodes, без `env`) |
-| **Оценка** | index обновлён локально; для MCP нужен reload после `index` |
-| **Улучшить** | На #7: после reload проверить `find("EnvVarsExtractor")`, `callers` на `indexer::plan` |
+| **Этап** | план + реализация #7 |
+| **Index** | `cargo run -p ctxspan -- index .` → 46 indexed / 31 skipped, 779 nodes, 1244 edges |
+| **Tools** | `stats`, `find("AxumRoutesExtractor")`, `find("Extractor")` |
+| **Оценка** | MCP без reload (23 nodes); index локально обновлён; реализация по Read |
+| **Улучшить** | reload MCP; `find("AxumRoutesExtractor")`, `callers` на `indexer::run` |
 
 ---
 
@@ -156,6 +163,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | #7: axum-routes HANDLES, v0.2-axum golden, data-slice Axum stub |
 | 2026-07-31 | #6: ctxspan-extract-env, v0.2-env golden, discover env_example_files |
 | 2026-07-31 | Backlog v0.3+: TS path aliases, bare IMPORTS, method calls |
 | 2026-07-31 | #4: ctxspan-extract-ts (typescript-core) + discover + E2E |

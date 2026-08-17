@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ctxspan_config::{default_config_path, Config};
 use ctxspan_core::{indexer, GraphStore, IndexOptions};
 use ctxspan_extract_mongo::MongoQueriesExtractor;
-use ctxspan_extract_rust::RustExtractor;
+use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
 use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
 use ctxspan_extract_ts::TypeScriptExtractor;
 
@@ -32,6 +32,7 @@ fn write(path: &Path, content: &str) {
 
 const EXTRACTORS: &[&dyn ctxspan_core::Extractor] = &[
   &RustExtractor,
+  &AxumRoutesExtractor,
   &SqlMigrationsExtractor,
   &TypeScriptExtractor,
   &PgQueriesExtractor,
@@ -61,7 +62,12 @@ fn index_mongo_query_reads_collection() {
     .edges_out("fn:src/db/mongo.ts#findUser", "READS")
     .unwrap();
   assert!(reads.iter().any(|(edge, _)| edge.dst == "collection:users"));
-  assert!(store.count_edges_by_source_extractor("mongodb-queries").unwrap() > 0);
+  assert!(
+    store
+      .count_edges_by_source_extractor("mongodb-queries")
+      .unwrap()
+      > 0
+  );
 
   let _ = fs::remove_dir_all(&root);
 }

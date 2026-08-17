@@ -1,9 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
-use ctxspan_core::{
-  GraphSession, DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH,
-};
+use ctxspan_core::{GraphSession, DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH};
 use rmcp::{
   handler::server::wrapper::Parameters, schemars, tool, tool_handler, tool_router, ServerHandler,
   ServiceExt,
@@ -57,7 +55,10 @@ impl CtxspanServer {
   #[tool(
     description = "Find Rust symbols by short name or node id (e.g. fn:crate::foo). Use before callers/callees when the exact id is unknown."
   )]
-  fn find(&self, Parameters(NameParams { name }): Parameters<NameParams>) -> Result<String, String> {
+  fn find(
+    &self,
+    Parameters(NameParams { name }): Parameters<NameParams>,
+  ) -> Result<String, String> {
     self.with_session(|session| {
       let response = session.find(&name, DEFAULT_LIMIT)?;
       Ok(serde_json::to_string(&response)?)
@@ -115,7 +116,9 @@ impl CtxspanServer {
     }): Parameters<NeighborsParams>,
   ) -> Result<String, String> {
     if depth > MAX_NEIGHBORS_DEPTH {
-      return Err(format!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}"));
+      return Err(format!(
+        "depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}"
+      ));
     }
     self.with_session(|session| {
       let response = session.neighbors(&name, depth, edge_kinds, DEFAULT_LIMIT)?;

@@ -115,8 +115,8 @@ impl GraphQuery {
         path.display()
       );
     }
-    let store = GraphStore::open(path)
-      .with_context(|| format!("open graph database {}", path.display()))?;
+    let store =
+      GraphStore::open(path).with_context(|| format!("open graph database {}", path.display()))?;
     Ok(Self { store })
   }
 
@@ -184,10 +184,7 @@ impl GraphQuery {
         .collect(),
       _ => Vec::new(),
     };
-    Ok(ReferencesResponse {
-      symbol,
-      references,
-    })
+    Ok(ReferencesResponse { symbol, references })
   }
 
   pub fn stats(&self) -> Result<StatsResponse> {
@@ -469,18 +466,11 @@ mod tests {
     let (path, query) = setup_query();
 
     let refs = query.references("a", DEFAULT_LIMIT).unwrap();
-    assert!(
-      refs
-        .references
-        .iter()
-        .all(|r| r.edge_kind != "DEFINES")
-    );
-    assert!(
-      refs
-        .references
-        .iter()
-        .any(|r| r.edge_kind == "CALLS" && r.direction == "out")
-    );
+    assert!(refs.references.iter().all(|r| r.edge_kind != "DEFINES"));
+    assert!(refs
+      .references
+      .iter()
+      .any(|r| r.edge_kind == "CALLS" && r.direction == "out"));
 
     let _ = fs::remove_file(path);
   }
@@ -505,9 +495,10 @@ mod tests {
     let result = query.neighbors("b", 1, None, DEFAULT_LIMIT).unwrap();
     assert_eq!(result.symbol.resolved_id.as_deref(), Some("fn:demo::b"));
     assert!(result.nodes.iter().any(|n| n.id == "fn:demo::a"));
-    assert!(result.edges.iter().any(|e| {
-      e.src == "fn:demo::a" && e.dst == "fn:demo::b" && e.kind == "CALLS"
-    }));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.src == "fn:demo::a" && e.dst == "fn:demo::b" && e.kind == "CALLS" }));
 
     let _ = fs::remove_file(path);
   }

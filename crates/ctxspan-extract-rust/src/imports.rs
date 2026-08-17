@@ -155,9 +155,10 @@ fn add_import_from_path(
   };
   let candidates = import_targets(crate_name, &resolved);
   for dst in filter_existing_targets(candidates, known_ids) {
-    if !edges.iter().any(|e| {
-      e.src == parent_mod_id && e.dst == dst && e.kind == "IMPORTS"
-    }) {
+    if !edges
+      .iter()
+      .any(|e| e.src == parent_mod_id && e.dst == dst && e.kind == "IMPORTS")
+    {
       edges.push(import_edge(parent_mod_id, &dst));
     }
   }

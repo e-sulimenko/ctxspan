@@ -48,7 +48,15 @@ fn walk_node(
   match node.kind() {
     "function_item" => {
       if let Some(name) = field_name(node, source, "name") {
-        push_symbol(out, "fn", &name, crate_name, current_mod_segments, file_path, parent_mod_id);
+        push_symbol(
+          out,
+          "fn",
+          &name,
+          crate_name,
+          current_mod_segments,
+          file_path,
+          parent_mod_id,
+        );
       }
     }
     "struct_item" => {
@@ -237,8 +245,9 @@ mod tests {
     let tree = parse::parse_source(source).unwrap();
     let out = extract_symbols(source, &tree, "demo", &[], "src/lib.rs", "mod:demo");
     assert!(out.nodes.iter().any(|n| n.id == "fn:demo::greet"));
-    assert!(out.edges.iter().any(|e| {
-      e.kind == "DEFINES" && e.src == "mod:demo" && e.dst == "fn:demo::greet"
-    }));
+    assert!(out
+      .edges
+      .iter()
+      .any(|e| { e.kind == "DEFINES" && e.src == "mod:demo" && e.dst == "fn:demo::greet" }));
   }
 }

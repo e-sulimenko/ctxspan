@@ -39,8 +39,8 @@ impl Extractor for SqlMigrationsExtractor {
       }
 
       let absolute = repo_root.join(relative);
-      let source = fs::read_to_string(&absolute)
-        .with_context(|| format!("read {}", absolute.display()))?;
+      let source =
+        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let migration_node_id = migration_id(&file_path);
 
@@ -113,9 +113,10 @@ fn push_node(nodes: &mut Vec<Node>, node: Node) {
 }
 
 fn push_edge(edges: &mut Vec<Edge>, edge: Edge) {
-  if !edges.iter().any(|e| {
-    e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind
-  }) {
+  if !edges
+    .iter()
+    .any(|e| e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind)
+  {
     edges.push(edge);
   }
 }
@@ -155,9 +156,15 @@ mod tests {
       "CREATE TABLE public.users (user_id UUID, email TEXT);",
       "migrations/001_users.sql",
     );
-    assert!(result.nodes.iter().any(|n| n.id == "migration:migrations/001_users.sql"));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "migration:migrations/001_users.sql"));
     assert!(result.nodes.iter().any(|n| n.id == "table:public.users"));
-    assert!(result.nodes.iter().any(|n| n.id == "column:public.users.user_id"));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "column:public.users.user_id"));
     assert!(result.edges.iter().any(|e| e.kind == "DEFINES"));
     assert!(result.edges.iter().any(|e| e.kind == "CONTAINS"));
   }

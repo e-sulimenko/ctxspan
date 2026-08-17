@@ -65,8 +65,13 @@ fn invalidation_reindexes_dependent_when_callee_hash_changes() {
   let repo_root = config.repo_root(&config_path).unwrap();
   let graph_path = config.graph_db_path(&config_path);
   let plan = indexer::plan(&repo_root, &config.ignore).unwrap();
-  let report =
-    indexer::run(&plan, &[&RustExtractor], &graph_path, IndexOptions::default()).unwrap();
+  let report = indexer::run(
+    &plan,
+    &[&RustExtractor],
+    &graph_path,
+    IndexOptions::default(),
+  )
+  .unwrap();
 
   assert_eq!(report.files_indexed, 2);
 
@@ -88,7 +93,13 @@ fn invalidation_removes_stale_call_to_renamed_callee() {
   let repo_root = config.repo_root(&config_path).unwrap();
   let graph_path = config.graph_db_path(&config_path);
   let plan = indexer::plan(&repo_root, &config.ignore).unwrap();
-  indexer::run(&plan, &[&RustExtractor], &graph_path, IndexOptions::default()).unwrap();
+  indexer::run(
+    &plan,
+    &[&RustExtractor],
+    &graph_path,
+    IndexOptions::default(),
+  )
+  .unwrap();
 
   let store = GraphStore::open(&graph_path).unwrap();
   let edges = store.edges_out("fn:demo::handle", "CALLS").unwrap();
@@ -117,7 +128,13 @@ fn invalidation_refreshes_calls_when_callee_keeps_wrapper() {
   let repo_root = config.repo_root(&config_path).unwrap();
   let graph_path = config.graph_db_path(&config_path);
   let plan = indexer::plan(&repo_root, &config.ignore).unwrap();
-  indexer::run(&plan, &[&RustExtractor], &graph_path, IndexOptions::default()).unwrap();
+  indexer::run(
+    &plan,
+    &[&RustExtractor],
+    &graph_path,
+    IndexOptions::default(),
+  )
+  .unwrap();
 
   let store = GraphStore::open(&graph_path).unwrap();
   let handle_calls = store.edges_out("fn:demo::handle", "CALLS").unwrap();
@@ -125,7 +142,9 @@ fn invalidation_refreshes_calls_when_callee_keeps_wrapper() {
     .iter()
     .any(|(e, _)| e.dst == "fn:demo::helper::save_user"));
 
-  let wrapper_calls = store.edges_out("fn:demo::helper::save_user", "CALLS").unwrap();
+  let wrapper_calls = store
+    .edges_out("fn:demo::helper::save_user", "CALLS")
+    .unwrap();
   assert!(wrapper_calls
     .iter()
     .any(|(e, _)| e.dst == "fn:demo::helper::persist_user"));

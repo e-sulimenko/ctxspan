@@ -42,8 +42,8 @@ impl GraphStore {
       fs::create_dir_all(parent)
         .with_context(|| format!("create directory {}", parent.display()))?;
     }
-    let conn = Connection::open(path)
-      .with_context(|| format!("open graph database {}", path.display()))?;
+    let conn =
+      Connection::open(path).with_context(|| format!("open graph database {}", path.display()))?;
     let store = Self { conn };
     store.init_schema()?;
     Ok(store)
@@ -78,7 +78,9 @@ impl GraphStore {
 
     let version: Option<i32> = self
       .conn
-      .query_row("SELECT version FROM schema_version LIMIT 1", [], |row| row.get(0))
+      .query_row("SELECT version FROM schema_version LIMIT 1", [], |row| {
+        row.get(0)
+      })
       .ok();
 
     match version {
@@ -93,9 +95,10 @@ impl GraphStore {
           CREATE INDEX IF NOT EXISTS idx_nodes_path ON nodes(path);
           ",
         )?;
-        self
-          .conn
-          .execute("INSERT INTO schema_version (version) VALUES (?1)", [SCHEMA_VERSION])?;
+        self.conn.execute(
+          "INSERT INTO schema_version (version) VALUES (?1)",
+          [SCHEMA_VERSION],
+        )?;
       }
       Some(1) => {
         self.conn.execute_batch(
@@ -237,7 +240,8 @@ impl GraphStore {
     }
     stmt.finalize()?;
 
-    tx.commit().context("commit file_hashes upsert transaction")?;
+    tx.commit()
+      .context("commit file_hashes upsert transaction")?;
     Ok(())
   }
 
@@ -255,7 +259,8 @@ impl GraphStore {
       tx.execute("DELETE FROM file_hashes WHERE path = ?1", [path])?;
     }
 
-    tx.commit().context("commit file_hashes delete transaction")?;
+    tx.commit()
+      .context("commit file_hashes delete transaction")?;
     Ok(())
   }
 
@@ -272,15 +277,15 @@ impl GraphStore {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs() as i64;
-      let mut stmt = tx.prepare(
-        "INSERT INTO file_hashes (path, content_hash, indexed_at) VALUES (?1, ?2, ?3)",
-      )?;
+      let mut stmt =
+        tx.prepare("INSERT INTO file_hashes (path, content_hash, indexed_at) VALUES (?1, ?2, ?3)")?;
       for (path, hash) in entries {
         stmt.execute(params![path, hash, indexed_at])?;
       }
     }
 
-    tx.commit().context("commit file_hashes replace transaction")?;
+    tx.commit()
+      .context("commit file_hashes replace transaction")?;
     Ok(())
   }
 
@@ -291,9 +296,9 @@ impl GraphStore {
 
     let mut nodes = Vec::new();
     for path in paths {
-      let mut stmt = self.conn.prepare(
-        "SELECT id, kind, name, path FROM nodes WHERE path = ?1 ORDER BY id",
-      )?;
+      let mut stmt = self
+        .conn
+        .prepare("SELECT id, kind, name, path FROM nodes WHERE path = ?1 ORDER BY id")?;
       let mut rows = stmt.query([path])?;
       while let Some(row) = rows.next()? {
         nodes.push(row_to_node(row)?);
@@ -389,9 +394,9 @@ impl GraphStore {
   }
 
   pub fn get_edge(&self, src: &str, dst: &str, kind: &str) -> Result<Option<f32>> {
-    let mut stmt = self.conn.prepare(
-      "SELECT confidence FROM edges WHERE src = ?1 AND dst = ?2 AND kind = ?3",
-    )?;
+    let mut stmt = self
+      .conn
+      .prepare("SELECT confidence FROM edges WHERE src = ?1 AND dst = ?2 AND kind = ?3")?;
     let mut rows = stmt.query(params![src, dst, kind])?;
     if let Some(row) = rows.next()? {
       return Ok(Some(row.get(0)?));
@@ -400,9 +405,9 @@ impl GraphStore {
   }
 
   pub fn all_nodes(&self) -> Result<Vec<Node>> {
-    let mut stmt = self.conn.prepare(
-      "SELECT id, kind, name, path FROM nodes ORDER BY id",
-    )?;
+    let mut stmt = self
+      .conn
+      .prepare("SELECT id, kind, name, path FROM nodes ORDER BY id")?;
     let mut rows = stmt.query([])?;
     let mut nodes = Vec::new();
     while let Some(row) = rows.next()? {
@@ -412,9 +417,9 @@ impl GraphStore {
   }
 
   pub fn all_edges(&self) -> Result<Vec<Edge>> {
-    let mut stmt = self.conn.prepare(
-      "SELECT src, dst, kind, confidence FROM edges ORDER BY src, dst, kind",
-    )?;
+    let mut stmt = self
+      .conn
+      .prepare("SELECT src, dst, kind, confidence FROM edges ORDER BY src, dst, kind")?;
     let mut rows = stmt.query([])?;
     let mut edges = Vec::new();
     while let Some(row) = rows.next()? {
@@ -424,9 +429,9 @@ impl GraphStore {
   }
 
   pub fn get_node(&self, id: &str) -> Result<Option<Node>> {
-    let mut stmt = self.conn.prepare(
-      "SELECT id, kind, name, path FROM nodes WHERE id = ?1",
-    )?;
+    let mut stmt = self
+      .conn
+      .prepare("SELECT id, kind, name, path FROM nodes WHERE id = ?1")?;
     let mut rows = stmt.query([id])?;
     if let Some(row) = rows.next()? {
       return Ok(Some(row_to_node(row)?));
@@ -493,11 +498,7 @@ impl GraphStore {
     Ok(out)
   }
 
-  pub fn incident_edges(
-    &self,
-    id: &str,
-    exclude_kinds: &[&str],
-  ) -> Result<Vec<IncidentEdge>> {
+  pub fn incident_edges(&self, id: &str, exclude_kinds: &[&str]) -> Result<Vec<IncidentEdge>> {
     let mut out = Vec::new();
 
     let mut stmt_in = self.conn.prepare(
@@ -545,7 +546,9 @@ impl GraphStore {
 
   pub fn stats(&self) -> Result<GraphStats> {
     let mut nodes_by_kind = HashMap::new();
-    let mut stmt = self.conn.prepare("SELECT kind, COUNT(*) FROM nodes GROUP BY kind")?;
+    let mut stmt = self
+      .conn
+      .prepare("SELECT kind, COUNT(*) FROM nodes GROUP BY kind")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
       let kind: String = row.get(0)?;
@@ -554,7 +557,9 @@ impl GraphStore {
     }
 
     let mut edges_by_kind = HashMap::new();
-    let mut stmt = self.conn.prepare("SELECT kind, COUNT(*) FROM edges GROUP BY kind")?;
+    let mut stmt = self
+      .conn
+      .prepare("SELECT kind, COUNT(*) FROM edges GROUP BY kind")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
       let kind: String = row.get(0)?;
@@ -572,9 +577,8 @@ impl GraphStore {
 }
 
 fn insert_nodes(tx: &rusqlite::Transaction<'_>, nodes: &[Node]) -> Result<()> {
-  let mut insert_node = tx.prepare(
-    "INSERT INTO nodes (id, kind, name, path) VALUES (?1, ?2, ?3, ?4)",
-  )?;
+  let mut insert_node =
+    tx.prepare("INSERT INTO nodes (id, kind, name, path) VALUES (?1, ?2, ?3, ?4)")?;
   for node in nodes {
     insert_node.execute(params![node.id, node.kind, node.name, node.path])?;
   }
@@ -684,7 +688,9 @@ mod tests {
     assert_eq!(store.edge_count().unwrap(), 1);
 
     let mut store2 = GraphStore::open(&path).unwrap();
-    store2.replace_all(&ExtractResult::default(), "rust-core").unwrap();
+    store2
+      .replace_all(&ExtractResult::default(), "rust-core")
+      .unwrap();
     assert_eq!(store2.node_count().unwrap(), 0);
     assert_eq!(store2.edge_count().unwrap(), 0);
 
@@ -708,7 +714,9 @@ mod tests {
     assert_eq!(hashes.len(), 2);
     assert_eq!(hashes.get("src/lib.rs"), Some(&"hash1".to_owned()));
 
-    store.delete_file_hashes(&["src/main.rs".to_owned()]).unwrap();
+    store
+      .delete_file_hashes(&["src/main.rs".to_owned()])
+      .unwrap();
     let hashes = store.all_file_hashes().unwrap();
     assert_eq!(hashes.len(), 1);
 
@@ -745,9 +753,7 @@ mod tests {
 
     let mut store = GraphStore::open(&path).unwrap();
     store.replace_all(&result, "rust-core").unwrap();
-    store
-      .delete_by_paths(&["src/a.rs".to_owned()])
-      .unwrap();
+    store.delete_by_paths(&["src/a.rs".to_owned()]).unwrap();
 
     assert_eq!(store.node_count().unwrap(), 1);
     assert_eq!(store.edge_count().unwrap(), 0);
@@ -788,8 +794,9 @@ mod tests {
     let _ = fs::remove_file(&path);
 
     let conn = Connection::open(&path).unwrap();
-    conn.execute_batch(
-      "
+    conn
+      .execute_batch(
+        "
       CREATE TABLE schema_version (version INTEGER NOT NULL);
       INSERT INTO schema_version (version) VALUES (1);
       CREATE TABLE nodes (
@@ -807,8 +814,8 @@ mod tests {
         PRIMARY KEY (src, dst, kind)
       );
       ",
-    )
-    .unwrap();
+      )
+      .unwrap();
     conn.close().unwrap();
 
     let store = GraphStore::open(&path).unwrap();

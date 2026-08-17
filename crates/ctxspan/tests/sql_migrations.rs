@@ -51,16 +51,28 @@ fn index_includes_migration_schema_nodes() {
   let plan = indexer::plan(&repo_root, &config.ignore).unwrap();
   indexer::run(
     &plan,
-    &[&RustExtractor, &SqlMigrationsExtractor, &TypeScriptExtractor],
+    &[
+      &RustExtractor,
+      &SqlMigrationsExtractor,
+      &TypeScriptExtractor,
+    ],
     &graph_path,
     IndexOptions::default(),
   )
   .unwrap();
 
   let store = GraphStore::open(&graph_path).unwrap();
-  assert!(store.get_node("column:public.users.user_id").unwrap().is_some());
+  assert!(store
+    .get_node("column:public.users.user_id")
+    .unwrap()
+    .is_some());
   assert!(store.get_node("table:public.users").unwrap().is_some());
-  assert_eq!(store.count_edges_by_source_extractor("sql-migrations").unwrap(), 3);
+  assert_eq!(
+    store
+      .count_edges_by_source_extractor("sql-migrations")
+      .unwrap(),
+    3
+  );
   assert!(store.count_edges_by_source_extractor("rust-core").unwrap() > 0);
 
   let _ = fs::remove_dir_all(&root);

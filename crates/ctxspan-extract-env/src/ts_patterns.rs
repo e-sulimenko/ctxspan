@@ -122,9 +122,10 @@ fn push_env_read(
       path: Some(file_path.to_owned()),
     });
   }
-  if edges.iter().any(|e| {
-    e.src == caller_id && e.dst == env_node_id && e.kind == "READS"
-  }) {
+  if edges
+    .iter()
+    .any(|e| e.src == caller_id && e.dst == env_node_id && e.kind == "READS")
+  {
     return;
   }
   edges.push(Edge {
@@ -160,7 +161,11 @@ fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
           parts.push_str(&node_text(child, source));
         }
       }
-      if parts.is_empty() { None } else { Some(parts) }
+      if parts.is_empty() {
+        None
+      } else {
+        Some(parts)
+      }
     }
     _ => None,
   }

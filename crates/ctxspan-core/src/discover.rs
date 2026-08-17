@@ -72,10 +72,7 @@ pub fn env_example_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Ve
       continue;
     }
 
-    let relative = path
-      .strip_prefix(&repo_root)
-      .unwrap_or(path)
-      .to_path_buf();
+    let relative = path.strip_prefix(&repo_root).unwrap_or(path).to_path_buf();
     files.push(relative);
   }
 
@@ -131,10 +128,7 @@ fn discover_by_extension(
       continue;
     }
 
-    let relative = path
-      .strip_prefix(&repo_root)
-      .unwrap_or(path)
-      .to_path_buf();
+    let relative = path.strip_prefix(&repo_root).unwrap_or(path).to_path_buf();
     files.push(relative);
   }
 
@@ -171,7 +165,8 @@ mod tests {
 
   #[test]
   fn respects_gitignore() {
-    let tmp = std::env::temp_dir().join(format!("ctxspan-discover-gitignore-{}", std::process::id()));
+    let tmp =
+      std::env::temp_dir().join(format!("ctxspan-discover-gitignore-{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).unwrap();
 
@@ -221,8 +216,14 @@ mod tests {
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).unwrap();
 
-    write_file(&tmp.join("src/api/users.ts"), "export function createUser() {}\n");
-    write_file(&tmp.join("node_modules/pkg/index.ts"), "export function ignored() {}\n");
+    write_file(
+      &tmp.join("src/api/users.ts"),
+      "export function createUser() {}\n",
+    );
+    write_file(
+      &tmp.join("node_modules/pkg/index.ts"),
+      "export function ignored() {}\n",
+    );
 
     let files = typescript_files(&tmp, &["**/node_modules/".to_owned()]).unwrap();
     assert_eq!(files, vec![PathBuf::from("src/api/users.ts")]);
@@ -232,10 +233,7 @@ mod tests {
 
   #[test]
   fn discovers_env_example_files() {
-    let tmp = std::env::temp_dir().join(format!(
-      "ctxspan-discover-env-{}",
-      std::process::id()
-    ));
+    let tmp = std::env::temp_dir().join(format!("ctxspan-discover-env-{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp);
     fs::create_dir_all(&tmp).unwrap();
 

@@ -15,7 +15,13 @@ pub const CONFIDENCE_READS: f32 = 0.80;
 pub const CONFIDENCE_WRITES: f32 = 0.85;
 
 const READ_METHODS: &[&str] = &["find", "findOne", "aggregate"];
-const WRITE_METHODS: &[&str] = &["insertOne", "insertMany", "updateOne", "deleteOne", "replaceOne"];
+const WRITE_METHODS: &[&str] = &[
+  "insertOne",
+  "insertMany",
+  "updateOne",
+  "deleteOne",
+  "replaceOne",
+];
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct MongoQueriesExtractor;
@@ -47,8 +53,8 @@ impl Extractor for MongoQueriesExtractor {
       }
 
       let absolute = repo_root.join(relative);
-      let source = fs::read_to_string(&absolute)
-        .with_context(|| format!("read {}", absolute.display()))?;
+      let source =
+        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
 
@@ -110,7 +116,7 @@ fn mongo_access(node: TsNode, source: &str) -> Option<(String, &'static str)> {
   } else if WRITE_METHODS.contains(&method.as_str()) {
     "WRITES"
   } else if method == "collection" {
-  return collection_from_collection_call(node, source).map(|name| (name, "READS"));
+    return collection_from_collection_call(node, source).map(|name| (name, "READS"));
   } else {
     return None;
   };
@@ -181,7 +187,11 @@ fn string_like_text(node: TsNode, source: &str) -> Option<String> {
           parts.push_str(&node_text(child, source));
         }
       }
-      if parts.is_empty() { None } else { Some(parts) }
+      if parts.is_empty() {
+        None
+      } else {
+        Some(parts)
+      }
     }
     _ => None,
   }
@@ -227,7 +237,10 @@ fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str) {
   } else {
     CONFIDENCE_WRITES
   };
-  if edges.iter().any(|e| e.src == src && e.dst == dst && e.kind == kind) {
+  if edges
+    .iter()
+    .any(|e| e.src == src && e.dst == dst && e.kind == kind)
+  {
     return;
   }
   edges.push(Edge {
@@ -307,9 +320,7 @@ mod tests {
     );
     assert!(result.nodes.iter().any(|n| n.id == "collection:users"));
     assert!(result.edges.iter().any(|e| {
-      e.kind == "READS"
-        && e.src == "fn:src/mongo.ts#findUser"
-        && e.dst == "collection:users"
+      e.kind == "READS" && e.src == "fn:src/mongo.ts#findUser" && e.dst == "collection:users"
     }));
   }
 
@@ -323,9 +334,7 @@ mod tests {
       &["fn:src/mongo.ts#saveUser"],
     );
     assert!(result.edges.iter().any(|e| {
-      e.kind == "WRITES"
-        && e.src == "fn:src/mongo.ts#saveUser"
-        && e.dst == "collection:users"
+      e.kind == "WRITES" && e.src == "fn:src/mongo.ts#saveUser" && e.dst == "collection:users"
     }));
   }
 }

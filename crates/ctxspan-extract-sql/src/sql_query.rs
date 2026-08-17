@@ -139,7 +139,12 @@ fn parse_select(statement: &str) -> Vec<QueryAccess> {
     return Vec::new();
   };
   let after_from = statement[from_idx + 6..].trim_start();
-  let Some(table_part) = take_until_keywords(after_from, &["WHERE", "JOIN", "GROUP", "ORDER", "LIMIT", "OFFSET", "UNION", ";"]) else {
+  let Some(table_part) = take_until_keywords(
+    after_from,
+    &[
+      "WHERE", "JOIN", "GROUP", "ORDER", "LIMIT", "OFFSET", "UNION", ";",
+    ],
+  ) else {
     return Vec::new();
   };
   let Some(first_token) = table_part.split_whitespace().next() else {
@@ -227,7 +232,11 @@ fn take_until_keywords<'a>(input: &'a str, keywords: &[&str]) -> Option<&'a str>
     }
   }
   let slice = input[..end].trim();
-  if slice.is_empty() { None } else { Some(slice) }
+  if slice.is_empty() {
+    None
+  } else {
+    Some(slice)
+  }
 }
 
 fn strip_comments(content: &str) -> String {
@@ -260,7 +269,10 @@ fn strip_comments(content: &str) -> String {
 fn dedupe_accesses(accesses: Vec<QueryAccess>) -> Vec<QueryAccess> {
   let mut out: Vec<QueryAccess> = Vec::new();
   for access in accesses {
-    if !out.iter().any(|a| a.kind == access.kind && a.target_id == access.target_id) {
+    if !out
+      .iter()
+      .any(|a| a.kind == access.kind && a.target_id == access.target_id)
+    {
       out.push(access);
     }
   }
@@ -274,22 +286,24 @@ mod tests {
   #[test]
   fn parse_insert_columns() {
     let accesses = parse_sql_query("INSERT INTO users (user_id) VALUES ($1)");
-    assert!(accesses.iter().any(|a| {
-      a.kind == WRITES && a.target_id == "column:public.users.user_id"
-    }));
+    assert!(accesses
+      .iter()
+      .any(|a| { a.kind == WRITES && a.target_id == "column:public.users.user_id" }));
   }
 
   #[test]
   fn parse_select_column() {
     let accesses = parse_sql_query("SELECT user_id FROM public.users WHERE id = $1");
-    assert!(accesses.iter().any(|a| {
-      a.kind == READS && a.target_id == "column:public.users.user_id"
-    }));
+    assert!(accesses
+      .iter()
+      .any(|a| { a.kind == READS && a.target_id == "column:public.users.user_id" }));
   }
 
   #[test]
   fn parse_update_table() {
     let accesses = parse_sql_query("UPDATE users SET email = $1 WHERE user_id = $2");
-    assert!(accesses.iter().any(|a| a.kind == WRITES && a.target_id == "table:public.users"));
+    assert!(accesses
+      .iter()
+      .any(|a| a.kind == WRITES && a.target_id == "table:public.users"));
   }
 }

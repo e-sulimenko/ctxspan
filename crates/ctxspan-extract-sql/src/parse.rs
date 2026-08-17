@@ -33,10 +33,7 @@ pub fn parse_sql_file(content: &str) -> ParsedSql {
   out
 }
 
-fn merge_table(
-  tables: &mut HashMap<(String, String), Vec<String>>,
-  table: TableColumns,
-) {
+fn merge_table(tables: &mut HashMap<(String, String), Vec<String>>, table: TableColumns) {
   let key = (table.schema, table.name);
   let entry = tables.entry(key).or_default();
   for col in table.columns {
@@ -209,7 +206,10 @@ mod tests {
   fn parse_create_table_public_schema() {
     let sql = "CREATE TABLE users (user_id UUID, email TEXT);";
     let parsed = parse_sql_file(sql);
-    let cols = parsed.tables.get(&(String::from("public"), String::from("users"))).unwrap();
+    let cols = parsed
+      .tables
+      .get(&(String::from("public"), String::from("users")))
+      .unwrap();
     assert_eq!(cols, &["user_id", "email"]);
   }
 
@@ -217,7 +217,10 @@ mod tests {
   fn parse_create_table_explicit_schema() {
     let sql = "CREATE TABLE IF NOT EXISTS public.users (user_id UUID PRIMARY KEY);";
     let parsed = parse_sql_file(sql);
-    let cols = parsed.tables.get(&(String::from("public"), String::from("users"))).unwrap();
+    let cols = parsed
+      .tables
+      .get(&(String::from("public"), String::from("users")))
+      .unwrap();
     assert_eq!(cols, &["user_id"]);
   }
 
@@ -225,7 +228,10 @@ mod tests {
   fn parse_alter_add_column() {
     let sql = "ALTER TABLE public.users ADD COLUMN nickname TEXT;";
     let parsed = parse_sql_file(sql);
-    let cols = parsed.tables.get(&(String::from("public"), String::from("users"))).unwrap();
+    let cols = parsed
+      .tables
+      .get(&(String::from("public"), String::from("users")))
+      .unwrap();
     assert_eq!(cols, &["nickname"]);
   }
 
@@ -236,7 +242,10 @@ mod tests {
       ALTER TABLE users ADD COLUMN email TEXT;
     ";
     let parsed = parse_sql_file(sql);
-    let cols = parsed.tables.get(&(String::from("public"), String::from("users"))).unwrap();
+    let cols = parsed
+      .tables
+      .get(&(String::from("public"), String::from("users")))
+      .unwrap();
     assert_eq!(cols, &["user_id", "email"]);
   }
 }

@@ -44,8 +44,8 @@ impl Extractor for TypeScriptExtractor {
       let absolute = absolute
         .canonicalize()
         .with_context(|| format!("resolve {}", absolute.display()))?;
-      let source = fs::read_to_string(&absolute)
-        .with_context(|| format!("read {}", absolute.display()))?;
+      let source =
+        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
 
@@ -57,7 +57,9 @@ impl Extractor for TypeScriptExtractor {
         Node {
           id: file_node_id.clone(),
           kind: "file".to_owned(),
-          name: relative.file_name().map(|n| n.to_string_lossy().into_owned()),
+          name: relative
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned()),
           path: Some(file_path.clone()),
         },
       );
@@ -105,8 +107,8 @@ impl Extractor for TypeScriptExtractor {
       let absolute = absolute
         .canonicalize()
         .with_context(|| format!("resolve {}", absolute.display()))?;
-      let source = fs::read_to_string(&absolute)
-        .with_context(|| format!("read {}", absolute.display()))?;
+      let source =
+        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
       let mod_node_id = mod_id_from_file_path(&file_path);
@@ -143,8 +145,8 @@ impl Extractor for TypeScriptExtractor {
       let absolute = absolute
         .canonicalize()
         .with_context(|| format!("resolve {}", absolute.display()))?;
-      let source = fs::read_to_string(&absolute)
-        .with_context(|| format!("read {}", absolute.display()))?;
+      let source =
+        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
       let mod_node_id = mod_id_from_file_path(&file_path);
@@ -173,9 +175,10 @@ fn push_node(nodes: &mut Vec<Node>, node: Node) {
 }
 
 fn push_edge(edges: &mut Vec<Edge>, edge: Edge) {
-  if !edges.iter().any(|e| {
-    e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind
-  }) {
+  if !edges
+    .iter()
+    .any(|e| e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind)
+  {
     edges.push(edge);
   }
 }
@@ -209,10 +212,7 @@ mod tests {
     }
     let ctx = ExtractContext::new(
       &tmp,
-      files
-        .iter()
-        .map(|(rel, _)| PathBuf::from(*rel))
-        .collect(),
+      files.iter().map(|(rel, _)| PathBuf::from(*rel)).collect(),
     );
     let result = TypeScriptExtractor.extract(&ctx).unwrap();
     let _ = fs::remove_dir_all(&tmp);
@@ -222,25 +222,31 @@ mod tests {
   #[test]
   fn single_file_function() {
     let result = extract_repo(&[("src/api/users.ts", "export function createUser() {}")]);
-    assert!(result.nodes.iter().any(|n| n.id == "fn:src/api/users.ts#createUser"));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:src/api/users.ts#createUser"));
     assert!(result.edges.iter().any(|e| {
-      e.kind == "DEFINES" && e.src == "mod:src/api/users" && e.dst == "fn:src/api/users.ts#createUser"
+      e.kind == "DEFINES"
+        && e.src == "mod:src/api/users"
+        && e.dst == "fn:src/api/users.ts#createUser"
     }));
   }
 
   #[test]
   fn imports_between_modules() {
     let result = extract_repo(&[
-      ("src/api/users.ts", "import { helper } from './util';\nexport function createUser() {}"),
+      (
+        "src/api/users.ts",
+        "import { helper } from './util';\nexport function createUser() {}",
+      ),
       ("src/api/util.ts", "export function helper() {}"),
     ]);
     assert!(result.edges.iter().any(|e| {
       e.kind == "IMPORTS" && e.src == "mod:src/api/users" && e.dst == "mod:src/api/util"
     }));
     assert!(result.edges.iter().any(|e| {
-      e.kind == "IMPORTS"
-        && e.src == "mod:src/api/users"
-        && e.dst == "fn:src/api/util.ts#helper"
+      e.kind == "IMPORTS" && e.src == "mod:src/api/users" && e.dst == "fn:src/api/util.ts#helper"
     }));
   }
 
@@ -252,24 +258,26 @@ mod tests {
 
   #[test]
   fn calls_same_module() {
-    let result = extract_repo(&[(
-      "src/a.ts",
-      "function a() { b(); }\nfunction b() {}",
-    )]);
-    assert!(result.edges.iter().any(|e| {
-      e.kind == "CALLS" && e.src == "fn:src/a.ts#a" && e.dst == "fn:src/a.ts#b"
-    }));
+    let result = extract_repo(&[("src/a.ts", "function a() { b(); }\nfunction b() {}")]);
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:src/a.ts#a" && e.dst == "fn:src/a.ts#b" }));
   }
 
   #[test]
   fn calls_via_import() {
     let result = extract_repo(&[
-      ("src/a.ts", "import { helper } from './b';\nfunction a() { helper(); }"),
+      (
+        "src/a.ts",
+        "import { helper } from './b';\nfunction a() { helper(); }",
+      ),
       ("src/b.ts", "export function helper() {}"),
     ]);
-    assert!(result.edges.iter().any(|e| {
-      e.kind == "CALLS" && e.src == "fn:src/a.ts#a" && e.dst == "fn:src/b.ts#helper"
-    }));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:src/a.ts#a" && e.dst == "fn:src/b.ts#helper" }));
   }
 
   #[test]
@@ -280,11 +288,14 @@ mod tests {
 
   #[test]
   fn class_and_method() {
-    let result = extract_repo(&[(
-      "src/User.ts",
-      "export class User { save() {} }",
-    )]);
-    assert!(result.nodes.iter().any(|n| n.id == "class:src/User.ts#User"));
-    assert!(result.nodes.iter().any(|n| n.id == "fn:src/User.ts#User.save"));
+    let result = extract_repo(&[("src/User.ts", "export class User { save() {} }")]);
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "class:src/User.ts#User"));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:src/User.ts#User.save"));
   }
 }

@@ -30,7 +30,10 @@ pub fn strip_ts_extension(path: &str) -> String {
 
 /// Normalize a repo-relative path (resolve `.` and `..`).
 pub fn normalize_relative_path(path: &str) -> String {
-  let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty() && *p != ".").collect();
+  let parts: Vec<&str> = path
+    .split('/')
+    .filter(|p| !p.is_empty() && *p != ".")
+    .collect();
   let mut stack: Vec<&str> = Vec::new();
   for part in parts {
     if part == ".." {
@@ -48,7 +51,9 @@ pub fn resolve_relative_module(current_file: &str, specifier: &str) -> Option<St
     return None;
   }
 
-  let current_dir = Path::new(current_file).parent().unwrap_or_else(|| Path::new(""));
+  let current_dir = Path::new(current_file)
+    .parent()
+    .unwrap_or_else(|| Path::new(""));
   let joined = current_dir.join(specifier);
   let joined_str = joined.to_string_lossy().replace('\\', "/");
   let without_ext = strip_ts_extension(&joined_str);

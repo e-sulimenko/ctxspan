@@ -46,7 +46,7 @@ fn regression_golden_v01_and_v02_sql() {
     .args(["index", data_slice.to_str().unwrap()])
     .assert()
     .success()
-    .stdout(predicate::str::contains("Indexed 8 files"));
+    .stdout(predicate::str::contains("Indexed 9 files"));
   cargo_bin_cmd!("ctxspan")
     .current_dir(&work_sql)
     .args(["check", golden_v02.to_str().unwrap()])

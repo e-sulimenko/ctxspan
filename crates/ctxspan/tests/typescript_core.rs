@@ -53,7 +53,11 @@ fn index_includes_typescript_nodes() {
 
   indexer::run(
     &plan,
-    &[&RustExtractor, &SqlMigrationsExtractor, &TypeScriptExtractor],
+    &[
+      &RustExtractor,
+      &SqlMigrationsExtractor,
+      &TypeScriptExtractor,
+    ],
     &graph_path,
     IndexOptions::default(),
   )
@@ -61,13 +65,22 @@ fn index_includes_typescript_nodes() {
 
   let store = GraphStore::open(&graph_path).unwrap();
   assert!(store.get_node("mod:src/api/users").unwrap().is_some());
-  assert!(store.get_node("fn:src/api/users.ts#createUser").unwrap().is_some());
-  assert!(store.get_node("class:src/models/User.ts#User").unwrap().is_some());
-  assert!(store.count_edges_by_source_extractor("typescript-core").unwrap() > 0);
+  assert!(store
+    .get_node("fn:src/api/users.ts#createUser")
+    .unwrap()
+    .is_some());
+  assert!(store
+    .get_node("class:src/models/User.ts#User")
+    .unwrap()
+    .is_some());
+  assert!(
+    store
+      .count_edges_by_source_extractor("typescript-core")
+      .unwrap()
+      > 0
+  );
 
-  let imports = store
-    .edges_out("mod:src/api/users", "IMPORTS")
-    .unwrap();
+  let imports = store.edges_out("mod:src/api/users", "IMPORTS").unwrap();
   assert!(!imports.is_empty());
 
   let calls = store
@@ -83,10 +96,7 @@ fn index_includes_typescript_nodes() {
 #[test]
 fn index_typescript_via_cli() {
   let root = temp_repo();
-  write(
-    &root.join("src/handler.ts"),
-    "export function handle() {}",
-  );
+  write(&root.join("src/handler.ts"), "export function handle() {}");
 
   assert_cmd::cargo::cargo_bin_cmd!("ctxspan")
     .current_dir(&root)
@@ -104,7 +114,10 @@ fn index_typescript_via_cli() {
   let config = Config::load(&config_path).unwrap();
   let graph_path = config.graph_db_path(&config_path);
   let store = GraphStore::open(&graph_path).unwrap();
-  assert!(store.get_node("fn:src/handler.ts#handle").unwrap().is_some());
+  assert!(store
+    .get_node("fn:src/handler.ts#handle")
+    .unwrap()
+    .is_some());
 
   let _ = fs::remove_dir_all(&root);
 }

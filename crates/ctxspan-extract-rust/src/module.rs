@@ -106,9 +106,6 @@ mod tests {
   fn builds_ids() {
     assert_eq!(mod_id("demo", &[]), "mod:demo");
     assert_eq!(mod_id("demo", &["child".to_owned()]), "mod:demo::child");
-    assert_eq!(
-      symbol_id("fn", "demo", &[], "parent"),
-      "fn:demo::parent"
-    );
+    assert_eq!(symbol_id("fn", "demo", &[], "parent"), "fn:demo::parent");
   }
 }

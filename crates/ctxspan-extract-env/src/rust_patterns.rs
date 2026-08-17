@@ -19,9 +19,7 @@ pub fn collect_rust_env_reads(
   parser
     .set_language(&tree_sitter_rust::LANGUAGE.into())
     .context("set tree-sitter Rust language")?;
-  let tree = parser
-    .parse(source, None)
-    .context("parse Rust source")?;
+  let tree = parser.parse(source, None).context("parse Rust source")?;
 
   let fn_by_path_name: HashMap<(String, String), String> = seed_fns
     .iter()
@@ -130,9 +128,7 @@ fn enclosing_rust_fn_id(
       let name = node
         .child_by_field_name("name")
         .map(|n| node_text(n, source))?;
-      return fn_by_path_name
-        .get(&(file_path.to_owned(), name))
-        .cloned();
+      return fn_by_path_name.get(&(file_path.to_owned(), name)).cloned();
     }
   }
   None
@@ -154,9 +150,10 @@ fn push_env_read(
       path: Some(file_path.to_owned()),
     });
   }
-  if edges.iter().any(|e| {
-    e.src == caller_id && e.dst == env_node_id && e.kind == "READS"
-  }) {
+  if edges
+    .iter()
+    .any(|e| e.src == caller_id && e.dst == env_node_id && e.kind == "READS")
+  {
     return;
   }
   edges.push(Edge {
@@ -217,8 +214,8 @@ mod tests {
     let mut edges = Vec::new();
     collect_rust_env_reads(source, "src/lib.rs", &seed, &mut nodes, &mut edges).unwrap();
     assert!(nodes.iter().any(|n| n.id == "env:JWT_SECRET"));
-    assert!(edges.iter().any(|e| {
-      e.kind == "READS" && e.src == "fn:demo::verify" && e.dst == "env:JWT_SECRET"
-    }));
+    assert!(edges
+      .iter()
+      .any(|e| { e.kind == "READS" && e.src == "fn:demo::verify" && e.dst == "env:JWT_SECRET" }));
   }
 }

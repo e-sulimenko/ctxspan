@@ -34,6 +34,7 @@ golden/
   v0.2-sql-migrations.json      # data-slice sql-migrations subset (#3)
   v0.2-pg-mongo.json            # data-slice pg-queries + mongodb-queries (#5)
   v0.2-env.json                 # data-slice env-vars (#6)
+  v0.2-axum.json                # data-slice axum-routes HANDLES (#7)
   v0.2-blast-radius.json        # полный vertical slice (#10)
   v0.3-kafka-user-created.json
   v0.3-rabbitmq-email-send.json

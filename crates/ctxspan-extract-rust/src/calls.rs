@@ -4,9 +4,7 @@ use ctxspan_core::Edge;
 use tree_sitter::{Node as TsNode, Tree};
 
 use crate::module::symbol_id;
-use crate::resolve::{
-  filter_existing_targets, import_targets, resolve_in_crate, RustPath,
-};
+use crate::resolve::{filter_existing_targets, import_targets, resolve_in_crate, RustPath};
 
 pub const CONFIDENCE_EXPLICIT: f32 = 0.95;
 pub const CONFIDENCE_SAME_MOD: f32 = 0.90;
@@ -44,7 +42,10 @@ impl CallIndex {
 #[derive(Debug, Clone)]
 enum Callee {
   Simple(String),
-  Path { prefix: Option<String>, segments: Vec<String> },
+  Path {
+    prefix: Option<String>,
+    segments: Vec<String>,
+  },
 }
 
 pub fn extract_calls(
@@ -108,7 +109,16 @@ fn walk_mod(
     ) {
       let caller_id = symbol_id("fn", crate_name, current_mod_segments, &name);
       if index.known_fn_ids.contains(&caller_id) {
-        walk_function_body(body, source, crate_name, current_mod_segments, mod_node_id, &caller_id, index, edges);
+        walk_function_body(
+          body,
+          source,
+          crate_name,
+          current_mod_segments,
+          mod_node_id,
+          &caller_id,
+          index,
+          edges,
+        );
       }
     }
     return;
@@ -182,7 +192,9 @@ fn resolve_call_target(
   let callee = parse_callee(node, source)?;
 
   match callee {
-    Callee::Simple(name) => resolve_simple_name(&name, crate_name, mod_segments, mod_node_id, index),
+    Callee::Simple(name) => {
+      resolve_simple_name(&name, crate_name, mod_segments, mod_node_id, index)
+    }
     Callee::Path { prefix, segments } => {
       let is_explicit = matches!(
         prefix.as_deref(),
@@ -277,9 +289,7 @@ fn parse_callee(node: TsNode, source: &str) -> Option<Callee> {
 
 fn parse_path(node: TsNode, source: &str) -> Option<(Option<String>, Vec<String>)> {
   match node.kind() {
-    "identifier" | "crate" | "super" | "self" => {
-      Some((Some(node_text(node, source)), Vec::new()))
-    }
+    "identifier" | "crate" | "super" | "self" => Some((Some(node_text(node, source)), Vec::new())),
     "scoped_identifier" => {
       let path = node.child_by_field_name("path")?;
       let name = node.child_by_field_name("name")?;
@@ -292,7 +302,10 @@ fn parse_path(node: TsNode, source: &str) -> Option<(Option<String>, Vec<String>
 }
 
 fn push_call(edges: &mut Vec<Edge>, src: &str, dst: &str, confidence: f32) {
-  if edges.iter().any(|e| e.src == src && e.dst == dst && e.kind == "CALLS") {
+  if edges
+    .iter()
+    .any(|e| e.src == src && e.dst == dst && e.kind == "CALLS")
+  {
     return;
   }
   edges.push(Edge {
@@ -344,8 +357,8 @@ mod tests {
     let source = "fn a() { b(); }";
     let tree = parse::parse_source(source).unwrap();
     let edges = extract_calls(source, &tree, "demo", &[], "mod:demo", &index);
-    assert!(edges.iter().any(|e| {
-      e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::b"
-    }));
+    assert!(edges
+      .iter()
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::b" }));
   }
 }

@@ -1,10 +1,13 @@
-mod cargo;
+mod axum;
 mod calls;
+mod cargo;
 mod imports;
 mod module;
 mod parse;
 mod resolve;
 mod symbols;
+
+pub use axum::AxumRoutesExtractor;
 
 use std::collections::HashSet;
 use std::fs;
@@ -43,8 +46,8 @@ impl Extractor for RustExtractor {
       let absolute = absolute
         .canonicalize()
         .with_context(|| format!("resolve {}", absolute.display()))?;
-      let source = fs::read_to_string(&absolute)
-        .with_context(|| format!("read {}", absolute.display()))?;
+      let source =
+        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let tree = parse_source(&source)?;
 
       let (crate_dir, crate_name) = cargo::crate_for_file(&absolute, &crates)
@@ -63,7 +66,9 @@ impl Extractor for RustExtractor {
         Node {
           id: file_node_id.clone(),
           kind: "file".to_owned(),
-          name: relative.file_name().map(|n| n.to_string_lossy().into_owned()),
+          name: relative
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned()),
           path: Some(file_path.clone()),
         },
       );
@@ -72,7 +77,10 @@ impl Extractor for RustExtractor {
         Node {
           id: mod_node_id.clone(),
           kind: "mod".to_owned(),
-          name: mod_segments.last().cloned().or_else(|| Some(crate_name.clone())),
+          name: mod_segments
+            .last()
+            .cloned()
+            .or_else(|| Some(crate_name.clone())),
           path: Some(file_path.clone()),
         },
       );
@@ -117,8 +125,8 @@ impl Extractor for RustExtractor {
       let absolute = absolute
         .canonicalize()
         .with_context(|| format!("resolve {}", absolute.display()))?;
-      let source = fs::read_to_string(&absolute)
-        .with_context(|| format!("read {}", absolute.display()))?;
+      let source =
+        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let tree = parse_source(&source)?;
 
       let (crate_dir, crate_name) = cargo::crate_for_file(&absolute, &crates)
@@ -164,8 +172,8 @@ impl Extractor for RustExtractor {
       let absolute = absolute
         .canonicalize()
         .with_context(|| format!("resolve {}", absolute.display()))?;
-      let source = fs::read_to_string(&absolute)
-        .with_context(|| format!("read {}", absolute.display()))?;
+      let source =
+        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let tree = parse_source(&source)?;
 
       let (crate_dir, crate_name) = cargo::crate_for_file(&absolute, &crates)
@@ -200,9 +208,10 @@ fn push_node(nodes: &mut Vec<Node>, node: Node) {
 }
 
 fn push_edge(edges: &mut Vec<Edge>, edge: Edge) {
-  if !edges.iter().any(|e| {
-    e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind
-  }) {
+  if !edges
+    .iter()
+    .any(|e| e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind)
+  {
     edges.push(edge);
   }
 }
@@ -240,10 +249,7 @@ mod tests {
     }
     let ctx = ExtractContext::new(
       &tmp,
-      files
-        .iter()
-        .map(|(rel, _)| PathBuf::from(*rel))
-        .collect(),
+      files.iter().map(|(rel, _)| PathBuf::from(*rel)).collect(),
     );
     let result = RustExtractor.extract(&ctx).unwrap();
     let _ = fs::remove_dir_all(&tmp);
@@ -254,22 +260,30 @@ mod tests {
   fn single_file_function() {
     let result = extract_repo(&[("src/lib.rs", "pub fn greet() {}")]);
     assert!(result.nodes.iter().any(|n| n.id == "fn:demo::greet"));
-    assert!(result.edges.iter().any(|e| {
-      e.kind == "DEFINES" && e.src == "mod:demo" && e.dst == "fn:demo::greet"
-    }));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "DEFINES" && e.src == "mod:demo" && e.dst == "fn:demo::greet" }));
   }
 
   #[test]
   fn imports_between_modules() {
     let result = extract_repo(&[
-      ("src/lib.rs", "mod child;\npub fn parent() {}\nuse crate::child::helper;"),
+      (
+        "src/lib.rs",
+        "mod child;\npub fn parent() {}\nuse crate::child::helper;",
+      ),
       ("src/child.rs", "pub fn helper() {}"),
     ]);
     assert!(result.nodes.iter().any(|n| n.id == "mod:demo::child"));
-    assert!(result.nodes.iter().any(|n| n.id == "fn:demo::child::helper"));
-    assert!(result.edges.iter().any(|e| {
-      e.kind == "IMPORTS" && e.src == "mod:demo" && e.dst == "mod:demo::child"
-    }));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:demo::child::helper"));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "IMPORTS" && e.src == "mod:demo" && e.dst == "mod:demo::child" }));
     assert!(result.edges.iter().any(|e| {
       e.kind == "IMPORTS" && e.src == "mod:demo" && e.dst == "fn:demo::child::helper"
     }));
@@ -284,17 +298,21 @@ mod tests {
   #[test]
   fn calls_same_module() {
     let result = extract_repo(&[("src/lib.rs", "fn a() { b(); }\nfn b() {}")]);
-    assert!(result.edges.iter().any(|e| {
-      e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::b"
-    }));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::b" }));
   }
 
   #[test]
   fn calls_via_import() {
-    let result = extract_repo(&[(
-      "src/lib.rs",
-      "mod child;\nuse crate::child::helper;\nfn a() { helper(); }",
-    ), ("src/child.rs", "pub fn helper() {}")]);
+    let result = extract_repo(&[
+      (
+        "src/lib.rs",
+        "mod child;\nuse crate::child::helper;\nfn a() { helper(); }",
+      ),
+      ("src/child.rs", "pub fn helper() {}"),
+    ]);
     assert!(result.edges.iter().any(|e| {
       e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::child::helper"
     }));
@@ -302,10 +320,13 @@ mod tests {
 
   #[test]
   fn calls_explicit_crate_path() {
-    let result = extract_repo(&[(
-      "src/lib.rs",
-      "mod child;\nfn a() { crate::child::helper(); }",
-    ), ("src/child.rs", "pub fn helper() {}")]);
+    let result = extract_repo(&[
+      (
+        "src/lib.rs",
+        "mod child;\nfn a() { crate::child::helper(); }",
+      ),
+      ("src/child.rs", "pub fn helper() {}"),
+    ]);
     assert!(result.edges.iter().any(|e| {
       e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::child::helper"
     }));
@@ -334,10 +355,7 @@ mod tests {
       .parent()
       .unwrap()
       .to_path_buf();
-    let ctx = ExtractContext::new(
-      &repo_root,
-      vec![PathBuf::from("crates/ctxspan/src/cli.rs")],
-    );
+    let ctx = ExtractContext::new(&repo_root, vec![PathBuf::from("crates/ctxspan/src/cli.rs")]);
     let result = RustExtractor.extract(&ctx).unwrap();
     assert!(!result.nodes.is_empty());
     assert!(result.nodes.iter().any(|n| n.kind == "fn"));

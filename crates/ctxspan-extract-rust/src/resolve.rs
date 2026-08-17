@@ -85,7 +85,12 @@ pub fn crate_mod_id(crate_name: &str, segments: &[String]) -> String {
   }
 }
 
-pub fn crate_symbol_id(kind: &str, crate_name: &str, mod_segments: &[String], name: &str) -> String {
+pub fn crate_symbol_id(
+  kind: &str,
+  crate_name: &str,
+  mod_segments: &[String],
+  name: &str,
+) -> String {
   let mut path = crate_name.to_owned();
   for segment in mod_segments {
     path.push_str("::");

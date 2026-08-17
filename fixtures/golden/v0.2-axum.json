@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "description": "data-slice: axum-routes subset (route, HANDLES)",
+  "nodes": [
+    {
+      "id": "route:POST /api/users",
+      "kind": "route",
+      "name": "POST /api/users",
+      "path": "src/main.rs"
+    },
+    {
+      "id": "route:GET /api/users/{id}",
+      "kind": "route",
+      "name": "GET /api/users/{id}",
+      "path": "src/main.rs"
+    },
+    {
+      "id": "fn:data_slice::create_user",
+      "kind": "fn",
+      "name": "create_user",
+      "path": "src/main.rs"
+    },
+    {
+      "id": "fn:data_slice::get_user",
+      "kind": "fn",
+      "name": "get_user",
+      "path": "src/main.rs"
+    }
+  ],
+  "edges": [
+    {
+      "src": "route:POST /api/users",
+      "dst": "fn:data_slice::create_user",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "route:GET /api/users/{id}",
+      "dst": "fn:data_slice::get_user",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

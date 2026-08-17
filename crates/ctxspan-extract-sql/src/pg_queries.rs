@@ -25,11 +25,7 @@ impl Extractor for PgQueriesExtractor {
       .canonicalize()
       .unwrap_or_else(|_| ctx.repo_root.clone());
 
-    let known_ids: HashSet<String> = ctx
-      .seed_nodes
-      .iter()
-      .map(|n| n.id.clone())
-      .collect();
+    let known_ids: HashSet<String> = ctx.seed_nodes.iter().map(|n| n.id.clone()).collect();
 
     let known_fn_ids: HashSet<String> = ctx
       .seed_nodes
@@ -46,8 +42,8 @@ impl Extractor for PgQueriesExtractor {
       }
 
       let absolute = repo_root.join(relative);
-      let source = fs::read_to_string(&absolute)
-        .with_context(|| format!("read {}", absolute.display()))?;
+      let source =
+        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
 
@@ -162,7 +158,11 @@ fn string_like_text(node: TsNode, source: &str) -> Option<String> {
           parts.push_str(&node_text(child, source));
         }
       }
-      if parts.is_empty() { None } else { Some(parts) }
+      if parts.is_empty() {
+        None
+      } else {
+        Some(parts)
+      }
     }
     _ => None,
   }
@@ -193,8 +193,15 @@ fn enclosing_fn_id(
         if method_name == "constructor" {
           continue;
         }
-        if let Some(class_node) = node.parent().and_then(|p| p.parent()).filter(|p| p.kind() == "class_declaration") {
-          if let Some(class_name) = class_node.child_by_field_name("name").map(|n| node_text(n, source)) {
+        if let Some(class_node) = node
+          .parent()
+          .and_then(|p| p.parent())
+          .filter(|p| p.kind() == "class_declaration")
+        {
+          if let Some(class_name) = class_node
+            .child_by_field_name("name")
+            .map(|n| node_text(n, source))
+          {
             let id = fn_id(file_path, &format!("{class_name}.{method_name}"));
             if known_fn_ids.contains(&id) {
               return Some(id);
@@ -217,7 +224,10 @@ fn fn_id(file_path: &str, name: &str) -> String {
 }
 
 fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, confidence: f32) {
-  if edges.iter().any(|e| e.src == src && e.dst == dst && e.kind == kind) {
+  if edges
+    .iter()
+    .any(|e| e.src == src && e.dst == dst && e.kind == kind)
+  {
     return;
   }
   edges.push(Edge {

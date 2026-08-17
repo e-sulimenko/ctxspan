@@ -4,7 +4,7 @@ use anyhow::Result;
 
 use crate::memory::MemoryGraph;
 use crate::query::{
-  neighbors_with_memory, CallersResponse, CalleesResponse, FindResponse, GraphQuery,
+  neighbors_with_memory, CalleesResponse, CallersResponse, FindResponse, GraphQuery,
   NeighborsResponse, ReferencesResponse, StatsResponse,
 };
 

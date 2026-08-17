@@ -6,10 +6,7 @@ pub fn parse_env_example(content: &str) -> Vec<String> {
     if line.is_empty() || line.starts_with('#') {
       continue;
     }
-    let key = line
-      .split_once('=')
-      .map(|(k, _)| k.trim())
-      .unwrap_or(line);
+    let key = line.split_once('=').map(|(k, _)| k.trim()).unwrap_or(line);
     if !key.is_empty() {
       keys.push(key.to_owned());
     }

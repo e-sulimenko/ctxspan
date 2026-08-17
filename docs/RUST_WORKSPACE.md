@@ -42,7 +42,7 @@ graph-ai/
     ctxspan/                 # binary `ctxspan` — CLI entry
     ctxspan-core/            # IR, graph DB, indexer, Extractor trait
     ctxspan-config/          # ctxspan.yaml
-    ctxspan-extract-rust/    # v0.1
+    ctxspan-extract-rust/    # v0.1 rust-core + v0.2 axum-routes
     ctxspan-mcp/             # v0.1 (rmcp), подключается к core
     ctxspan-extract-sql/     # v0.2 sql-migrations + pg-queries ✅
     ctxspan-extract-ts/      # v0.2 typescript-core ✅
@@ -67,7 +67,7 @@ Crates v0.2–v0.3 **не добавлять в workspace**, пока не на�
 |-------|-----|-----------------|
 | **ctxspan-core** | lib | `Node`, `Edge`, `NodeId`, kinds; `GraphStore` (SQLite); `Indexer`; trait `Extractor`; query API (callers, …) |
 | **ctxspan-config** | lib | Parse/load `ctxspan.yaml`, defaults ([CONFIG.md](CONFIG.md)) |
-| **ctxspan-extract-rust** | lib | tree-sitter Rust, узлы + IMPORTS + CALLS |
+| **ctxspan-extract-rust** | lib | tree-sitter Rust, узлы + IMPORTS + CALLS; axum-routes: route → HANDLES |
 | **ctxspan-extract-sql** | lib | sql-migrations + pg-queries: migration/table/column, fn→READS/WRITES |
 | **ctxspan-extract-ts** | lib | typescript-core: TS/JS mod/fn/class, IMPORTS/CALLS |
 | **ctxspan-extract-mongo** | lib | mongodb-queries: collection nodes, fn→READS/WRITES |
@@ -135,6 +135,8 @@ pub struct GraphStore { ... } // rusqlite + load into petgraph for queries
 ### ctxspan-extract-rust
 
 - Единственное место с `tree-sitter-rust`.
+- `RustExtractor` (`rust-core`): узлы + IMPORTS + CALLS.
+- `AxumRoutesExtractor` (`axum-routes`): `.route(path, method(handler))` → `route:*` + HANDLES (после rust-core, seed `fn:*`).
 - Возвращает `ExtractResult { nodes, edges }`, не пишет в SQLite напрямую.
 
 ### ctxspan-extract-sql

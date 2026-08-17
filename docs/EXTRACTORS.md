@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-**v0.4+** — Prisma, TypeORM, Next.js, Kafka, Axum, Fastify, ClickHouse, …
+**v0.4+** — Prisma, TypeORM, Next.js, Kafka, Fastify, ClickHouse, …
 
 Общий trait (черновик):
 
@@ -101,6 +101,24 @@ trait Extractor {
 ---
 
 ## Фреймворки — backend HTTP
+
+### axum-routes (v0.2, P1)
+
+**Узлы:** HttpRoute `{ method, path }` — id `route:METHOD path`
+
+**Рёбра:** HANDLES (route → handler function)
+
+**Источники:**
+- `.route("/api/users", post(create_user))`
+- `.route("/api/users/{id}", get(get_user))`
+- method: `get` / `post` / `put` / `delete` / `patch` или `axum::routing::post`
+- handler: identifier или `scoped_identifier` (`handlers::create_user`)
+
+**Уверенность:** 0.85+ (реализация 0.90) для строкового литерала path + резолва handler на seed `fn:*`
+
+**Не видит:** path не литерал; `.nest("/api", subrouter)`; middleware; MethodRouter без `.route`.
+
+Живёт в `ctxspan-extract-rust` (`AxumRoutesExtractor`), после rust-core.
 
 ### express-routes (v0.3, P0)
 
@@ -201,7 +219,6 @@ trait Extractor {
 
 | Extractor | Зачем v0.4+ |
 |-----------|----------|
-| **axum-routes** | Rust HTTP; целевой стек — Express/NestJS |
 | **fastify-routes** | Альтернатива Express |
 | **prisma-schema** | ORM не в scope |
 | **typeorm-entities** | ORM не в scope |
@@ -224,11 +241,12 @@ trait Extractor {
 | 4 | pg-queries | v0.2 |
 | 5 | mongodb-queries | v0.2 |
 | 6 | env-vars | v0.2 |
-| 7 | express-routes | v0.3 |
-| 8 | nestjs-routes | v0.3 |
-| 9 | graphql | v0.3 |
-| 10 | react-components | v0.3 |
-| 11+ | см. таблицу v0.4+ | v0.4+ |
+| 7 | axum-routes | v0.2 |
+| 8 | express-routes | v0.3 |
+| 9 | nestjs-routes | v0.3 |
+| 10 | graphql | v0.3 |
+| 11 | react-components | v0.3 |
+| 12+ | см. таблицу v0.4+ | v0.4+ |
 
 ---
 

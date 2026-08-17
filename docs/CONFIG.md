@@ -115,7 +115,7 @@ ctxspan stats
 index:
   incremental: true   # default; skip unchanged files on re-index
 
-# extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars]
+# extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars, axum-routes]
 # mcp: { result_limit: 50 }
 ```
 

@@ -48,15 +48,15 @@ impl Extractor for EnvVarsExtractor {
       let file_path = relative.to_string_lossy().replace('\\', "/");
 
       if is_env_example_file(relative) {
-        let source = fs::read_to_string(&absolute)
-          .with_context(|| format!("read {}", absolute.display()))?;
+        let source =
+          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
         extract_env_example(&file_path, &source, &mut nodes, &mut edges);
         continue;
       }
 
       if is_ts_file(relative) {
-        let source = fs::read_to_string(&absolute)
-          .with_context(|| format!("read {}", absolute.display()))?;
+        let source =
+          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
         let tree = parse_source(&source, &file_path)?;
         collect_ts_env_reads(
           tree.root_node(),
@@ -70,8 +70,8 @@ impl Extractor for EnvVarsExtractor {
       }
 
       if is_rust_file(relative) {
-        let source = fs::read_to_string(&absolute)
-          .with_context(|| format!("read {}", absolute.display()))?;
+        let source =
+          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
         collect_rust_env_reads(&source, &file_path, &seed_fns, &mut nodes, &mut edges)?;
       }
     }
@@ -106,9 +106,10 @@ fn extract_env_example(
         path: Some(file_path.to_owned()),
       });
     }
-    if !edges.iter().any(|e| {
-      e.src == file_node_id && e.dst == env_node_id && e.kind == "DOCUMENTS"
-    }) {
+    if !edges
+      .iter()
+      .any(|e| e.src == file_node_id && e.dst == env_node_id && e.kind == "DOCUMENTS")
+    {
       edges.push(Edge {
         src: file_node_id.clone(),
         dst: env_node_id,
@@ -170,9 +171,7 @@ mod tests {
     );
     assert!(result.nodes.iter().any(|n| n.id == "env:JWT_SECRET"));
     assert!(result.edges.iter().any(|e| {
-      e.kind == "READS"
-        && e.src == "fn:src/config/auth.ts#verifyToken"
-        && e.dst == "env:JWT_SECRET"
+      e.kind == "READS" && e.src == "fn:src/config/auth.ts#verifyToken" && e.dst == "env:JWT_SECRET"
     }));
   }
 
@@ -182,9 +181,7 @@ mod tests {
     assert!(result.nodes.iter().any(|n| n.id == "file:.env.example"));
     assert!(result.nodes.iter().any(|n| n.id == "env:JWT_SECRET"));
     assert!(result.edges.iter().any(|e| {
-      e.kind == "DOCUMENTS"
-        && e.src == "file:.env.example"
-        && e.dst == "env:JWT_SECRET"
+      e.kind == "DOCUMENTS" && e.src == "file:.env.example" && e.dst == "env:JWT_SECRET"
     }));
   }
 }

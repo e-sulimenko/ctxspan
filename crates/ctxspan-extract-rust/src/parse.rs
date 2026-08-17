@@ -10,7 +10,5 @@ pub fn parse_source(source: &str) -> Result<Tree> {
   parser
     .set_language(&rust_language())
     .context("set Rust tree-sitter language")?;
-  parser
-    .parse(source, None)
-    .context("parse Rust source")
+  parser.parse(source, None).context("parse Rust source")
 }

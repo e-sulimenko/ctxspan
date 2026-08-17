@@ -122,7 +122,7 @@ graph-ai/
     ctxspan/                   # binary — CLI
     ctxspan-core/              # IR, SQLite, Extractor trait, queries
     ctxspan-config/            # ctxspan.yaml
-    ctxspan-extract-rust/      # v0.1
+    ctxspan-extract-rust/      # v0.1 rust-core + v0.2 axum-routes
     ctxspan-mcp/               # v0.1 — rmcp
     # v0.2+: ctxspan-extract-ts, -sql, -mongo, -env
     # v0.3+: ctxspan-extract-express, -nestjs, -graphql, -react

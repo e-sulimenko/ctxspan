@@ -236,7 +236,10 @@ fn unquote(s: &str) -> String {
 }
 
 fn push_import_edge(edges: &mut Vec<Edge>, src: &str, dst: &str) {
-  if edges.iter().any(|e| e.src == src && e.dst == dst && e.kind == "IMPORTS") {
+  if edges
+    .iter()
+    .any(|e| e.src == src && e.dst == dst && e.kind == "IMPORTS")
+  {
     return;
   }
   edges.push(Edge {

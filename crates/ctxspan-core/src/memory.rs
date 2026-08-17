@@ -142,11 +142,7 @@ impl MemoryGraph {
         }
 
         let (src_idx, dst_idx) = (edge_idx.source(), edge_idx.target());
-        let neighbor_idx = if src_idx == current {
-          dst_idx
-        } else {
-          src_idx
-        };
+        let neighbor_idx = if src_idx == current { dst_idx } else { src_idx };
 
         let next_hop = hop + 1;
         if visited.contains_key(&neighbor_idx) {
@@ -214,7 +210,9 @@ fn edge_kind_allowed(kind: &str, edge_kinds: Option<&HashSet<String>>) -> bool {
   }
 }
 
-pub fn effective_edge_kinds(edge_kinds: Option<Vec<String>>) -> (Vec<String>, Option<HashSet<String>>) {
+pub fn effective_edge_kinds(
+  edge_kinds: Option<Vec<String>>,
+) -> (Vec<String>, Option<HashSet<String>>) {
   match edge_kinds {
     Some(list) if list.is_empty() => (default_edge_kind_labels(), None),
     Some(list) => {
@@ -301,9 +299,7 @@ mod tests {
   #[test]
   fn depth_two_includes_chain_end() {
     let graph = chain_graph();
-    let result = graph
-      .neighbors("fn:demo::a", 2, None, 50)
-      .unwrap();
+    let result = graph.neighbors("fn:demo::a", 2, None, 50).unwrap();
     let ids: HashSet<_> = result.nodes.iter().map(|n| n.id.as_str()).collect();
     assert!(ids.contains("fn:demo::a"));
     assert!(ids.contains("fn:demo::b"));
@@ -315,9 +311,7 @@ mod tests {
   fn filters_edge_kinds() {
     let graph = chain_graph();
     let kinds: HashSet<String> = ["CALLS".to_owned()].into_iter().collect();
-    let result = graph
-      .neighbors("fn:demo::b", 1, Some(&kinds), 50)
-      .unwrap();
+    let result = graph.neighbors("fn:demo::b", 1, Some(&kinds), 50).unwrap();
     assert!(result.edges.iter().all(|e| e.kind == "CALLS"));
     assert!(!result.edges.iter().any(|e| e.kind == "IMPORTS"));
   }
@@ -325,9 +319,7 @@ mod tests {
   #[test]
   fn node_limit_sets_partial() {
     let graph = chain_graph();
-    let result = graph
-      .neighbors("fn:demo::a", 2, None, 2)
-      .unwrap();
+    let result = graph.neighbors("fn:demo::a", 2, None, 2).unwrap();
     assert!(result.partial);
     assert!(result.nodes.len() <= 2);
   }

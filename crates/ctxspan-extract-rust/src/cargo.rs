@@ -43,8 +43,8 @@ fn should_skip_dir(path: &Path) -> bool {
 }
 
 fn parse_package_name(cargo_toml: &Path) -> Result<Option<String>> {
-  let content = fs::read_to_string(cargo_toml)
-    .with_context(|| format!("read {}", cargo_toml.display()))?;
+  let content =
+    fs::read_to_string(cargo_toml).with_context(|| format!("read {}", cargo_toml.display()))?;
   for line in content.lines() {
     let line = line.trim();
     if line.starts_with('#') {

@@ -8,11 +8,11 @@ use ctxspan_core::{
   indexer, GoldenGraph, GraphQuery, GraphStore, IndexOptions, DEFAULT_LIMIT,
   DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
-use ctxspan_extract_rust::RustExtractor;
+use ctxspan_extract_env::EnvVarsExtractor;
+use ctxspan_extract_mongo::MongoQueriesExtractor;
+use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
 use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
 use ctxspan_extract_ts::TypeScriptExtractor;
-use ctxspan_extract_mongo::MongoQueriesExtractor;
-use ctxspan_extract_env::EnvVarsExtractor;
 
 #[derive(Parser)]
 #[command(
@@ -219,8 +219,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
   let repo_root = if path.as_os_str() == "." {
     config.repo_root(config_path)?
   } else {
-    fs::canonicalize(path)
-      .with_context(|| format!("resolve repository root {}", path.display()))?
+    fs::canonicalize(path).with_context(|| format!("resolve repository root {}", path.display()))?
   };
 
   let plan = indexer::plan(&repo_root, &config.ignore)?;
@@ -231,7 +230,15 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
   };
   let report = indexer::run(
     &plan,
-    &[&RustExtractor, &SqlMigrationsExtractor, &TypeScriptExtractor, &PgQueriesExtractor, &MongoQueriesExtractor, &EnvVarsExtractor],
+    &[
+      &RustExtractor,
+      &AxumRoutesExtractor,
+      &SqlMigrationsExtractor,
+      &TypeScriptExtractor,
+      &PgQueriesExtractor,
+      &MongoQueriesExtractor,
+      &EnvVarsExtractor,
+    ],
     &graph_path,
     options,
   )?;

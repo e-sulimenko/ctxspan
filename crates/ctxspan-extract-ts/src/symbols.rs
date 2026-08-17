@@ -10,7 +10,12 @@ pub struct SymbolExtract {
   pub edges: Vec<Edge>,
 }
 
-pub fn extract_symbols(source: &str, tree: &Tree, file_path: &str, mod_node_id: &str) -> SymbolExtract {
+pub fn extract_symbols(
+  source: &str,
+  tree: &Tree,
+  file_path: &str,
+  mod_node_id: &str,
+) -> SymbolExtract {
   let mut out = SymbolExtract {
     nodes: Vec::new(),
     edges: Vec::new(),

@@ -82,9 +82,11 @@ fn merge_results(merged: &mut ExtractResult, result: &ExtractResult) {
     }
   }
   for edge in &result.edges {
-    if !merged.edges.iter().any(|e| {
-      e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind
-    }) {
+    if !merged
+      .edges
+      .iter()
+      .any(|e| e.src == edge.src && e.dst == edge.dst && e.kind == edge.kind)
+    {
       merged.edges.push(edge.clone());
     }
   }
@@ -124,7 +126,10 @@ fn extract_and_persist(
   Ok(merged)
 }
 
-fn extract_with_context(ctx: &ExtractContext, extractors: &[&dyn Extractor]) -> Result<ExtractResult> {
+fn extract_with_context(
+  ctx: &ExtractContext,
+  extractors: &[&dyn Extractor],
+) -> Result<ExtractResult> {
   let mut merged = ExtractResult::default();
   let mut accumulated = ExtractResult {
     nodes: ctx.seed_nodes.clone(),
@@ -156,19 +161,13 @@ pub fn run(
   options: IndexOptions,
 ) -> Result<IndexReport> {
   let file_hashes = plan_hashes(plan)?;
-  let discovered_paths: Vec<String> = plan
-    .files
-    .iter()
-    .map(|p| normalize_path(p))
-    .collect();
+  let discovered_paths: Vec<String> = plan.files.iter().map(|p| normalize_path(p)).collect();
   let files_discovered = discovered_paths.len();
 
   let mut store = GraphStore::open(graph_db_path)?;
   let stored_hashes = store.all_file_hashes()?;
 
-  let full_rebuild = options.force
-    || !options.incremental
-    || stored_hashes.is_empty();
+  let full_rebuild = options.force || !options.incremental || stored_hashes.is_empty();
 
   if full_rebuild {
     let ctx = ExtractContext::new(plan.repo_root.clone(), plan.files.clone());
@@ -240,10 +239,7 @@ pub fn run(
   let seed_node_ids: Vec<String> = seed_nodes.iter().map(|n| n.id.clone()).collect();
   let seed_edges = store.edges_touching_nodes(&seed_node_ids)?;
 
-  let to_index_files: Vec<PathBuf> = to_index_paths
-    .iter()
-    .map(|p| PathBuf::from(p))
-    .collect();
+  let to_index_files: Vec<PathBuf> = to_index_paths.iter().map(|p| PathBuf::from(p)).collect();
 
   let ctx = ExtractContext::with_seed(
     plan.repo_root.clone(),

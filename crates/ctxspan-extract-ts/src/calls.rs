@@ -45,7 +45,14 @@ pub fn extract_calls(
   index: &CallIndex,
 ) -> Vec<Edge> {
   let mut edges = Vec::new();
-  walk_node(tree.root_node(), source, file_path, mod_node_id, index, &mut edges);
+  walk_node(
+    tree.root_node(),
+    source,
+    file_path,
+    mod_node_id,
+    index,
+    &mut edges,
+  );
   edges
 }
 
@@ -64,7 +71,15 @@ fn walk_node(
     ) {
       let caller_id = fn_id(file_path, &name);
       if index.known_fn_ids.contains(&caller_id) {
-        walk_function_body(body, source, file_path, mod_node_id, &caller_id, index, edges);
+        walk_function_body(
+          body,
+          source,
+          file_path,
+          mod_node_id,
+          &caller_id,
+          index,
+          edges,
+        );
       }
     }
     return;
@@ -124,7 +139,15 @@ fn walk_class_methods(
       continue;
     }
     if let Some(body) = member.child_by_field_name("body") {
-      walk_function_body(body, source, file_path, mod_node_id, &caller_id, index, edges);
+      walk_function_body(
+        body,
+        source,
+        file_path,
+        mod_node_id,
+        &caller_id,
+        index,
+        edges,
+      );
     }
   }
 }
@@ -144,7 +167,9 @@ fn walk_function_body(
 
   if node.kind() == "call_expression" {
     if let Some(function) = node.child_by_field_name("function") {
-      if let Some((dst, confidence)) = resolve_call_target(function, source, file_path, mod_node_id, index) {
+      if let Some((dst, confidence)) =
+        resolve_call_target(function, source, file_path, mod_node_id, index)
+      {
         push_call(edges, caller_id, &dst, confidence);
       }
     }
@@ -227,7 +252,10 @@ fn function_name(node: TsNode, source: &str) -> Option<String> {
 }
 
 fn push_call(edges: &mut Vec<Edge>, src: &str, dst: &str, confidence: f32) {
-  if edges.iter().any(|e| e.src == src && e.dst == dst && e.kind == "CALLS") {
+  if edges
+    .iter()
+    .any(|e| e.src == src && e.dst == dst && e.kind == "CALLS")
+  {
     return;
   }
   edges.push(Edge {
