@@ -129,7 +129,7 @@ trait Extractor {
 **Источники:**
 - `app.get('/users', getUsers)`, `router.post('/users', createUser)`
 - `router.route('/users').get(handler)` — path из `.route(литерал)`
-- middleware: последний identifier после path (`router.get('/users/:id', auth, getUser)`)
+- middleware: последний handler после path (`router.get('/users/:id', auth, getUser)`; `wrapper(UserController.getRoles)` / `UserController.getRoles`)
 
 **Уверенность:** 0.85+ (реализация 0.90) для строкового литерала path (начинается с `/`) + именованной функции в seed `fn:*`
 

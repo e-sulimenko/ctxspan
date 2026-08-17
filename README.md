@@ -1,10 +1,10 @@
 # ctxspan
 
-> **Repo:** `graph-ai` · **Product:** ctxspan (working name) · **v0.2:** system graph (Rust + TS/JS + PostgreSQL + MongoDB + env + Axum) + `blast_radius`
+> **Repo:** `graph-ai` · **Product:** ctxspan (working name) · **v0.3:** full-stack graph (Express, NestJS, GraphQL, React, UI → API) on top of v0.2
 
-Code and system knowledge graph for AI agents. Index a repository, query callers/callees and impact (`blast_radius`), expose the graph via MCP in Cursor.
+Code and system knowledge graph for AI agents. Index a repository, query callers/callees and impact (`blast_radius`), follow HTTP/GraphQL routes to data (`route_to_data`), expose the graph via MCP in Cursor.
 
-Scope and release criteria: [docs/V0.2.md](docs/V0.2.md) (v0.1 baseline: [docs/V0.1.md](docs/V0.1.md)).
+Scope and release criteria: [docs/V0.3.md](docs/V0.3.md) (v0.2: [docs/V0.2.md](docs/V0.2.md); v0.1: [docs/V0.1.md](docs/V0.1.md)).
 
 ## Requirements
 
@@ -33,6 +33,7 @@ ctxspan init
 ctxspan index
 ctxspan stats
 ctxspan blast-radius column:public.users.user_id
+ctxspan route-to-data "POST /api/users"
 ctxspan env-usage JWT_SECRET
 ```
 
@@ -60,6 +61,16 @@ cargo run -p ctxspan -- --config fixtures/data-slice/.ctxspan/ctxspan.yaml blast
 cargo run -p ctxspan -- --config fixtures/data-slice/.ctxspan/ctxspan.yaml env-usage JWT_SECRET
 ```
 
+Full-stack (Express + NestJS + GraphQL + React + fetch):
+
+```bash
+cargo run -p ctxspan -- init fixtures/fullstack-slice --force
+cargo run -p ctxspan -- --config fixtures/fullstack-slice/.ctxspan/ctxspan.yaml index
+cargo run -p ctxspan -- --config fixtures/fullstack-slice/.ctxspan/ctxspan.yaml check fixtures/golden/v0.3-fullstack.json
+cargo run -p ctxspan -- --config fixtures/fullstack-slice/.ctxspan/ctxspan.yaml route-to-data "POST /api/users"
+cargo run -p ctxspan -- --config fixtures/fullstack-slice/.ctxspan/ctxspan.yaml route-to-data "gql:Query.users"
+```
+
 `blast_radius` is **advisory only** — it never reports that a change is safe. Summary is `possibly_affected: N nodes`.
 
 ## MCP in Cursor
@@ -83,6 +94,7 @@ After `ctxspan init` and `ctxspan index`, add to Cursor MCP settings (`mcp.json`
 
 - Run `ctxspan index` before `serve`. After re-indexing or adding tools, reload MCP. If the tool list is stale, fully quit Cursor (**Cmd+Q**) and reopen.
 - Tools (9): `find`, `callers`, `callees`, `references`, `neighbors`, `blast_radius`, `env_usage`, `route_to_data`, `stats` (JSON, same as CLI).
+- `route_to_data` accepts Express/NestJS `route:METHOD path`, Axum routes, or `gql:Query.name` / `gql:Mutation.name`.
 - Edges include `confidence` and `provenance.extractor`. `blast_radius` also returns `advisory` and `partial` when truncated.
 - More detail: [docs/CONFIG.md](docs/CONFIG.md) (MCP section).
 
@@ -99,14 +111,14 @@ After `ctxspan init` and `ctxspan index`, add to Cursor MCP settings (`mcp.json`
 | `neighbors NAME` | BFS around symbol (`--depth`, `--edge-kind`) |
 | `blast-radius NODE` | Incoming impact subgraph (advisory) |
 | `env-usage NAME` | Code that READS an env var (names only) |
-| `route-to-data ROUTE` | HTTP route → handler → READS/WRITES (Axum) |
+| `route-to-data ROUTE` | HTTP/GraphQL origin → handler → READS/WRITES (Axum, Express, NestJS, `gql:*`) |
 | `stats` | Node/edge counts |
 | `serve` | MCP server (stdio) |
 | `check FILE.json` | Compare graph to golden JSON |
 
 Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 
-## Extractors (v0.2)
+## Extractors
 
 | Extractor | What it adds |
 |-----------|----------------|
@@ -117,12 +129,18 @@ Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 | pg-queries | fn → READS/WRITES from SQL string literals (`query("…")` / `.query("…")` in TS/JS and `.rs`) |
 | mongodb-queries | `collection:*`, READS/WRITES |
 | env-vars | `env:NAME` from `process.env` / `env::var`; `.env.example` → DOCUMENTS (names only) |
+| express-routes | Express `app.get/post` / `router.get` → `route` + HANDLES (`wrapper(Class.method)` ok) |
+| nestjs-routes | `@Controller` + `@Get/@Post/…` → `route` + HANDLES |
+| graphql | Nest `@Query/@Mutation`; `.graphql` schema → `gql` / `gql_type` + RESOLVES |
+| react-components | `component`, `hook`; RENDERS, USES_HOOK |
+| http-client | `fetch` / `axios` literal URL → CALLS seed `route` / `gql` |
 
-## v0.2 limitations
+## Limitations
 
 - **CALLS** — free functions and import paths; method calls and macros are skipped (Rust and TS).
-- **Express / NestJS / GraphQL / React** — v0.3 (`route_to_data` is Axum-only in v0.2).
-- **sqlx macros** (`sqlx::query!`) — v0.4+; SQL **literals** in `.rs` are indexed.
+- **Express** — path is the literal on `router.get('/roles', …)`, not the mount prefix (`app.use('/user', router)` is skipped). Anonymous last handler is skipped.
+- **http-client** — string literal URL only; template strings and OpenAPI-generated clients are skipped.
+- **sqlx macros** (`sqlx::query!`) — v0.4+; SQL **literals** in `.rs` / `.ts` are indexed.
 - **Env** — names only, never values; `.env` is not indexed.
 - **blast_radius** — static analysis; dynamic SQL and ORM magic may be missing.
 - Known Rust CALLS issue: `drop()` may resolve to `Drop::drop` — [N-10](docs/OPEN_QUESTIONS.md#n-10-calls--drop-ложно-матчится-на-dropdrop--v011).
@@ -140,6 +158,7 @@ See [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).
 | [AGENTS.md](AGENTS.md) | Entry point for AI agents |
 | [docs/STATUS.md](docs/STATUS.md) | Current status and roadmap |
 | [docs/CONFIG.md](docs/CONFIG.md) | `ctxspan.yaml` and MCP setup |
-| [docs/V0.2.md](docs/V0.2.md) | v0.2 scope and done criteria |
+| [docs/V0.3.md](docs/V0.3.md) | v0.3 scope and done criteria |
+| [docs/V0.2.md](docs/V0.2.md) | Closed v0.2 system graph |
 | [docs/V0.1.md](docs/V0.1.md) | Closed v0.1 baseline |
 | [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | Vision, architecture, full roadmap |

@@ -155,12 +155,12 @@ fn parse_route_call(node: TsNode, source: &str) -> Option<(String, String, Strin
   let first = args_node.named_child(0)?;
 
   let (path, handler) = if let Some(path) = route_path_literal(first, source) {
-    let handler = last_identifier_after(args_node, 1, source)?;
+    let handler = last_handler_after(args_node, 1, source)?;
     (path, handler)
   } else {
     let object = function.child_by_field_name("object")?;
     let path = route_path_from_chain(object, source)?;
-    let handler = last_identifier_after(args_node, 0, source)?;
+    let handler = last_handler_after(args_node, 0, source)?;
     (path, handler)
   };
 
@@ -198,7 +198,7 @@ fn http_method(name: &str) -> Option<String> {
     .map(|(_, method)| (*method).to_owned())
 }
 
-fn last_identifier_after(args: TsNode, start: usize, source: &str) -> Option<String> {
+fn last_handler_after(args: TsNode, start: usize, source: &str) -> Option<String> {
   let count = args.named_child_count();
   if start >= count {
     return None;
@@ -206,8 +206,39 @@ fn last_identifier_after(args: TsNode, start: usize, source: &str) -> Option<Str
   (start..count)
     .rev()
     .filter_map(|i| args.named_child(i))
-    .find(|n| n.kind() == "identifier")
-    .map(|n| node_text(n, source))
+    .find_map(|n| handler_name(n, source))
+}
+
+fn handler_name(node: TsNode, source: &str) -> Option<String> {
+  match node.kind() {
+    "identifier" => Some(node_text(node, source)),
+    "member_expression" => class_method_name(node, source),
+    "call_expression" => {
+      let args = node.child_by_field_name("arguments")?;
+      if args.named_child_count() != 1 {
+        return None;
+      }
+      let inner = args.named_child(0)?;
+      class_method_name(inner, source)
+    }
+    _ => None,
+  }
+}
+
+fn class_method_name(node: TsNode, source: &str) -> Option<String> {
+  if node.kind() != "member_expression" {
+    return None;
+  }
+  let object = node.child_by_field_name("object")?;
+  if object.kind() != "identifier" {
+    return None;
+  }
+  let property = node.child_by_field_name("property")?;
+  Some(format!(
+    "{}.{}",
+    node_text(object, source),
+    node_text(property, source)
+  ))
 }
 
 fn route_path_literal(node: TsNode, source: &str) -> Option<String> {
@@ -408,6 +439,80 @@ export function mount(router) {
       &result,
       "route:POST /api/users",
       "fn:src/handlers.ts#createUser"
+    ));
+  }
+
+  #[test]
+  fn wrapper_class_method_from_other_file() {
+    let seed = vec![seed_fn(
+      "fn:src/controllers/user.ts#UserController.getRoles",
+      "UserController.getRoles",
+      "src/controllers/user.ts",
+    )];
+    let source = r#"
+export function routes(router) {
+  router.get('/roles', (req, res, next) => { next(); }, wrapper(UserController.getRoles));
+}
+"#;
+    let result = extract_with_seed(&[("src/routes/user.ts", source)], &seed);
+    assert!(handles(
+      &result,
+      "route:GET /roles",
+      "fn:src/controllers/user.ts#UserController.getRoles"
+    ));
+  }
+
+  #[test]
+  fn wrapper_multiline_no_semicolon() {
+    let seed = vec![seed_fn(
+      "fn:src/controllers/user.ts#UserController.getRoles",
+      "UserController.getRoles",
+      "src/controllers/user.ts",
+    )];
+    let source = r#"
+const router = express.Router()
+router.get(
+  '/roles',
+  (req, res, next) => {
+    CheckAuth.check(req, res, next, 'user_create')
+  },
+  wrapper(UserController.getRoles)
+)
+"#;
+    let result = extract_with_seed(&[("src/routes/user/index.ts", source)], &seed);
+    assert!(
+      handles(
+        &result,
+        "route:GET /roles",
+        "fn:src/controllers/user.ts#UserController.getRoles"
+      ),
+      "nodes={:?} edges={:?}",
+      result.nodes.iter().map(|n| &n.id).collect::<Vec<_>>(),
+      result
+        .edges
+        .iter()
+        .map(|e| format!("{}-{}->{}", e.src, e.kind, e.dst))
+        .collect::<Vec<_>>()
+    );
+  }
+
+  #[test]
+  fn member_expression_class_method() {
+    let seed = vec![seed_fn(
+      "fn:src/controllers/user.ts#UserController.getRoles",
+      "UserController.getRoles",
+      "src/controllers/user.ts",
+    )];
+    let source = r#"
+export function routes(router) {
+  router.get('/roles', UserController.getRoles);
+}
+"#;
+    let result = extract_with_seed(&[("src/routes/user.ts", source)], &seed);
+    assert!(handles(
+      &result,
+      "route:GET /roles",
+      "fn:src/controllers/user.ts#UserController.getRoles"
     ));
   }
 

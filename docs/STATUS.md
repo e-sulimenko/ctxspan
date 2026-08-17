@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.3  
-**Фаза:** v0.3 — #7 golden fullstack закрыта; ближайшая **#8 dogfood OSS Express + README**
+**Фаза:** v0.3 закрыта как нумерованные задачи #1–#8; дальше v0.4+ по roadmap
 
 ---
 
@@ -28,6 +28,12 @@
 ### Документация v0.3
 
 - [x] **[V0.3.md](V0.3.md)** — scope, критерии «готово», порядок работ (стиль v0.2)
+
+### v0.3 (закрыта как фаза)
+
+Все нумерованные задачи [V0.3.md](V0.3.md) #1–#8 выполнены. Сводка: Express/NestJS HANDLES, GraphQL RESOLVES, React RENDERS, http-client CALLS, golden fullstack UI→API→data, dogfood GeekyAnts (`route` + HANDLES), README v0.3.
+
+OSS NestJS/React и precision URL-matching **не** блокируют закрытие фазы.
 
 ### v0.3 — задача #1
 
@@ -83,6 +89,21 @@
 - [x] Killer: RegisterForm CALLS `route:POST /api/users` HANDLES createUser WRITES column
 - [x] E2E `golden_fullstack.rs`: `check` + `blast_radius column:…user_id` → RegisterForm / route / `gql:Query.users` + provenance
 - [x] `route_to_data gql:Query.users` — уже #4, не дублировали
+
+### v0.3 — задача #8
+
+- [x] express-routes: last handler `wrapper(Class.method)` / `Class.method` (GeekyAnts иначе 0 HANDLES)
+- [x] Dogfooding [GeekyAnts/express-typescript-postgres](https://github.com/GeekyAnts/express-typescript-postgres) (clone вне git): **11** `route` + HANDLES; `route-to-data GET /roles` → `UserController.getRoles`
+- [x] README v0.3: extractors, fullstack-slice `route-to-data`, limitations (mount path)
+
+Метрики 2026-08-17 (debug `ctxspan`, ноутбук):
+
+| Граф | Cold `index` | Второй `index` (unchanged) | `stats` |
+|------|----------------|----------------------------|---------|
+| OSS express-typescript-postgres | **351 ms** (81 files → 527 nodes / 598 edges) | 24 ms (skipped 81, ~7% cold) | `route` **11**, HANDLES **11**, `column` 245, `table` 20, `migration` 28; нет `env` / `collection` |
+| `fixtures/data-slice` (v0.2) | ~16–20 ms | 3–4 ms | `route` 2 (Axum) |
+
+OSS `route-to-data GET /roles` → `fn:src/controllers/user.ts#UserController.getRoles`, provenance `express-routes`. Path — литерал `/roles`, без mount `/user` (backlog). До колонки нет: нет SQL-литералов `query("…")`.
 
 ### v0.2 — задача #1
 
@@ -217,9 +238,9 @@ _Ничего._
 | 5 | `ctxspan-extract-react`: component, RENDERS, USES_HOOK | ✅ |
 | 6 | http-client: fetch/axios → CALLS seed route/gql | ✅ |
 | 7 | Golden `v0.3-fullstack.json` + check; `route_to_data` gql | ✅ |
-| 8 | Dogfooding OSS Express + README | |
+| 8 | Dogfooding OSS Express + README | ✅ |
 
-**Ближайшая задача:** #8 Dogfooding OSS Express + README. Scope: [V0.3.md](V0.3.md).
+**Ближайшая задача:** v0.4+ (Kafka, Prisma, Next.js, …) — не начинать без явной просьбы. Scope закрытой фазы: [V0.3.md](V0.3.md).
 
 ---
 
@@ -238,7 +259,7 @@ _Ничего._
 | typescript-core backlog v0.3+ | Path aliases (`@/…`), bare package `IMPORTS` (`'pg'`), TS method calls (`obj.foo()`) — через tsc / language service; см. [V0.2.md](V0.2.md) |
 | v0.2 закрыта как фаза | #1–#12 done; хвост 5% / OQ-22 не блокируют v0.3; Express HANDLES = v0.3 |
 | Scope v0.3 | [V0.3.md](V0.3.md): Express, NestJS, GraphQL, React, fetch/axios → route/gql |
-| express-routes | `app.get/post` + `router.route().get`; path литерал с `/`; handler — identifier в seed fn; anonymous/`app.use` — пропуск |
+| express-routes | `app.get/post` + `router.get`; last handler identifier / `Class.method` / `wrapper(Class.method)`; `app.use` mount — пропуск |
 | nestjs-routes | `@Controller` на export class; HTTP-декораторы — соседи method в class_body; handler `Class.method`; `@Query` — graphql |
 | graphql | Nest `@Query/@Mutation` → RESOLVES (не HANDLES); schema `.graphql`/`.gql` эвристика; Apollo object-map — backlog |
 | react-components | PascalCase+JSX → component; custom useXxx → hook; RENDERS/USES_HOOK; html/`component={}`/built-in hooks — пропуск |
@@ -253,10 +274,10 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- v0.3 **#7 golden fullstack**
-  - Golden `v0.3-fullstack.json`: RegisterForm → Express/Nest/gql → handler → `column:public.users.user_id`
-  - E2E `check` + `blast_radius` колонки → component / route / `gql:Query.users`
-  - Extractors и fixture без изменений; `route_to_data gql` остаётся в #4
+- v0.3 **#8 dogfood OSS Express + README**
+  - express-routes: `wrapper(Class.method)` / member_expression → HANDLES
+  - GeekyAnts: 11 route + HANDLES; `route-to-data GET /roles` → `UserController.getRoles`
+  - README v0.3; чеклист «v0.3 готова» закрыт; фаза #1–#8 done
 
 ### Dogfooding ctxspan
 
@@ -264,10 +285,10 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | без переиндексации graph-ai (граф — этот repo, не fullstack-slice) |
-| **Tools** | `find(GoldenGraph)` — struct+impl; `find(default_blast_radius_kinds)` → `fn:ctxspan-core::memory::default_blast_radius_kinds`; `callers` → `memory::blast_radius` |
-| **Оценка** | удовлетворительно для Query API kinds; состав golden — по subset JSON и fixture |
-| **Улучшить** | MCP не индексирует `fixtures/fullstack-slice`; цепочку UI→API проверяли E2E, не графом graph-ai |
+| **Index** | без переиндексации graph-ai |
+| **Tools** | `find(ExpressRoutesExtractor)` — пусто (граф без unwrap); правки — по исходнику `lib.rs` |
+| **Оценка** | частично: MCP не видит новый handler unwrap до `ctxspan index` + reload |
+| **Улучшить** | после index+reload появится `last_handler_after`; OSS граф живёт вне graph-ai |
 
 ---
 
@@ -275,6 +296,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | v0.3 #8: wrapper(Class.method) HANDLES, GeekyAnts 11 routes, README v0.3 |
 | 2026-08-17 | v0.3 #7: v0.3-fullstack golden UI→API→data, blast_radius column→RegisterForm |
 | 2026-08-17 | v0.3 #6: http-client fetch/axios CALLS seed route/gql, v0.3-http golden, callees RegisterForm |
 | 2026-08-17 | v0.3 #5: react-components RENDERS/USES_HOOK, v0.3-react golden, references UserCard |
