@@ -4,7 +4,10 @@ use anyhow::{bail, Context, Result};
 use serde::Serialize;
 
 use crate::graph::Node;
-use crate::memory::{effective_blast_radius_edge_kinds, effective_edge_kinds, MemoryGraph};
+use crate::memory::{
+  effective_blast_radius_edge_kinds, effective_edge_kinds, effective_route_to_data_edge_kinds,
+  MemoryGraph,
+};
 use crate::store::{EdgeDirection, GraphStore, IncidentEdge};
 
 pub const DEFAULT_LIMIT: usize = 50;
@@ -107,6 +110,28 @@ pub struct BlastRadiusResponse {
   #[serde(skip_serializing_if = "Option::is_none")]
   pub origin: Option<String>,
   pub summary: String,
+  pub depth: usize,
+  pub edge_kinds: Vec<String>,
+  pub nodes: Vec<NodeRef>,
+  pub edges: Vec<SubgraphEdgeRef>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct EnvUsageResponse {
+  #[serde(flatten)]
+  pub symbol: SymbolResponse,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub origin: Option<String>,
+  pub readers: Vec<NodeRef>,
+  pub documented_in: Vec<NodeRef>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct RouteToDataResponse {
+  #[serde(flatten)]
+  pub symbol: SymbolResponse,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub origin: Option<String>,
   pub depth: usize,
   pub edge_kinds: Vec<String>,
   pub nodes: Vec<NodeRef>,
@@ -231,6 +256,48 @@ impl GraphQuery {
     let memory = MemoryGraph::from_store(&self.store)?;
     blast_radius_with_memory(&self.store, &memory, name, depth, edge_kinds, limit)
   }
+
+  pub fn env_usage(&self, name: &str, limit: usize) -> Result<EnvUsageResponse> {
+    let resolved = resolve_symbol(&self.store, name)?;
+    let symbol = symbol_response(name, &resolved);
+    let (origin, readers, documented_in) = match resolved {
+      ResolveResult::Unique(id) => {
+        let readers = self
+          .store
+          .edges_in(&id, "READS")?
+          .into_iter()
+          .take(limit)
+          .map(|(_, node)| node_ref(node))
+          .collect();
+        let documented_in = self
+          .store
+          .edges_in(&id, "DOCUMENTS")?
+          .into_iter()
+          .take(limit)
+          .map(|(_, node)| node_ref(node))
+          .collect();
+        (Some(id), readers, documented_in)
+      }
+      _ => (None, Vec::new(), Vec::new()),
+    };
+    Ok(EnvUsageResponse {
+      symbol,
+      origin,
+      readers,
+      documented_in,
+    })
+  }
+
+  pub fn route_to_data(
+    &self,
+    name: &str,
+    depth: usize,
+    edge_kinds: Option<Vec<String>>,
+    limit: usize,
+  ) -> Result<RouteToDataResponse> {
+    let memory = MemoryGraph::from_store(&self.store)?;
+    route_to_data_with_memory(&self.store, &memory, name, depth, edge_kinds, limit)
+  }
 }
 
 pub fn neighbors_with_memory(
@@ -334,6 +401,60 @@ pub fn blast_radius_with_memory(
     symbol,
     origin,
     summary,
+    depth,
+    edge_kinds: edge_kind_labels,
+    nodes,
+    edges,
+  })
+}
+
+pub fn route_to_data_with_memory(
+  store: &GraphStore,
+  memory: &MemoryGraph,
+  name: &str,
+  depth: usize,
+  edge_kinds: Option<Vec<String>>,
+  limit: usize,
+) -> Result<RouteToDataResponse> {
+  if depth > crate::memory::MAX_NEIGHBORS_DEPTH {
+    anyhow::bail!(
+      "depth {depth} exceeds maximum {}",
+      crate::memory::MAX_NEIGHBORS_DEPTH
+    );
+  }
+
+  let (edge_kind_labels, edge_kind_filter) = effective_route_to_data_edge_kinds(edge_kinds);
+  let resolved = resolve_symbol(store, name)?;
+  let mut symbol = symbol_response(name, &resolved);
+
+  let (origin, nodes, edges, subgraph_partial) = match resolved {
+    ResolveResult::Unique(id) => {
+      let subgraph = memory.route_to_data(&id, depth, Some(&edge_kind_filter), limit)?;
+      (
+        Some(id),
+        subgraph.nodes.into_iter().map(node_ref).collect(),
+        subgraph
+          .edges
+          .into_iter()
+          .map(|e| SubgraphEdgeRef {
+            src: e.src,
+            dst: e.dst,
+            kind: e.kind,
+            confidence: e.confidence,
+          })
+          .collect(),
+        subgraph.partial,
+      )
+    }
+    _ => (None, Vec::new(), Vec::new(), false),
+  };
+
+  let partial = symbol.partial || subgraph_partial;
+  symbol.partial = partial;
+
+  Ok(RouteToDataResponse {
+    symbol,
+    origin,
     depth,
     edge_kinds: edge_kind_labels,
     nodes,
@@ -642,6 +763,132 @@ mod tests {
     assert!(result.nodes.iter().any(|n| n.id == "fn:demo::save_user"));
     assert!(result.nodes.iter().any(|n| n.id == "route:POST /api/users"));
     assert!(!result.summary.to_lowercase().contains("safe"));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn env_usage_readers_and_documents_without_values() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "env:JWT_SECRET".to_owned(),
+              kind: "env".to_owned(),
+              name: Some("JWT_SECRET".to_owned()),
+              path: Some(".env.example".to_owned()),
+            },
+            Node {
+              id: "fn:demo::verify_token".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("verify_token".to_owned()),
+              path: Some("src/auth.ts".to_owned()),
+            },
+            Node {
+              id: "file:.env.example".to_owned(),
+              kind: "file".to_owned(),
+              name: Some(".env.example".to_owned()),
+              path: Some(".env.example".to_owned()),
+            },
+          ],
+          edges: vec![
+            Edge {
+              src: "fn:demo::verify_token".to_owned(),
+              dst: "env:JWT_SECRET".to_owned(),
+              kind: "READS".to_owned(),
+              confidence: 0.95,
+            },
+            Edge {
+              src: "file:.env.example".to_owned(),
+              dst: "env:JWT_SECRET".to_owned(),
+              kind: "DOCUMENTS".to_owned(),
+              confidence: 0.95,
+            },
+          ],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query.env_usage("JWT_SECRET", DEFAULT_LIMIT).unwrap();
+    assert_eq!(result.origin.as_deref(), Some("env:JWT_SECRET"));
+    assert!(result
+      .readers
+      .iter()
+      .any(|n| n.id == "fn:demo::verify_token"));
+    assert!(result
+      .documented_in
+      .iter()
+      .any(|n| n.id == "file:.env.example"));
+    let json = serde_json::to_string(&result).unwrap();
+    assert!(!json.contains("changeme"));
+    assert!(!json.contains("\"value\""));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn route_to_data_outgoing_from_route() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "route:POST /api/users".to_owned(),
+              kind: "route".to_owned(),
+              name: Some("POST /api/users".to_owned()),
+              path: Some("src/lib.rs".to_owned()),
+            },
+            Node {
+              id: "fn:demo::create_user".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("create_user".to_owned()),
+              path: Some("src/lib.rs".to_owned()),
+            },
+            Node {
+              id: "column:public.users.user_id".to_owned(),
+              kind: "column".to_owned(),
+              name: Some("user_id".to_owned()),
+              path: None,
+            },
+          ],
+          edges: vec![
+            Edge {
+              src: "route:POST /api/users".to_owned(),
+              dst: "fn:demo::create_user".to_owned(),
+              kind: "HANDLES".to_owned(),
+              confidence: 0.9,
+            },
+            Edge {
+              src: "fn:demo::create_user".to_owned(),
+              dst: "column:public.users.user_id".to_owned(),
+              kind: "WRITES".to_owned(),
+              confidence: 0.85,
+            },
+          ],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .route_to_data("POST /api/users", 2, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert_eq!(result.origin.as_deref(), Some("route:POST /api/users"));
+    assert!(result.nodes.iter().any(|n| n.id == "fn:demo::create_user"));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "column:public.users.user_id"));
 
     let _ = fs::remove_file(path);
   }

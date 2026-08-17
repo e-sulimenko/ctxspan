@@ -15,7 +15,8 @@ pub use golden::{CheckReport, GoldenGraph};
 pub use graph::{Edge, Node};
 pub use indexer::{extract, plan, plan_hashes, run, IndexOptions, IndexPlan, IndexReport};
 pub use memory::{
-  MemoryGraph, DEFAULT_BLAST_RADIUS_DEPTH, DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH,
+  MemoryGraph, DEFAULT_BLAST_RADIUS_DEPTH, DEFAULT_NEIGHBORS_DEPTH, DEFAULT_ROUTE_TO_DATA_DEPTH,
+  MAX_NEIGHBORS_DEPTH,
 };
 pub use query::{GraphQuery, DEFAULT_LIMIT};
 pub use session::GraphSession;

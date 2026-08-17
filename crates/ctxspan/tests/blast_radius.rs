@@ -31,6 +31,8 @@ fn blast_radius_data_slice() {
     .success()
     .stdout(predicate::str::contains("fn:src/db/users.ts#createUser"))
     .stdout(predicate::str::contains("fn:src/db/getUser.ts#getUser"))
+    .stdout(predicate::str::contains("fn:data_slice::create_user"))
+    .stdout(predicate::str::contains("route:POST /api/users"))
     .stdout(predicate::str::contains("possibly_affected:"))
     .stdout(predicate::str::contains("safe").not())
     .stdout(predicate::str::contains("безопасно").not());

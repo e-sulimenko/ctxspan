@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "description": "data-slice: vertical slice for blast_radius (column → fn → route, plus TS/mongo/env)",
+  "nodes": [
+    {
+      "id": "column:public.users.user_id",
+      "kind": "column",
+      "name": "user_id",
+      "path": "migrations/001_users.sql"
+    },
+    {
+      "id": "fn:data_slice::create_user",
+      "kind": "fn",
+      "name": "create_user",
+      "path": "src/main.rs"
+    },
+    {
+      "id": "fn:data_slice::get_user",
+      "kind": "fn",
+      "name": "get_user",
+      "path": "src/main.rs"
+    },
+    {
+      "id": "route:POST /api/users",
+      "kind": "route",
+      "name": "POST /api/users",
+      "path": "src/main.rs"
+    },
+    {
+      "id": "route:GET /api/users/{id}",
+      "kind": "route",
+      "name": "GET /api/users/{id}",
+      "path": "src/main.rs"
+    },
+    {
+      "id": "fn:src/db/users.ts#createUser",
+      "kind": "fn",
+      "name": "createUser",
+      "path": "src/db/users.ts"
+    },
+    {
+      "id": "fn:src/db/getUser.ts#getUser",
+      "kind": "fn",
+      "name": "getUser",
+      "path": "src/db/getUser.ts"
+    },
+    {
+      "id": "fn:src/db/mongo.ts#findUser",
+      "kind": "fn",
+      "name": "findUser",
+      "path": "src/db/mongo.ts"
+    },
+    {
+      "id": "collection:users",
+      "kind": "collection",
+      "name": "users",
+      "path": "src/db/mongo.ts"
+    },
+    {
+      "id": "env:JWT_SECRET",
+      "kind": "env",
+      "name": "JWT_SECRET"
+    }
+  ],
+  "edges": [
+    {
+      "src": "fn:data_slice::create_user",
+      "dst": "column:public.users.user_id",
+      "kind": "WRITES",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:data_slice::get_user",
+      "dst": "column:public.users.user_id",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "route:POST /api/users",
+      "dst": "fn:data_slice::create_user",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "route:GET /api/users/{id}",
+      "dst": "fn:data_slice::get_user",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/db/users.ts#createUser",
+      "dst": "column:public.users.user_id",
+      "kind": "WRITES",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/db/getUser.ts#getUser",
+      "dst": "column:public.users.user_id",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/db/mongo.ts#findUser",
+      "dst": "collection:users",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/config/auth.ts#verifyToken",
+      "dst": "env:JWT_SECRET",
+      "kind": "READS",
+      "min_confidence": 0.9
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

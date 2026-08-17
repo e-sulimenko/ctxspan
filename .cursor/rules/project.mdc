@@ -17,7 +17,7 @@ Scope текущей версии: [docs/V0.2.md](../../docs/V0.2.md).
 
 ## MCP ctxspan
 
-Если подключён MCP-сервер **ctxspan** (статус ready), используй его для навигации по **графу Rust-кода**:
+Если подключён MCP-сервер **ctxspan** (статус ready), используй его для навигации по **графу кода и системы**:
 
 | Задача | Tool |
 |--------|------|
@@ -25,7 +25,10 @@ Scope текущей версии: [docs/V0.2.md](../../docs/V0.2.md).
 | Кто вызывает функцию | `callers` |
 | Кого вызывает функция | `callees` |
 | Все ссылки на символ | `references` |
-| Обход зависимостей (impact) | `neighbors` |
+| Обход зависимостей | `neighbors` |
+| Impact от column/collection/env | `blast_radius` |
+| Кто читает env (имена, не значения) | `env_usage` |
+| HTTP route → handler → data | `route_to_data` |
 | Размер графа | `stats` |
 
 Предпочитай ctxspan вместо grep для **CALLS** и **IMPORTS**. Не заменяет чтение исходников — дополняет.  

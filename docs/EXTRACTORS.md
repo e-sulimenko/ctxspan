@@ -72,7 +72,7 @@ trait Extractor {
 
 **Источники:**
 - Node: `pool.query('SELECT ... FROM users')`, `client.query(...)`
-- Rust (v0.4+): `sqlx::query!(...)`
+- Rust: `query("…")` / `.query("…")` со строковым литералом SQL (не `sqlx::query!` — v0.4+)
 - SQL-строковые литералы в `.ts` / `.js` / `.rs`
 
 **Уверенность:** 0.7–0.9 (парсинг SQL строк — эвристика)
@@ -207,9 +207,11 @@ trait Extractor {
 **Рёбра:** READS (code → env), DOCUMENTS (`.env.example` → env)
 
 **Источники:**
-- `process.env.X` (TS/JS)
-- `std::env::var("X")` (Rust)
-- `.env`, `.env.example`, docker-compose `environment:`
+- `process.env.X` / `process.env['X']` (TS/JS) — литерал **имени**
+- `std::env::var("X")` / `env::var("X")` (Rust) — литерал **имени**
+- только basename **`.env.example`** (ключи; правая часть `KEY=value` отбрасывается)
+
+**Не индексирует:** `.env`, `.env.local`, `.env.production`, runtime `std::env::var`. В графе нет поля value — только `env:NAME`.
 
 **Уверенность:** 0.9+ для прямого var name в коде.
 

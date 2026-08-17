@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::Result;
 use ctxspan_core::{
   GraphSession, DEFAULT_BLAST_RADIUS_DEPTH, DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH,
-  MAX_NEIGHBORS_DEPTH,
+  DEFAULT_ROUTE_TO_DATA_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
 use rmcp::{
   handler::server::wrapper::Parameters, schemars, tool, tool_handler, tool_router, ServerHandler,
@@ -67,6 +67,32 @@ struct BlastRadiusParams {
 
 fn default_blast_radius_depth() -> usize {
   DEFAULT_BLAST_RADIUS_DEPTH
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct EnvUsageParams {
+  #[schemars(
+    description = "Env var name or node id (e.g. JWT_SECRET, env:JWT_SECRET). Names only — never values."
+  )]
+  name: String,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+struct RouteToDataParams {
+  #[schemars(
+    description = "HTTP route name or node id (e.g. POST /api/users, route:POST /api/users)"
+  )]
+  name: String,
+  #[serde(default = "default_route_to_data_depth")]
+  #[schemars(description = "Traversal depth in hops (default 3, max 5)")]
+  depth: usize,
+  #[serde(default)]
+  #[schemars(description = "Edge kind filter (default: HANDLES, CALLS, READS, WRITES)")]
+  edge_kinds: Option<Vec<String>>,
+}
+
+fn default_route_to_data_depth() -> usize {
+  DEFAULT_ROUTE_TO_DATA_DEPTH
 }
 
 #[tool_router]
@@ -168,6 +194,41 @@ impl CtxspanServer {
   }
 
   #[tool(
+    description = "Functions that READ this env var, plus .env.example files that document it. Returns names and paths only — never secret values. For impact of changing the var, use blast_radius."
+  )]
+  fn env_usage(
+    &self,
+    Parameters(EnvUsageParams { name }): Parameters<EnvUsageParams>,
+  ) -> Result<String, String> {
+    self.with_session(|session| {
+      let response = session.env_usage(&name, DEFAULT_LIMIT)?;
+      Ok(serde_json::to_string(&response)?)
+    })
+  }
+
+  #[tool(
+    description = "Outgoing subgraph from an HTTP route: HANDLES → handler fn → CALLS → READS/WRITES (Axum in v0.2). Prefer over neighbors for route → data."
+  )]
+  fn route_to_data(
+    &self,
+    Parameters(RouteToDataParams {
+      name,
+      depth,
+      edge_kinds,
+    }): Parameters<RouteToDataParams>,
+  ) -> Result<String, String> {
+    if depth > MAX_NEIGHBORS_DEPTH {
+      return Err(format!(
+        "depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}"
+      ));
+    }
+    self.with_session(|session| {
+      let response = session.route_to_data(&name, depth, edge_kinds, DEFAULT_LIMIT)?;
+      Ok(serde_json::to_string(&response)?)
+    })
+  }
+
+  #[tool(
     description = "Graph size (nodes/edges by kind). Use to verify index ran or compare before/after changes."
   )]
   fn stats(&self) -> Result<String, String> {
@@ -181,7 +242,7 @@ impl CtxspanServer {
 #[tool_handler(
   name = "ctxspan",
   version = "0.1.0",
-  instructions = "Code and system knowledge graph (CALLS, IMPORTS, READS, WRITES, HANDLES). Prefer these tools over grep for call-graph and impact. Workflow: find → callers/callees for a function; blast_radius for what may be affected by a column/collection/env change (advisory, never 'safe'); neighbors for a local subgraph; stats to check index. Does not return source snippets — use editor read after locating symbols. Graph is static until ctxspan index + MCP reload."
+  instructions = "Code and system knowledge graph (CALLS, IMPORTS, READS, WRITES, HANDLES). Prefer these tools over grep for call-graph and impact. Workflow: find → callers/callees for a function; env_usage for which code reads an env var (names only, never values); route_to_data for HTTP route → handler → data; blast_radius for what may be affected by a column/collection/env change (advisory, never 'safe'); neighbors for a local subgraph; stats to check index. Does not return source snippets — use editor read after locating symbols. Graph is static until ctxspan index + MCP reload."
 )]
 impl ServerHandler for CtxspanServer {}
 

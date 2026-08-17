@@ -1,6 +1,7 @@
 mod ids;
 mod parse;
 mod pg_queries;
+mod rust_parse;
 mod sql_query;
 mod ts_parse;
 

@@ -6,7 +6,7 @@ use clap::{Parser, Subcommand};
 use ctxspan_config::{default_config_path, Config, CTXSPAN_DIR};
 use ctxspan_core::{
   indexer, GoldenGraph, GraphQuery, GraphStore, IndexOptions, DEFAULT_BLAST_RADIUS_DEPTH,
-  DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, MAX_NEIGHBORS_DEPTH,
+  DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, DEFAULT_ROUTE_TO_DATA_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
 use ctxspan_extract_env::EnvVarsExtractor;
 use ctxspan_extract_mongo::MongoQueriesExtractor;
@@ -79,6 +79,18 @@ pub enum Command {
     #[arg(long = "edge-kind")]
     edge_kinds: Vec<String>,
   },
+  /// Code that READS an env var (names only, never values)
+  EnvUsage { name: String },
+  /// Outgoing subgraph from an HTTP route to handlers and data
+  RouteToData {
+    name: String,
+    /// Traversal depth in hops (default 3, max 5)
+    #[arg(long, default_value_t = DEFAULT_ROUTE_TO_DATA_DEPTH)]
+    depth: usize,
+    /// Edge kind filter (repeatable; default: HANDLES, CALLS, READS, WRITES)
+    #[arg(long = "edge-kind")]
+    edge_kinds: Vec<String>,
+  },
   /// Run MCP server (stdio)
   Serve,
   /// Compare graph against a golden JSON file
@@ -120,6 +132,12 @@ pub fn run() -> Result<()> {
           depth,
           edge_kinds,
         } => run_blast_radius(&config_path, name, *depth, edge_kinds),
+        Command::EnvUsage { name } => run_env_usage(&config_path, name),
+        Command::RouteToData {
+          name,
+          depth,
+          edge_kinds,
+        } => run_route_to_data(&config_path, name, *depth, edge_kinds),
         Command::Serve => ctxspan_mcp::serve(&config_path),
         Command::Check { file } => run_check(&config_path, file),
         Command::Init { .. } => unreachable!(),
@@ -204,6 +222,29 @@ fn run_blast_radius(
     Some(edge_kinds.to_vec())
   };
   print_json(&query.blast_radius(name, depth, kinds, DEFAULT_LIMIT)?)
+}
+
+fn run_env_usage(config_path: &Path, name: &str) -> Result<()> {
+  let query = open_graph(config_path)?;
+  print_json(&query.env_usage(name, DEFAULT_LIMIT)?)
+}
+
+fn run_route_to_data(
+  config_path: &Path,
+  name: &str,
+  depth: usize,
+  edge_kinds: &[String],
+) -> Result<()> {
+  if depth > MAX_NEIGHBORS_DEPTH {
+    bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
+  }
+  let query = open_graph(config_path)?;
+  let kinds = if edge_kinds.is_empty() {
+    None
+  } else {
+    Some(edge_kinds.to_vec())
+  };
+  print_json(&query.route_to_data(name, depth, kinds, DEFAULT_LIMIT)?)
 }
 
 fn run_check(config_path: &Path, golden_path: &Path) -> Result<()> {

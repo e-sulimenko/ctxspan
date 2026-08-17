@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.2  
-**Фаза:** v0.2 — реализация (#8 закрыта; следующая #9)
+**Фаза:** v0.2 — реализация (#10 закрыта; следующая #11)
 
 ---
 
@@ -89,7 +89,21 @@
 - [x] Query API + `GraphSession`: `BlastRadiusResponse` (`origin`, `summary: possibly_affected: N nodes`, `partial`)
 - [x] CLI `ctxspan blast-radius NODE` + MCP tool `blast_radius`
 - [x] E2E `blast_radius.rs` на data-slice: column→fn, rust fn→route, collection→fn
-- [ ] Полная цепочка column → fn → route в одном подграфе — #10 (fixture)
+- [x] Полная цепочка column → rust fn → route в одном подграфе (#10)
+
+### v0.2 — задача #9
+
+- [x] `GraphQuery::env_usage` — incoming READS + DOCUMENTS; JSON без значений env
+- [x] `MemoryGraph::route_to_data` — outgoing BFS, default HANDLES/CALLS/READS/WRITES
+- [x] CLI `env-usage` / `route-to-data` + MCP tools
+- [x] E2E data-slice: `JWT_SECRET` → verifyToken (без `changeme`); `POST /api/users` → create_user
+
+### v0.2 — задача #10
+
+- [x] `PgQueriesExtractor`: SQL-литералы в `.rs` (`query("…")` / `.query("…")`), не sqlx macros
+- [x] data-slice Axum handlers: INSERT/SELECT на `users.user_id`
+- [x] Golden **`v0.2-blast-radius.json`** + E2E `golden_data_slice_blast_radius.rs`
+- [x] `blast_radius column:public.users.user_id` → rust fn + `route:POST /api/users`
 
 ### Документация v0.2
 
@@ -116,12 +130,12 @@ _Ничего._
 | 6 | `ctxspan-extract-env` | ✅ |
 | 7 | Axum HANDLES (route → fn) | ✅ |
 | 8 | `blast_radius` — core + CLI + MCP | ✅ |
-| 9 | `env_usage` + `route_to_data` — CLI + MCP | ⬜ |
-| 10 | Golden `v0.2-blast-radius.json` + check | ⬜ |
+| 9 | `env_usage` + `route_to_data` — CLI + MCP | ✅ |
+| 10 | Golden `v0.2-blast-radius.json` + check | ✅ |
 | 11 | Confidence/provenance в Query API | ⬜ |
 | 12 | Dogfooding OSS + README | ⬜ |
 
-**Ближайшая задача:** #9 — `env_usage` + `route_to_data` (CLI + MCP). Scope: [V0.2.md](V0.2.md).
+**Ближайшая задача:** #11 — confidence/provenance в Query API (US-3.4, US-8.2). Scope: [V0.2.md](V0.2.md).
 
 ---
 
@@ -130,7 +144,7 @@ _Ничего._
 | Тема | Решение |
 |------|---------|
 | v0.1 baseline | Закрыта; v0.1 golden и CLI без регрессий в v0.2 |
-| Fixture v0.2 | `fixtures/data-slice/` + `v0.2-sql-migrations.json` (subset); полный `v0.2-blast-radius.json` — #10 |
+| Fixture v0.2 | `fixtures/data-slice/` + subset goldens; полный `v0.2-blast-radius.json` ✅ (#10) |
 | Incremental | BLAKE3 hash; schema v2; invalidation 1 hop (CALLS/IMPORTS → dependents) |
 | Incremental backlog v0.3+ | Транзитивная invalidation (re-export chains); семантика (сигнатура без rename) |
 | sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries ✅ (#5) |
@@ -148,18 +162,21 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- MCP: `target/debug/ctxspan serve` отдаёт 7 tools (`blast_radius` в `tools/list`); Cursor Settings остаётся на 6 из‑за кэша snapshot (`snapshotEpoch` с 2026-07-27). Reload процесс перезапускает, список tools не обновляет. Нужен полный выход Cursor (Cmd+Q). Заметка в [CONFIG.md](CONFIG.md) § MCP.
+- Задача #10: golden blast-radius + цепочка column → rust fn → route
+  - pg-queries: SQL-литералы в `.rs` (`query` / `.query`), без sqlx macros
+  - data-slice handlers: INSERT/SELECT на `users.user_id`
+  - `v0.2-blast-radius.json` + E2E; `blast_radius` из колонки видит `route:POST /api/users`
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
-| **Использован** | нет (MCP snapshot без `blast_radius`; проверка через прямой `tools/list` к бинарнику) |
-| **Этап** | диагностика MCP reload |
-| **Index** | `index .` → 0 indexed / 78 skipped, 800 nodes, 1276 edges |
-| **Tools** | агент: старые 6; бинарник: `blast_radius` + 6 |
-| **Оценка** | CLI ок; Cursor кэш tools не сбрасывается Reload |
-| **Улучшить** | в доке явно: Cmd+Q, не только Reload |
+| **Использован** | да |
+| **Этап** | план + реализация #10 |
+| **Index** | граф MCP без data-slice (индекс graph-ai); цепочка проверена E2E на fixture |
+| **Tools** | `find("PgQueriesExtractor")` |
+| **Оценка** | частично: навигация по extractor в graph-ai ок; killer question на data-slice — через CLI/E2E |
+| **Улучшить** | MCP смотрит на graph-ai, не на indexed data-slice |
 
 ---
 
@@ -167,6 +184,8 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | #10: v0.2-blast-radius golden, pg-queries SQL в .rs, column→fn→route |
+| 2026-08-17 | #9: env_usage + route_to_data, CLI + MCP, names-only env |
 | 2026-08-17 | #8: blast_radius incoming BFS, CLI + MCP, E2E data-slice |
 | 2026-08-17 | #7: axum-routes HANDLES, v0.2-axum golden, data-slice Axum stub |
 | 2026-07-31 | #6: ctxspan-extract-env, v0.2-env golden, discover env_example_files |

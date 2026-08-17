@@ -4,8 +4,9 @@ use anyhow::Result;
 
 use crate::memory::MemoryGraph;
 use crate::query::{
-  blast_radius_with_memory, neighbors_with_memory, BlastRadiusResponse, CalleesResponse,
-  CallersResponse, FindResponse, GraphQuery, NeighborsResponse, ReferencesResponse, StatsResponse,
+  blast_radius_with_memory, neighbors_with_memory, route_to_data_with_memory, BlastRadiusResponse,
+  CalleesResponse, CallersResponse, EnvUsageResponse, FindResponse, GraphQuery, NeighborsResponse,
+  ReferencesResponse, RouteToDataResponse, StatsResponse,
 };
 
 pub struct GraphSession {
@@ -65,6 +66,27 @@ impl GraphSession {
     limit: usize,
   ) -> Result<BlastRadiusResponse> {
     blast_radius_with_memory(
+      self.query.store(),
+      &self.memory,
+      name,
+      depth,
+      edge_kinds,
+      limit,
+    )
+  }
+
+  pub fn env_usage(&self, name: &str, limit: usize) -> Result<EnvUsageResponse> {
+    self.query.env_usage(name, limit)
+  }
+
+  pub fn route_to_data(
+    &self,
+    name: &str,
+    depth: usize,
+    edge_kinds: Option<Vec<String>>,
+    limit: usize,
+  ) -> Result<RouteToDataResponse> {
+    route_to_data_with_memory(
       self.query.store(),
       &self.memory,
       name,

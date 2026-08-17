@@ -90,16 +90,18 @@ ctxspan stats
 
 **Reload в Settings часто недостаточно.** Cursor кэширует список tools (`snapshotEpoch`) на всё время жизни приложения. Если в UI всё ещё 6 tools, а `ctxspan blast-radius --help` уже есть — полностью выйти из Cursor (**Cmd+Q**, не закрытие окна) и открыть снова. Проверка, что бинарник живой: новый чат + в карточке MCP должен быть `blast_radius`.
 
-### Tools (7)
+### Tools (9)
 
 | Tool | Когда использовать |
 |------|-------------------|
 | `find` | Поиск символа по имени или id |
 | `callers` | Кто вызывает функцию (рефакторинг, breaking change) |
-| `callees` | Кого вызывает функция (понять логику fn) |
+| `callees` | Кого вызывает функцию (понять логику fn) |
 | `references` | Все инцидентные рёбра кроме DEFINES |
 | `neighbors` | BFS вокруг символа — связанный код |
 | `blast_radius` | Что может задеть изменение column/collection/env (incoming, advisory) |
+| `env_usage` | Какой код читает env-переменную (имена, не значения) |
+| `route_to_data` | HTTP route → handler → READS/WRITES (Axum) |
 | `stats` | Размер графа, проверка что index прошёл |
 
 Ответы — JSON (как CLI), лимит 50. Не дублирует grep по тексту — только граф вызовов/импортов.

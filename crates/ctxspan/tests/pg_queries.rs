@@ -71,3 +71,39 @@ fn index_pg_query_writes_column() {
 
   let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn index_rust_query_writes_column() {
+  let root = temp_repo();
+  write(
+    &root.join("Cargo.toml"),
+    "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+  );
+  write(
+    &root.join("migrations/001_users.sql"),
+    "CREATE TABLE public.users (user_id UUID);",
+  );
+  write(
+    &root.join("src/main.rs"),
+    r#"fn create_user() { query("INSERT INTO users (user_id) VALUES ($1)"); }
+fn query(_: &str) {}
+fn main() {}"#,
+  );
+
+  Config::init_at(&root, true).unwrap();
+  let config_path = default_config_path(&root);
+  let config = Config::load(&config_path).unwrap();
+  let repo_root = config.repo_root(&config_path).unwrap();
+  let graph_path = config.graph_db_path(&config_path);
+
+  let plan = indexer::plan(&repo_root, &config.ignore).unwrap();
+  indexer::run(&plan, EXTRACTORS, &graph_path, IndexOptions::default()).unwrap();
+
+  let store = GraphStore::open(&graph_path).unwrap();
+  let writes = store.edges_out("fn:demo::create_user", "WRITES").unwrap();
+  assert!(writes
+    .iter()
+    .any(|(edge, _)| { edge.dst == "column:public.users.user_id" }));
+
+  let _ = fs::remove_dir_all(&root);
+}

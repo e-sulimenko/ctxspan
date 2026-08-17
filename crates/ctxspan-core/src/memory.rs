@@ -10,6 +10,7 @@ use crate::store::GraphStore;
 
 pub const DEFAULT_NEIGHBORS_DEPTH: usize = 2;
 pub const DEFAULT_BLAST_RADIUS_DEPTH: usize = 3;
+pub const DEFAULT_ROUTE_TO_DATA_DEPTH: usize = 3;
 pub const MAX_NEIGHBORS_DEPTH: usize = 5;
 
 const EXCLUDED_DEFAULT_KIND: &str = "DEFINES";
@@ -133,6 +134,25 @@ impl MemoryGraph {
       Some(kinds),
       node_limit,
       &[Direction::Incoming],
+    )
+  }
+
+  /// Outgoing-only BFS from a route (HANDLES/CALLS/READS/WRITES by default).
+  pub fn route_to_data(
+    &self,
+    start_id: &str,
+    depth: usize,
+    edge_kinds: Option<&HashSet<String>>,
+    node_limit: usize,
+  ) -> Result<NeighborsSubgraph> {
+    let default_kinds: HashSet<String> = default_route_to_data_kinds().into_iter().collect();
+    let kinds = edge_kinds.unwrap_or(&default_kinds);
+    self.walk(
+      start_id,
+      depth,
+      Some(kinds),
+      node_limit,
+      &[Direction::Outgoing],
     )
   }
 
@@ -279,13 +299,35 @@ pub fn default_blast_radius_kinds() -> Vec<String> {
 pub fn effective_blast_radius_edge_kinds(
   edge_kinds: Option<Vec<String>>,
 ) -> (Vec<String>, HashSet<String>) {
+  effective_fixed_edge_kinds(edge_kinds, default_blast_radius_kinds)
+}
+
+pub fn default_route_to_data_kinds() -> Vec<String> {
+  vec![
+    "HANDLES".to_owned(),
+    "CALLS".to_owned(),
+    "READS".to_owned(),
+    "WRITES".to_owned(),
+  ]
+}
+
+pub fn effective_route_to_data_edge_kinds(
+  edge_kinds: Option<Vec<String>>,
+) -> (Vec<String>, HashSet<String>) {
+  effective_fixed_edge_kinds(edge_kinds, default_route_to_data_kinds)
+}
+
+fn effective_fixed_edge_kinds(
+  edge_kinds: Option<Vec<String>>,
+  defaults: fn() -> Vec<String>,
+) -> (Vec<String>, HashSet<String>) {
   match edge_kinds {
     Some(list) if !list.is_empty() => {
       let set = list.iter().cloned().collect();
       (list, set)
     }
     _ => {
-      let labels = default_blast_radius_kinds();
+      let labels = defaults();
       let set = labels.iter().cloned().collect();
       (labels, set)
     }
@@ -520,5 +562,21 @@ mod tests {
       .unwrap();
     assert!(result.partial);
     assert!(result.nodes.len() <= 2);
+  }
+
+  #[test]
+  fn route_to_data_follows_outgoing_handles_and_writes() {
+    let graph = impact_graph();
+    let result = graph
+      .route_to_data("route:POST /api/users", 2, None, 50)
+      .unwrap();
+    let ids: HashSet<_> = result.nodes.iter().map(|n| n.id.as_str()).collect();
+    assert!(ids.contains("route:POST /api/users"));
+    assert!(ids.contains("fn:demo::save_user"));
+    assert!(ids.contains("column:public.users.user_id"));
+    assert!(ids.contains("column:public.users.email"));
+    assert!(!ids.contains("table:public.users"));
+    assert!(!ids.contains("mod:demo"));
+    assert!(!result.partial);
   }
 }
