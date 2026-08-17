@@ -76,3 +76,44 @@ fn index_env_reads_and_documents() {
 
   let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn index_env_module_and_class_method() {
+  let root = temp_repo();
+  write(
+    &root.join("src/logger.ts"),
+    "const level = process.env.LOG_LEVEL || 'debug'\nexport { level }\n",
+  );
+  write(
+    &root.join("src/schema.ts"),
+    r#"
+class Schema {
+  public static async handle() {
+    return process.env.NODE_ENV === 'production'
+  }
+}
+export default Schema
+"#,
+  );
+
+  Config::init_at(&root, true).unwrap();
+  let config_path = default_config_path(&root);
+  let config = Config::load(&config_path).unwrap();
+  let repo_root = config.repo_root(&config_path).unwrap();
+  let graph_path = config.graph_db_path(&config_path);
+
+  let plan = indexer::plan(&repo_root, &config.ignore).unwrap();
+  indexer::run(&plan, EXTRACTORS, &graph_path, IndexOptions::default()).unwrap();
+
+  let store = GraphStore::open(&graph_path).unwrap();
+  let log_reads = store.edges_in("env:LOG_LEVEL", "READS").unwrap();
+  assert!(log_reads
+    .iter()
+    .any(|(_, node)| node.id == "mod:src/logger"));
+  let node_reads = store.edges_in("env:NODE_ENV", "READS").unwrap();
+  assert!(node_reads
+    .iter()
+    .any(|(_, node)| node.id == "fn:src/schema.ts#Schema.handle"));
+
+  let _ = fs::remove_dir_all(&root);
+}

@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#4 env module/class**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#5 N-10 drop**
 
 ---
 
@@ -56,6 +56,13 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] Префиксы транзитивно (`/v0` + `/user` + `/roles`); без mount — литерал как раньше
 - [x] Unit same-file / nested GeekyAnts-мини; E2E `index_express_mount_prefix`; `skips_app_use` без регрессии
 - [x] OSS: `route:GET /v0/user/roles` + `route-to-data` → `UserController.getRoles`; `GET /roles` нет
+
+### v0.3.1 — задача #4
+
+- [x] `process.env` на модуле → READS с `mod:` / `file:` из seed
+- [x] class method → `fn:file#Class.method` (не `#handle`)
+- [x] Unit + E2E `env-usage LOG_LEVEL` / `NODE_ENV`; constructor без fallback на модуль
+- [x] OSS: `env` **2**, READS **2**; `env-usage LOG_LEVEL` → `mod:src/providers/logger`; `NODE_ENV` → `Schema.handle`
 
 ### v0.3 — задача #1
 
@@ -256,7 +263,7 @@ _Ничего._
 | 1 | V0.3.1.md + STATUS | ✅ |
 | 2 | MCP find: `id LIKE %#Name`; описание не «только Rust» | ✅ |
 | 3 | Express mount: `app.use('/user', router)` → `/user/roles` | ✅ |
-| 4 | env-vars: `process.env` на уровне модуля / class method | |
+| 4 | env-vars: `process.env` на уровне модуля / class method | ✅ |
 | 5 | N-10: `drop()` не CALLS на `impl Drop` | |
 | 6 | Rust CALLS: method / `Type::method` (эвристика) | |
 | 7 | TS CALLS: `obj.foo()` / optional chaining | |
@@ -274,7 +281,7 @@ _Ничего._
 | 19 | OSS NestJS + умеренный React | |
 | 20 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 
-**Ближайшая задача:** #4 env-vars (`process.env` на уровне модуля / class method). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #5 N-10 (`drop()` не CALLS на `impl Drop`). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -301,6 +308,7 @@ _Ничего._
 | golden fullstack | `v0.3-fullstack.json` = union слоёв + READS/WRITES; `blast_radius` колонки → RegisterForm (depth 3) |
 | Scope v0.3.1 | [V0.3.1.md](V0.3.1.md): хвост стека до v0.4; #16–#18 можно закрыть без кода; Prisma/Kafka/Next.js — нет |
 | find MCP | `%::name` / `%#name` / `%.name` (id и name); лимит 50; без LIKE ESCAPE; description не «только Rust» |
+| env module/class | `process.env` вне fn → `mod:`/`file:` seed; class method → `fn:file#Class.method`; constructor/field — не модуль |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -310,10 +318,9 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- v0.3.1 **#3 Express mount**
-  - `app.use` / `router.use` литерал + default-import Router; транзитивный prefix
-  - OSS `route:GET /v0/user/roles` HANDLES `UserController.getRoles`; ближайшая **#4 env**
-  - graph-ai `index --force`: 109 files, 1194 nodes / 1967 edges; MCP видит новый граф без отдельного reload
+- v0.3.1 **#4 env module / class method**
+  - `process.env` на модуле → `mod:`; class method → `fn:file#Class.method`
+  - OSS `env-usage LOG_LEVEL` / `NODE_ENV`; ближайшая **#5 N-10 drop**
 
 ### Dogfooding ctxspan
 
@@ -321,10 +328,10 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | graph-ai `index --force` (109 files → 1194/1967); GeekyAnts `/tmp` 81 files, 527/598 |
-| **Tools** | MCP `stats`; `find(ExpressRoutesExtractor)` → struct+impl; `find(parse_mount_call)` → fn; `callers(parse_mount_call)` → `collect_facts`; `find(UserCard)` / `RegisterForm` → `component:fixtures/fullstack-slice/…`; `find(getRoles)` → 0 (нет в graph-ai) |
+| **Index** | graph-ai `index --force` 109 files → 1205/1988; GeekyAnts `/tmp` 81 files → 529/600 (`env` 2, READS 2) |
+| **Tools** | MCP `find(enclosing_ts_reader_id)` → fn; `env_usage(JWT_SECRET)` → `verifyToken` + `.env.example`; CLI OSS `env-usage LOG_LEVEL` → `mod:src/providers/logger`; `NODE_ENV` → `Schema.handle` |
 | **Оценка** | удовлетворительно |
-| **Улучшить** | `getRoles` только на OSS clone; `find("GET /v0")` не матчит полный route name |
+| **Улучшить** | `LOG_LEVEL` нет в graph-ai (только OSS); `env-usage` reader на модуле — `mod`, не fn |
 
 ---
 
@@ -332,6 +339,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | v0.3.1 #4: process.env на модуле и Class.method, GeekyAnts env-usage |
 | 2026-08-17 | v0.3.1 #3: Express mount prefix, GeekyAnts `GET /v0/user/roles` |
 | 2026-08-17 | v0.3.1 #2: find `%#Name` / `.method`, MCP description не «только Rust» |
 | 2026-08-17 | v0.3.1 #1: V0.3.1.md scope долга до v0.4 |

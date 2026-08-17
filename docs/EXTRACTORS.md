@@ -234,11 +234,11 @@ trait Extractor {
 **Рёбра:** READS (code → env), DOCUMENTS (`.env.example` → env)
 
 **Источники:**
-- `process.env.X` / `process.env['X']` (TS/JS) — литерал **имени**
+- `process.env.X` / `process.env['X']` (TS/JS) — литерал **имени**; enclosing `fn`, class method `fn:file#Class.method`, иначе `mod:` / `file:` из seed
 - `std::env::var("X")` / `env::var("X")` (Rust) — литерал **имени**
 - только basename **`.env.example`** (ключи; правая часть `KEY=value` отбрасывается)
 
-**Не индексирует:** `.env`, `.env.local`, `.env.production`, runtime `std::env::var`. В графе нет поля value — только `env:NAME`.
+**Не индексирует:** `.env`, `.env.local`, `.env.production`, runtime `std::env::var`, `process.env[var]`. Constructor / class field — не fallback на модуль. В графе нет поля value — только `env:NAME`.
 
 **Уверенность:** 0.9+ для прямого var name в коде.
 

@@ -39,6 +39,12 @@ impl Extractor for EnvVarsExtractor {
       .cloned()
       .collect();
     let known_fn_ids: HashSet<String> = seed_fns.iter().map(|n| n.id.clone()).collect();
+    let known_mod_file_ids: HashSet<String> = ctx
+      .seed_nodes
+      .iter()
+      .filter(|n| n.kind == "mod" || n.kind == "file")
+      .map(|n| n.id.clone())
+      .collect();
 
     let mut nodes = Vec::new();
     let mut edges = Vec::new();
@@ -63,6 +69,7 @@ impl Extractor for EnvVarsExtractor {
           &source,
           &file_path,
           &known_fn_ids,
+          &known_mod_file_ids,
           &mut nodes,
           &mut edges,
         );
@@ -173,6 +180,90 @@ mod tests {
     assert!(result.edges.iter().any(|e| {
       e.kind == "READS" && e.src == "fn:src/config/auth.ts#verifyToken" && e.dst == "env:JWT_SECRET"
     }));
+  }
+
+  #[test]
+  fn process_env_module_reads_mod_seed() {
+    let seed = vec![Node {
+      id: "mod:src/logger".to_owned(),
+      kind: "mod".to_owned(),
+      name: Some("logger".to_owned()),
+      path: Some("src/logger.ts".to_owned()),
+    }];
+    let result = extract_with_seed(
+      &[(
+        "src/logger.ts",
+        "const level = process.env.LOG_LEVEL || 'debug'\n",
+      )],
+      &seed,
+    );
+    assert!(result.nodes.iter().any(|n| n.id == "env:LOG_LEVEL"));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "READS" && e.src == "mod:src/logger" && e.dst == "env:LOG_LEVEL" }));
+  }
+
+  #[test]
+  fn process_env_class_method_uses_qualified_seed() {
+    let seed = vec![Node {
+      id: "fn:src/db/schema.ts#Schema.handle".to_owned(),
+      kind: "fn".to_owned(),
+      name: Some("Schema.handle".to_owned()),
+      path: Some("src/db/schema.ts".to_owned()),
+    }];
+    let result = extract_with_seed(
+      &[(
+        "src/db/schema.ts",
+        r#"
+class Schema {
+  public static async handle() {
+    return process.env.NODE_ENV === 'production'
+  }
+}
+export default Schema
+"#,
+      )],
+      &seed,
+    );
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "READS" && e.src == "fn:src/db/schema.ts#Schema.handle" && e.dst == "env:NODE_ENV"
+    }));
+    assert!(!result
+      .edges
+      .iter()
+      .any(|e| e.src == "fn:src/db/schema.ts#handle"));
+  }
+
+  #[test]
+  fn process_env_constructor_does_not_fallback_to_mod() {
+    let seed = vec![Node {
+      id: "mod:src/cfg".to_owned(),
+      kind: "mod".to_owned(),
+      name: Some("cfg".to_owned()),
+      path: Some("src/cfg.ts".to_owned()),
+    }];
+    let result = extract_with_seed(
+      &[(
+        "src/cfg.ts",
+        "class Cfg { constructor() { this.x = process.env.SECRET } }\n",
+      )],
+      &seed,
+    );
+    assert!(result.edges.is_empty());
+  }
+
+  #[test]
+  fn process_env_module_without_mod_seed_skips() {
+    let result = extract_with_seed(
+      &[(
+        "src/logger.ts",
+        "const level = process.env.LOG_LEVEL || 'debug'\n",
+      )],
+      &[],
+    );
+    assert!(result.edges.is_empty());
+    assert!(result.nodes.is_empty());
   }
 
   #[test]

@@ -141,7 +141,7 @@ Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 - **Express** — `app.use('/prefix', router)` / `router.use` склеивает литеральный prefix с `router.get` (default export + relative import). Anonymous last handler, `use(fn)` без path, named re-export Router — skipped.
 - **http-client** — string literal URL only; template strings and OpenAPI-generated clients are skipped.
 - **sqlx macros** (`sqlx::query!`) — v0.4+; SQL **literals** in `.rs` / `.ts` are indexed.
-- **Env** — names only, never values; `.env` is not indexed.
+- **Env** — names only, never values; `.env` is not indexed. Module-level `process.env` → `mod:`/`file:`; class method → `fn:file#Class.method`.
 - **blast_radius** — static analysis; dynamic SQL and ORM magic may be missing.
 - Known Rust CALLS issue: `drop()` may resolve to `Drop::drop` — [N-10](docs/OPEN_QUESTIONS.md#n-10-calls--drop-ложно-матчится-на-dropdrop--v011).
 
