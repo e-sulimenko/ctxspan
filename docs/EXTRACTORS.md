@@ -149,9 +149,11 @@ trait Extractor {
 - `@Controller('users')` + `@Get()`, `@Post(':id')`
 - глобальный prefix из `main.ts` (`setGlobalPrefix`) — best effort
 
-**Уверенность:** 0.9+ для статических декораторов
+**Уверенность:** 0.9+ (реализация 0.90) для статических декораторов; handler seed `fn:file#Class.method`
 
-**Не видит:** динамическая регистрация модулей без AST-паттерна.
+**Не видит:** динамическая регистрация модулей без AST-паттерна; `@Query` / `@Mutation` / `@Resolver` (extractor graphql).
+
+Живёт в `ctxspan-extract-nestjs` (`NestJsRoutesExtractor`), после typescript-core и express-routes.
 
 ---
 

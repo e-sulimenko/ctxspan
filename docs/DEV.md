@@ -135,7 +135,8 @@ graph-ai/
     ctxspan-extract-mongo/       # v0.2
     ctxspan-extract-env/         # v0.2
     ctxspan-extract-express/     # v0.3 express-routes
-    # v0.3: ctxspan-extract-nestjs, -graphql, -react
+    ctxspan-extract-nestjs/      # v0.3 nestjs-routes
+    # v0.3: ctxspan-extract-graphql, -react
   fixtures/
 ```
 
@@ -190,6 +191,7 @@ Fixture индексируется по **абсолютному пути**; `gr
 | v0.1 regression | `ctxspan index fixtures/rust-mini --force && ctxspan check fixtures/golden/v0.1-rust.json` |
 | v0.2 sql subset | `ctxspan index fixtures/data-slice && ctxspan check fixtures/golden/v0.2-sql-migrations.json` |
 | v0.3 express subset | `ctxspan index fixtures/fullstack-slice && ctxspan check fixtures/golden/v0.3-express.json` |
+| v0.3 nestjs subset | `ctxspan index fixtures/fullstack-slice && ctxspan check fixtures/golden/v0.3-nestjs.json` |
 | Полная регрессия в CI | `cargo test -p ctxspan regression` |
 | Dogfooding | Локально index [mini-redis](https://github.com/tokio-rs/mini-redis), `.ctxspan/` в gitignore |
 | MCP | `ctxspan serve` + конфиг Cursor ([CONFIG.md](CONFIG.md)) |

@@ -49,8 +49,8 @@ graph-ai/
     ctxspan-extract-mongo/   # v0.2 mongodb-queries ✅
     ctxspan-extract-env/     # v0.2 env-vars ✅
     ctxspan-extract-express/ # v0.3 express-routes ✅
+    ctxspan-extract-nestjs/  # v0.3 nestjs-routes ✅
     # --- v0.3 (добавлять по одному при реализации) ---
-    ctxspan-extract-nestjs/  # nestjs-routes
     ctxspan-extract-graphql/ # graphql
     ctxspan-extract-react/   # react-components
     # http-client — в ctxspan-extract-ts (не отдельный crate)
@@ -58,7 +58,7 @@ graph-ai/
   docs/
 ```
 
-Crates v0.3 **не добавлять в workspace**, пока не начата реализация — иначе шум и пустые `Cargo.toml`. `ctxspan-extract-express` ✅ (#1).
+Crates v0.3 **не добавлять в workspace**, пока не начата реализация — иначе шум и пустые `Cargo.toml`. `ctxspan-extract-express` ✅ (#1), `ctxspan-extract-nestjs` ✅ (#3).
 
 ---
 
@@ -74,10 +74,11 @@ Crates v0.3 **не добавлять в workspace**, пока не начата
 | **ctxspan-extract-mongo** | lib | mongodb-queries: collection nodes, fn→READS/WRITES |
 | **ctxspan-extract-env** | lib | env-vars: env nodes, fn→READS, file→DOCUMENTS |
 | **ctxspan-extract-express** | lib | express-routes: `app.get/post` → `route` + HANDLES |
+| **ctxspan-extract-nestjs** | lib | nestjs-routes: `@Controller` + `@Get/@Post` → `route` + HANDLES |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
 
-Crates **v0.3** (ещё не members): `-nestjs`, `-graphql`, `-react`. Extractor `http-client` — модуль в `ctxspan-extract-ts`.
+Crates **v0.3** (ещё не members): `-graphql`, `-react`. Extractor `http-client` — модуль в `ctxspan-extract-ts`.
 
 ### Граф зависимостей (v0.1)
 
@@ -96,6 +97,7 @@ flowchart BT
   CLI --> MONGO[ctxspan-extract-mongo]
   CLI --> ENV[ctxspan-extract-env]
   CLI --> EXPRESS[ctxspan-extract-express]
+  CLI --> NEST[ctxspan-extract-nestjs]
   CLI --> CFG
   CLI --> CORE
   MCP --> CORE
@@ -105,6 +107,7 @@ flowchart BT
   MONGO --> CORE
   ENV --> CORE
   EXPRESS --> CORE
+  NEST --> CORE
   CFG --> CORE
 ```
 

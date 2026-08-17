@@ -11,6 +11,7 @@ use ctxspan_core::{
 use ctxspan_extract_env::EnvVarsExtractor;
 use ctxspan_extract_express::ExpressRoutesExtractor;
 use ctxspan_extract_mongo::MongoQueriesExtractor;
+use ctxspan_extract_nestjs::NestJsRoutesExtractor;
 use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
 use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
 use ctxspan_extract_ts::TypeScriptExtractor;
@@ -314,6 +315,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &MongoQueriesExtractor,
       &EnvVarsExtractor,
       &ExpressRoutesExtractor,
+      &NestJsRoutesExtractor,
     ],
     &graph_path,
     options,

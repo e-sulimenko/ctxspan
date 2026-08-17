@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-17  
 **Текущая версия:** v0.3  
-**Фаза:** v0.3 — #2 fullstack-slice Express закрыта; ближайшая **#3 nestjs-routes**
+**Фаза:** v0.3 — #3 nestjs-routes закрыта; ближайшая **#4 graphql**
 
 ---
 
@@ -42,6 +42,14 @@
 - [x] **`fixtures/fullstack-slice/`** — migrations `users`, `src/users.ts` (pg query), `src/app.ts` (Express `app.post/get`)
 - [x] Golden subset **`fixtures/golden/v0.3-express.json`** (route + HANDLES)
 - [x] E2E `golden_fullstack_express.rs` + `route-to-data POST /api/users` → createUser + `column:public.users.user_id` + provenance `express-routes`
+
+### v0.3 — задача #3
+
+- [x] Crate **`ctxspan-extract-nestjs`** + `NestJsRoutesExtractor` (`nestjs-routes`)
+- [x] `@Controller` + `@Get/@Post/@Put/@Patch/@Delete` → `route` + HANDLES на `fn:file#Class.method`
+- [x] `setGlobalPrefix('…')` (литерал); пропуск `@Query` / `@Mutation` / `@Resolver`
+- [x] CLI после express-routes; `fixtures/fullstack-slice/src/users.controller.ts`
+- [x] Golden **`v0.3-nestjs.json`** + E2E `golden_fullstack_nestjs.rs` + `route-to-data POST /users`
 
 ### v0.2 — задача #1
 
@@ -171,14 +179,14 @@ _Ничего._
 |---|--------|--------|
 | 1 | `ctxspan-extract-express`: express-routes (HANDLES) | ✅ |
 | 2 | `fixtures/fullstack-slice/` (Express) + golden subset + E2E `route_to_data` | ✅ |
-| 3 | `ctxspan-extract-nestjs`: nestjs-routes | |
+| 3 | `ctxspan-extract-nestjs`: nestjs-routes | ✅ |
 | 4 | `ctxspan-extract-graphql`: schema + RESOLVES | |
 | 5 | `ctxspan-extract-react`: component, RENDERS, USES_HOOK | |
 | 6 | http-client: fetch/axios → CALLS seed route/gql | |
 | 7 | Golden `v0.3-fullstack.json` + check; `route_to_data` gql | |
 | 8 | Dogfooding OSS Express + README | |
 
-**Ближайшая задача:** #3 `ctxspan-extract-nestjs`: nestjs-routes. Scope: [V0.3.md](V0.3.md).
+**Ближайшая задача:** #4 `ctxspan-extract-graphql`: schema + RESOLVES. Scope: [V0.3.md](V0.3.md).
 
 ---
 
@@ -198,6 +206,7 @@ _Ничего._
 | v0.2 закрыта как фаза | #1–#12 done; хвост 5% / OQ-22 не блокируют v0.3; Express HANDLES = v0.3 |
 | Scope v0.3 | [V0.3.md](V0.3.md): Express, NestJS, GraphQL, React, fetch/axios → route/gql |
 | express-routes | `app.get/post` + `router.route().get`; path литерал с `/`; handler — identifier в seed fn; anonymous/`app.use` — пропуск |
+| nestjs-routes | `@Controller` на export class; HTTP-декораторы — соседи method в class_body; handler `Class.method`; `@Query` — graphql |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -207,10 +216,10 @@ _Ничего._
 
 **Дата:** 2026-08-17
 
-- v0.3 **#2 fullstack-slice Express**
-  - Fixture: `migrations/001_users.sql`, `src/users.ts` (INSERT/SELECT `user_id`), `src/app.ts` (`app.post/get`)
-  - Golden `v0.3-express.json`: HANDLES POST/GET → createUser/getUser
-  - E2E: `check` + `route-to-data POST /api/users` → fn + column + `express-routes`
+- v0.3 **#3 nestjs-routes**
+  - Crate `ctxspan-extract-nestjs`: `@Controller('users')` + `@Post()` / `@Get(':id')` → HANDLES
+  - `setGlobalPrefix` в unit; fixture без prefix (`POST /users`, не пересекается с Express `/api/users`)
+  - Golden `v0.3-nestjs.json`; `route-to-data POST /users` → `UsersController.create` + column + `nestjs-routes`
 
 ### Dogfooding ctxspan
 
@@ -218,10 +227,10 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | код |
-| **Index** | без переиндексации graph-ai (fixture вне текущего графа) |
-| **Tools** | `find(PgQueriesExtractor)` — подтвердил crate для `pool.query` |
-| **Оценка** | частично: образец SQL-паттерна из графа; новый fixture проверяли CLI-тестами |
-| **Улучшить** | MCP не индексирует `fixtures/fullstack-slice` сам — эталон живёт в golden JSON |
+| **Index** | без переиндексации graph-ai |
+| **Tools** | `find(ExpressRoutesExtractor)` — пусто (граф без нового crate) |
+| **Оценка** | частично: образец — исходник express crate; Nest AST сверяли unit-тестами |
+| **Улучшить** | после `ctxspan index` + reload MCP появится `NestJsRoutesExtractor` |
 
 ---
 
@@ -229,7 +238,9 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-17 | v0.3 #3: nestjs-routes HANDLES, v0.3-nestjs golden, route-to-data POST /users |
 | 2026-08-17 | v0.3 #2: fixtures/fullstack-slice, v0.3-express golden, route-to-data Express |
+| 2026-08-17 | v0.3 #1: ctxspan-extract-express, HANDLES app.get/post |
 | 2026-08-17 | #12: OSS dogfood GeekyAnts/express-typescript-postgres, README v0.2 |
 | 2026-08-17 | #11: provenance.extractor в Query JSON, advisory, partial test |
 | 2026-08-17 | #10: v0.2-blast-radius golden, pg-queries SQL в .rs, column→fn→route |

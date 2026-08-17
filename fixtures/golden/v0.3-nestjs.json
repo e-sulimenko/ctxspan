@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "description": "fullstack-slice: nestjs-routes subset (route, HANDLES)",
+  "nodes": [
+    {
+      "id": "route:POST /users",
+      "kind": "route",
+      "name": "POST /users",
+      "path": "src/users.controller.ts"
+    },
+    {
+      "id": "route:GET /users/:id",
+      "kind": "route",
+      "name": "GET /users/:id",
+      "path": "src/users.controller.ts"
+    },
+    {
+      "id": "fn:src/users.controller.ts#UsersController.create",
+      "kind": "fn",
+      "name": "UsersController.create",
+      "path": "src/users.controller.ts"
+    },
+    {
+      "id": "fn:src/users.controller.ts#UsersController.findOne",
+      "kind": "fn",
+      "name": "UsersController.findOne",
+      "path": "src/users.controller.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "route:POST /users",
+      "dst": "fn:src/users.controller.ts#UsersController.create",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "route:GET /users/:id",
+      "dst": "fn:src/users.controller.ts#UsersController.findOne",
+      "kind": "HANDLES",
+      "min_confidence": 0.85
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}
