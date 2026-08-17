@@ -48,7 +48,7 @@ route:POST /api/users
 
 | kind | Формат | Пример |
 |------|--------|--------|
-| `fn` | `crate::path::name` | `fn:server::routes::users::create_user` |
+| `fn` | `crate::path::name` или `crate::path::Type.method` | `fn:server::create_user`, `fn:server::User.save` |
 | `struct` | `crate::path::Name` | `struct:server::models::User` |
 | `enum` | `crate::path::Name` | `enum:server::models::OrderStatus` |
 | `trait` | `crate::path::Name` | `trait:server::storage::UserRepo` |
@@ -58,7 +58,7 @@ route:POST /api/users
 
 **Правила:**
 - Разделитель сегментов пути — `::` (как в Rust).
-- Для символов внутри `impl` метод хранится как `fn:...` (не отдельный kind `method`). Сейчас qualifier совпадает с free `fn` в том же модуле (`fn:crate::mod::drop` для `impl Drop { fn drop }`). **v0.3.1 #6:** qualifier должен включать тип, чтобы id отличался; точный формат фиксируем в этой таблице при реализации (аналог TS `fn:file#Class.method`).
+- Для символов внутри `impl` метод хранится как `fn:...` (не отдельный kind `method`). Qualifier — `Type.method` (точка, как TS `Class.method`): `impl User { fn save }` → `fn:server::User.save`, `name`: `User.save`. Свободная `fn save` → `fn:server::save`. Trait в id нет (`impl Drop for G { fn drop }` = `fn:…::G.drop`).
 - Если crate один — префикс crate всё равно указываем для стабильности в monorepo.
 
 ### TypeScript / JavaScript (v0.2+)
@@ -250,7 +250,6 @@ column:public.users.user_id
 
 ## Открыто
 
-- **v0.3.1 #6:** id `fn` из `impl` vs free `fn` — qualifier с Type, kind `fn`.
 - Нормализация path aliases в TS (`@/components` → реальный путь) — при индексации или в id?
 - Версионирование id при rename symbol — новый id, старый не храним (переиндексация).
 

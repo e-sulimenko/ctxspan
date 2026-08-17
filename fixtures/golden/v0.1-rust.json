@@ -9,6 +9,12 @@
       "path": "src/lib.rs"
     },
     {
+      "id": "fn:rust_mini::S.m",
+      "kind": "fn",
+      "name": "S.m",
+      "path": "src/lib.rs"
+    },
+    {
       "id": "struct:rust_mini::LegacyConfig",
       "kind": "struct",
       "name": "LegacyConfig",

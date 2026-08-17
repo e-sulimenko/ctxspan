@@ -341,12 +341,37 @@ mod tests {
       "src/lib.rs",
       "struct G;\nimpl Drop for G { fn drop(&mut self) {} }\nfn uses_drop() { drop(G); }",
     )]);
-    assert!(result.nodes.iter().any(|n| n.id == "fn:demo::drop"));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:demo::G.drop" && n.name.as_deref() == Some("G.drop")));
+    assert!(!result.nodes.iter().any(|n| n.id == "fn:demo::drop"));
     assert!(result.nodes.iter().any(|n| n.kind == "impl"));
-    assert!(!result
+    assert!(!result.edges.iter().any(|e| {
+      e.kind == "CALLS" && e.src == "fn:demo::uses_drop" && e.dst == "fn:demo::G.drop"
+    }));
+  }
+
+  #[test]
+  fn free_and_impl_drop_are_distinct_ids() {
+    let result = extract_repo(&[(
+      "src/lib.rs",
+      "fn drop() {}\nstruct G;\nimpl Drop for G { fn drop(&mut self) {} }",
+    )]);
+    assert!(result.nodes.iter().any(|n| n.id == "fn:demo::drop"));
+    assert!(result.nodes.iter().any(|n| n.id == "fn:demo::G.drop"));
+  }
+
+  #[test]
+  fn impl_method_calls_free_fn() {
+    let result = extract_repo(&[(
+      "src/lib.rs",
+      "fn helper() {}\nstruct S;\nimpl S { fn m(&self) { helper(); } }",
+    )]);
+    assert!(result
       .edges
       .iter()
-      .any(|e| { e.kind == "CALLS" && e.src == "fn:demo::uses_drop" && e.dst == "fn:demo::drop" }));
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:demo::S.m" && e.dst == "fn:demo::helper" }));
   }
 
   #[test]
@@ -373,6 +398,7 @@ mod tests {
       "src/lib.rs",
       "struct S;\nimpl S { fn m(&self) {} }\nfn a() { S.m(); }",
     )]);
+    assert!(result.nodes.iter().any(|n| n.id == "fn:demo::S.m"));
     assert!(!result.edges.iter().any(|e| e.kind == "CALLS"));
   }
 

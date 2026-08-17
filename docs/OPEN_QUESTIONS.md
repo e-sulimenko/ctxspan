@@ -430,6 +430,6 @@ v0.1 API зафиксирован (6 tools, JSON как CLI). Подсказки
 
 **Решение:** исключить `fn` из `impl_item` как targets simple-name CALLS. Узел `fn` остаётся в графе (`find drop` ок). Нет unique import → нет ребра (prelude `drop` внешний). Free `fn drop()` в том же модуле и path-вызовы (`std::mem::drop`, `crate::foo`) без изменений.
 
-**Остаток:** один id `fn:crate::mod::name` у метода из `impl` и free `fn` — [v0.3.1 #6](V0.3.1.md) (NODE_IDS). Method `S.m()` / `Type::method` CALLS — [#7](V0.3.1.md).
+**Остаток:** method `S.m()` / `Type::method` CALLS — [v0.3.1 #7](V0.3.1.md). Id impl-метода: `Type.method` (#6).
 
 Отклонено: whitelist std intrinsics; rust-analyzer ([OQ-5](#oq-5-как-разрешать-ссылки-и-вызовы-в-коде-)).

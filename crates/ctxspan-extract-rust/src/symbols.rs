@@ -34,7 +34,7 @@ pub fn extract_symbols(
     file_path,
     parent_mod_id,
     mod_segments,
-    false,
+    None,
     &mut out,
   );
   out
@@ -48,23 +48,27 @@ fn walk_node(
   file_path: &str,
   parent_mod_id: &str,
   current_mod_segments: &[String],
-  in_impl: bool,
+  impl_ty: Option<&str>,
   out: &mut SymbolExtract,
 ) {
   match node.kind() {
     "function_item" => {
       if let Some(name) = field_name(node, source, "name") {
-        let id = symbol_id("fn", crate_name, current_mod_segments, &name);
+        let qual = match impl_ty {
+          Some(ty) => format!("{ty}.{name}"),
+          None => name,
+        };
+        let id = symbol_id("fn", crate_name, current_mod_segments, &qual);
         push_symbol(
           out,
           "fn",
-          &name,
+          &qual,
           crate_name,
           current_mod_segments,
           file_path,
           parent_mod_id,
         );
-        if in_impl {
+        if impl_ty.is_some() {
           out.impl_fn_ids.insert(id);
         }
       }
@@ -144,7 +148,7 @@ fn walk_node(
             file_path,
             &child_mod_id,
             &child_mod,
-            in_impl,
+            impl_ty,
             out,
           );
         }
@@ -153,6 +157,17 @@ fn walk_node(
     }
     _ => {}
   }
+
+  let child_impl_owned = if node.kind() == "impl_item" {
+    impl_type_name(node, source)
+  } else {
+    None
+  };
+  let child_impl_ty = if node.kind() == "function_item" {
+    None
+  } else {
+    child_impl_owned.as_deref().or(impl_ty)
+  };
 
   for i in 0..node.named_child_count() {
     let child = node.named_child(i).unwrap();
@@ -167,7 +182,7 @@ fn walk_node(
       file_path,
       parent_mod_id,
       current_mod_segments,
-      in_impl || node.kind() == "impl_item",
+      child_impl_ty,
       out,
     );
   }
@@ -203,7 +218,7 @@ fn field_name(node: TsNode, source: &str, field: &str) -> Option<String> {
     .filter(|s| !s.is_empty())
 }
 
-fn impl_type_name(node: TsNode, source: &str) -> Option<String> {
+pub(crate) fn impl_type_name(node: TsNode, source: &str) -> Option<String> {
   if let Some(type_node) = node.child_by_field_name("type") {
     return type_identifier_text(type_node, source);
   }
@@ -263,7 +278,12 @@ mod tests {
     let source = "struct G;\nimpl Drop for G { fn drop(&mut self) {} }\nfn uses() {}";
     let tree = parse::parse_source(source).unwrap();
     let out = extract_symbols(source, &tree, "demo", &[], "src/lib.rs", "mod:demo");
-    assert!(out.impl_fn_ids.contains("fn:demo::drop"));
+    assert!(out.impl_fn_ids.contains("fn:demo::G.drop"));
+    assert!(!out.impl_fn_ids.contains("fn:demo::drop"));
     assert!(!out.impl_fn_ids.contains("fn:demo::uses"));
+    assert!(out
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:demo::G.drop" && n.name.as_deref() == Some("G.drop")));
   }
 }

@@ -66,6 +66,7 @@ pub fn extract_calls(
     mod_segments,
     mod_node_id,
     mod_segments,
+    None,
     index,
     &mut edges,
   );
@@ -79,6 +80,7 @@ fn walk_mod(
   file_mod_segments: &[String],
   mod_node_id: &str,
   current_mod_segments: &[String],
+  impl_ty: Option<&str>,
   index: &CallIndex,
   edges: &mut Vec<Edge>,
 ) {
@@ -96,10 +98,29 @@ fn walk_mod(
           file_mod_segments,
           &child_mod_id,
           &child_mod,
+          impl_ty,
           index,
           edges,
         );
       }
+    }
+    return;
+  }
+
+  if node.kind() == "impl_item" {
+    let ty = crate::symbols::impl_type_name(node, source);
+    for i in 0..node.named_child_count() {
+      walk_mod(
+        node.named_child(i).unwrap(),
+        source,
+        crate_name,
+        file_mod_segments,
+        mod_node_id,
+        current_mod_segments,
+        ty.as_deref(),
+        index,
+        edges,
+      );
     }
     return;
   }
@@ -109,7 +130,11 @@ fn walk_mod(
       field_name(node, source, "name"),
       node.child_by_field_name("body"),
     ) {
-      let caller_id = symbol_id("fn", crate_name, current_mod_segments, &name);
+      let qual = match impl_ty {
+        Some(ty) => format!("{ty}.{name}"),
+        None => name,
+      };
+      let caller_id = symbol_id("fn", crate_name, current_mod_segments, &qual);
       if index.known_fn_ids.contains(&caller_id) {
         walk_function_body(
           body,
@@ -134,6 +159,7 @@ fn walk_mod(
       file_mod_segments,
       mod_node_id,
       current_mod_segments,
+      impl_ty,
       index,
       edges,
     );
