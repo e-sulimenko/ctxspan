@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#19 OQ-22**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#20 OSS NestJS**
 
 ---
 
@@ -168,6 +168,16 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] Причина: смена сигнатуры/типа без rename **не** invalidation; без rust-analyzer/tsc типов нет — строить не из чего
 - [x] Incremental остаётся BLAKE3 hash + транзитивные CALLS/IMPORTS (#15); rust-analyzer / tsc не добавляли
 - [x] #19–#22 не начинали; ADR-017, [N-11](OPEN_QUESTIONS.md#n-11-semantic-invalidation--v031-18)
+
+### v0.3.1 — задача #19
+
+- [x] OQ-22: **закрыт / отложен без кода** A/B/C (incremental serve / snapshot / lazy)
+- [x] Причина: пороги не выполнены — edges ≪ 500k / 1M / 5M, serve cold ≪ 5 с
+- [x] graph-ai после `index .`: **1343** nodes / **2419** edges
+- [x] MCP stdio **без** ready-строки; debug `ctxspan serve` + NDJSON `initialize` → первый JSON-RPC: медиана **14 ms** (5 прогонов). `GraphSession::open` (SQLite → petgraph, путь `serve` до stdio): медиана **8.3 ms**. RSS **12 MiB**
+- [x] GeekyAnts clone на диске не было — не клонировали. #12: **587** edges, cold index **0.22 с**
+- [x] Код B/C не писали; reopen, когда dogfood пересечёт пороги. ADR-018, [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19)
+- [x] #20–#22 не начинали
 
 ### v0.3 — задача #1
 
@@ -383,12 +393,12 @@ _Ничего._
 | 16 | US-1.2: замер второго index; чинить только наш overhead | ✅ |
 | 17 | tsc / language service — только если #8–#10 мало | ✅ закрыт без кода |
 | 18 | Semantic invalidation — spike / закрыть в доке | ✅ закрыт без кода |
-| 19 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | |
+| 19 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | ✅ закрыт без кода |
 | 20 | OSS NestJS + умеренный React | |
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #19 OQ-22 — перемерить GeekyAnts / graph-ai; нет порога A/B/C → закрыть вопрос без кода snapshot/lazy. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #20 OSS NestJS + умеренный React — clone вне git; `route` или `component` в `stats`. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -401,6 +411,7 @@ _Ничего._
 | Incremental | BLAKE3 hash; schema v2; invalidation **транзитивно** CALLS/IMPORTS (re-export, 2+ hop) ✅ #15 |
 | Incremental US-1.2 5% | На rust-mini/data-slice **недостижимо** (процесс ~3–4 ms, skip 1–4 ms). Skip без extractors. Indexer не трогали. ✅ #16 |
 | Incremental semantic | Сигнатура/тип без rename **не** invalidation. Без compiler не делаем. ✅ #18 закрыт без кода; v0.4+ с rust-analyzer/tsc |
+| OQ-22 serve scale | Full load. Пороги A/B/C не выполнены (graph-ai 2419 edges / serve 14 ms; GeekyAnts 587). Snapshot/lazy не писали. ✅ #19 закрыт / отложен |
 | sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries ✅ (#5) |
 | Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust ✅ (#7) |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
@@ -434,10 +445,10 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#18 Semantic invalidation** — закрыт **без кода** (spike)
-  - смена сигнатуры/типа без rename **не** invalidation; без rust-analyzer/tsc типов нет
-  - incremental остаётся hash + транзитивные CALLS/IMPORTS (#15); compiler не добавляли
-  - ближайшая **#19** OQ-22
+- v0.3.1 **#19 OQ-22 serve scale** — закрыт / отложен **без кода** A/B/C
+  - graph-ai: **1343** nodes / **2419** edges; debug serve initialize **14 ms**; `GraphSession::open` **8.3 ms**; RSS **12 MiB**
+  - GeekyAnts clone нет; #12: **587** edges, cold index **0.22 с** — пороги A/B/C не выполнены
+  - ближайшая **#20** OSS NestJS
 
 ### Dogfooding ctxspan
 
@@ -445,11 +456,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | план |
-| **Index** | docs-only — граф не меняли, `index .` не требовался; MCP `stats` 1343 / 2418 |
-| **Tools** | `find(dependent_paths)` → `fn:ctxspan-core::store::GraphStore.dependent_paths`; `callers` → `indexer::run` + 2 unit; `stats` |
+| **Index** | `cargo run -p ctxspan -- index .`; CLI и MCP `stats` **1343 / 2419**. Reload MCP всё равно нужен для `callers`/`neighbors` (petgraph); `stats` идёт в SQLite и уже свежий |
+| **Tools** | `stats`; `find(open)` → `GraphSession.open` / `GraphStore.open` / `GraphQuery.open`; `find(GraphSession::open)` → пусто; `find(fn:ctxspan-mcp::serve)`; `callers(GraphSession.open)` → только unit `session_find_and_neighbors` |
 | **Оценка** | частично |
-| **Улучшить** | MCP не отвечает «инвалидирует ли смена сигнатуры без rename» — в графе нет типов/сигнатур. `find`/`callers` показывают hash+edge-hop (#15), не semantic gap. Решение — STATUS / V0.2 backlog / исходники indexer. |
-| **Рекомендации** | (1) `stats`: возраст индекса — docs-сессия не знает, свежие ли 1343/2418. (2) `confidence` на CALLS в `callers`/`callees`. (3) в `stats` политика invalidation (hash / CALLS·IMPORTS hop / semantic) — spike не гадал бы, есть ли compiler-слой. → **v0.3.1 #22** для (1)(2) |
+| **Улучшить** | (1) `find("GraphSession::open")` пустой; `find("open")` находит `GraphSession.open`. (2) `callers` на `GraphSession.open` не видит `ctxspan-mcp::serve` (cross-crate CALLS) — путь serve → load пришлось читать исходники. (3) у `stats` нет cold-start / размера vs пороги OQ-22 — замер только через бинарь + unit `GraphSession::open`. |
+| **Рекомендации** | (1) `stats`: возраст индекса **и** возраст petgraph `serve` — после `index` без reload `stats` уже 2419, а `callers` всё ещё из старой RAM. (2) `confidence` на CALLS в `callers`/`callees`. (3) `find` явно `Type.method` vs free `fn`; запрос `Type::method` как `find("open")`. → **v0.3.1 #22** |
 
 ---
 
@@ -457,6 +468,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #19: OQ-22 закрыт/отложен без кода A/B/C; graph-ai 2419 edges, serve 14 ms; ближайшая #20 OSS NestJS |
 | 2026-08-28 | v0.3.1 #18: semantic invalidation закрыт без кода; без compiler не делаем; ближайшая #19 OQ-22 |
 | 2026-08-28 | v0.3.1 #17: tsc закрыт без кода; эвристик #8–#10 хватило; ближайшая #18 |
 | 2026-08-28 | v0.3.1 #16: US-1.2 замер второго index; 5% недостижимо на крошечном fixture; indexer без правок |

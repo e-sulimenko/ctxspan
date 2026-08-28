@@ -246,7 +246,7 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 **Решение:** SQLite — persistence; petgraph — in-memory для traversals при serve.
 
-**Масштабирование** (когда full load перестаёт хватать): [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-).
+**Масштабирование:** full load остаётся базой. [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19) закрыт / отложен (v0.3.1 #19): пороги A/B/C не выполнены (graph-ai **2419** edges, serve cold **14 ms**; GeekyAnts **587** edges). Snapshot / lazy не писали. Reopen, когда dogfood пересечёт пороги.
 
 ### ADR-005: Resolution (OQ-5)
 
@@ -311,6 +311,18 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 **Не делаем в v0.3.1:** rust-analyzer, tsc, хранение сигнатур в SQLite только ради invalidation.
 
 **Связано:** [N-11](OPEN_QUESTIONS.md#n-11-semantic-invalidation--v031-18), ADR-005, [DEV.md § Тестирование](DEV.md#тестирование).
+
+### ADR-018: Serve scale — full load, A/B/C отложены (v0.3.1 #19)
+
+**Решение:** v0.3.1 **не** делает incremental `serve` (A), binary snapshot (B), lazy load (C). `ctxspan serve` по-прежнему полная загрузка SQLite → petgraph (ADR-004).
+
+**Причина:** пороги OQ-22 не выполнены. graph-ai: **1343** nodes / **2419** edges, debug serve → MCP `initialize` **14 ms**, `GraphSession::open` **8.3 ms**, RSS **12 MiB**. GeekyAnts (2026-08-17, clone в #19 не было): **587** edges, cold index **0.22 с**. Всё ≪ 500k / 1M / 5M рёбер и ≪ 5 с cold serve / 2 GB RAM.
+
+**Когда вернёмся:** dogfood-репо пересечёт любой порог A/B/C; выбрать **один** вариант, не все сразу.
+
+**Не делаем в v0.3.1:** `.ctxspan/graph.snap`, on-demand hop load, incremental petgraph reload.
+
+**Связано:** [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19), ADR-004.
 
 ## Ссылки
 

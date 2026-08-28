@@ -1,6 +1,6 @@
 # Открытые вопросы — graph-ai
 
-> **Статус:** OQ-1…OQ-21 закрыты (2025-06-26); **OQ-22 открыт** (2026-07-29).  
+> **Статус:** OQ-1…OQ-22 закрыты (OQ-22 — 2026-08-28, отложен до порогов A/B/C).  
 > **Обновление roadmap (2026-07):** целевой стек — React, Express, NestJS, GraphQL, PostgreSQL, MongoDB. Prisma, TypeORM, Next.js, Kafka — **v0.4+**. Актуальная таблица версий — [PROJECT_OVERVIEW.md §8](PROJECT_OVERVIEW.md#8-дорожная-карта), [EXTRACTORS.md](EXTRACTORS.md).
 
 GraphLens использовался как **референс и отправная точка**, а не как цель «сделать то же самое».  
@@ -61,16 +61,18 @@ GraphLens использовался как **референс и отправн
 
 SQLite — источник правды, petgraph — кэш для запросов.
 
-**Масштабирование query path** (cold start `serve`, RAM) — см. **OQ-22** (открыт).
+**Масштабирование query path** (cold start `serve`, RAM) — см. **OQ-22** (закрыт / отложен, v0.3.1 #19).
 
 ---
 
-### OQ-22: Масштабирование `serve` — полная загрузка vs ленивый граф 🔓
+### OQ-22: Масштабирование `serve` — полная загрузка vs ленивый граф ✅ v0.3.1 #19
 
 **Контекст:** ADR-004 (OQ-4) фиксирует **полную** загрузку SQLite → petgraph при `ctxspan serve`.  
 Инкрементальная **индексация** (v0.2, US-1.2) ускоряет повторный `index`, но **не** уменьшает cold start `serve` и потребление RAM на больших графах.
 
-**Статус:** открыт. Решение не блокирует v0.1 — реализуем, когда метрики на dogfooding-репо пересекут пороги ниже.
+**Статус:** закрыт / отложен (v0.3.1 #19). Пороги A/B/C **не** выполнены на graph-ai и GeekyAnts. Код incremental serve (A), binary snapshot (B), lazy load (C) **не** писали. Full load как в ADR-004.
+
+**Когда открыть снова:** dogfood-репо пересечёт любой порог A/B/C (cold serve **> 5 с** при **< 500k** рёбер; **≥ 1M** рёбер / serve **> 10 с**; RAM **> 2 GB** / **≥ 5M** рёбер). Не клонировать огромный OSS только ради замера.
 
 #### Базовая линия (v0.1, без изменений)
 
@@ -102,13 +104,24 @@ SQLite — источник правды, petgraph — кэш для запро�
 4. RSS процесса `serve` после загрузки.
 5. MCP p95 для `callers` / `neighbors(depth=2)` на 20 фиксированных узлах.
 
-Если **любой** из порогов A/B/C выполнен на двух репо — завести задачу в STATUS и выбрать **один** вариант (не все сразу).
+Если **любой** из порогов A/B/C выполнен на двух репо — завести задачу в STATUS и выбрать **один** вариант (не все сразу). v0.3.1 #19: пороги не выполнены — задачу на A/B/C не заводили.
+
+#### Замер v0.3.1 #19 (2026-08-28)
+
+MCP stdio **не** печатает ready-строку. Замер: debug `ctxspan serve` + NDJSON `initialize` до первого JSON-RPC ответа (это момент, когда процесс уже принял stdio). Параллельно: `GraphSession::open` = SQLite → petgraph, тот же путь, что `serve` до `run_stdio`. `time ctxspan stats` **не** serve — не использовали как прокси.
+
+GeekyAnts clone на диске не было — не клонировали. Цифры #12 (2026-08-17): 516 nodes / **587** edges, cold index **0.22 с**.
+
+| Граф | `stats` | Cold serve / load | RSS | A (>5 с, <500k) | B (≥1M / >10 с) | C (≥5M / >2 GB) |
+|------|---------|-------------------|-----|-----------------|-----------------|-----------------|
+| graph-ai (этот repo) | **1343** nodes / **2419** edges | serve initialize **14 ms** (медиана 5); `GraphSession::open` **8.3 ms** | **12 MiB** | нет | нет | нет |
+| GeekyAnts express-typescript-postgres | 516 / **587** (index 0.22 с) | не переизмеряли (clone нет); 587 ≪ 500k, index 0.22 с ⇒ serve cold ≪ 5 с | — | нет | нет | нет |
 
 #### Рекомендуемый порядок внедрения
 
 ```
-v0.1  полная загрузка (как сейчас)
-  ↓   метрики dogfooding
+v0.1  полная загрузка (как сейчас) — v0.3.1 #19: остаёмся здесь
+  ↓   метрики dogfooding (пороги A/B/C не выполнены)
 v0.2  A — инкрементальный serve (синергия с incremental index)
   ↓   если cold start всё ещё больно
 v0.3  B — snapshot (прозрачно для MCP, быстрее старт)
@@ -124,7 +137,7 @@ v0.3+ C — lazy load (сложнее API GraphStore, риск регресси�
 | Neo4j / embedded graph DB | Лишняя зависимость и ops; не цель MVP |
 | Все три варианта A+B+C одновременно | Два пути загрузки = два класса багов; вводить по триггерам |
 
-**Связано:** ADR-004, US-1.2, [CONFIG.md](CONFIG.md) (`index.incremental`), метрики в [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md).
+**Связано:** ADR-004, [ADR-018](KNOWLEDGE_BASE.md#adr-018-serve-scale--full-load-abc-отложены-v031-19), US-1.2, [CONFIG.md](CONFIG.md) (`index.incremental`).
 
 ---
 
@@ -370,7 +383,7 @@ Open core не планируем без traction.
 | N-4 | Golden graph: JSON scenario-subset в git; SQLite только runtime | 2025-06-26 | Читаемость + CI; см. GOLDEN_GRAPH.md |
 | N-7 | MCP: rmcp, stdio | 2025-06-26 | Официальный SDK; см. V0.1.md |
 | N-8 | Dogfooding OSS: mini-redis; CI fixture rust-mini | 2025-06-26 | См. V0.1.md |
-| OQ-22 | Масштаб serve: v0.1 full load; A→B→C по триггерам | 2026-07-29 | Открыт; см. раздел Architecture |
+| OQ-22 | Full load; A/B/C не писать — пороги не выполнены | 2026-08-28 | ✅ v0.3.1 #19; reopen when dogfood crosses A/B/C |
 | N-9 | MCP agent UX post-v0.1 (prompts, resources, …) | 2026-07-29 | Отложено; см. раздел N-9 |
 | N-10 | CALLS: `drop()` → ложный `Drop::drop` | 2026-07-29 | ✅ v0.3.1 #5; simple-name не на `impl` fn |
 | N-11 | Semantic invalidation без compiler не делаем | 2026-08-28 | ✅ v0.3.1 #18; hash + #15; v0.4+ с rust-analyzer/tsc |
@@ -423,7 +436,7 @@ v0.1 API зафиксирован (6 tools, JSON как CLI). Подсказки
 | **`callers`/`callees` + confidence** | Эвристика 0.85 vs path 0.95; сейчас только id/name/path |
 | **`find`: Type.method vs free fn** | В выдаче явно `name`/`id` impl-метода (`S.m`), не только короткий `m` |
 
-Связано: [CONFIG.md](CONFIG.md) § MCP, [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф-).
+Связано: [CONFIG.md](CONFIG.md) § MCP, [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19) (закрыт / отложен, v0.3.1 #19).
 
 ---
 
