@@ -101,7 +101,7 @@ L4  Runtime         (будущее) traces, metrics — не для MVP
 3. **SQLite + petgraph** — SQLite хранит, petgraph ускоряет запросы (см. ADR-004).
 4. **Плагины** — язык или фреймворк = отдельный crate.
 5. **MCP-first** — главный интерфейс для агентов; CLI — для отладки.
-6. **Инкрементальность** — hash файла; не менялся → не перепарсиваем.
+6. **Инкрементальность** — hash файла + dependents по CALLS/IMPORTS; не менялся hash и нет входящих hop → не перепарсиваем. Не по сигнатуре/типу (ADR-017).
 7. **Ограниченные ответы** — по умолчанию не больше 50 узлов.
 
 ## Хранение (черновик схемы)
@@ -250,7 +250,7 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 ### ADR-005: Resolution (OQ-5)
 
-**Решение:** v0.1 = tree-sitter + mod/use; rust-analyzer — если точность < 80%.
+**Решение:** v0.1 = tree-sitter + mod/use; rust-analyzer — если точность < 80%. v0.3.1: tsc не делаем (#17); semantic invalidation без compiler не делаем (#18, ADR-017).
 
 ### ADR-006: IR schema (OQ-6)
 
@@ -299,6 +299,18 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 **Решение:** Cargo workspace в корне; binary `crates/ctxspan`, библиотеки `ctxspan-core`, `ctxspan-config`, `ctxspan-extract-*`, `ctxspan-mcp`. Один extractor = один crate; новые crates добавлять по мере версии roadmap, не все сразу.  
 **Подробно:** [RUST_WORKSPACE.md](RUST_WORKSPACE.md).
+
+### ADR-017: Semantic invalidation отложена (v0.3.1 #18)
+
+**Решение:** v0.3.1 **не** делает semantic invalidation. Incremental index — BLAKE3 hash + транзитивный BFS по CALLS/IMPORTS ([#15](V0.3.1.md)). Смена сигнатуры/типа без rename **не** инвалидирует callers, если hash файла и рёбра CALLS/IMPORTS не изменились.
+
+**Причина:** без rust-analyzer / tsc типов и сигнатур в графе нет — signature-based invalidation строить не из чего. Эвристики unique-name (#7–#8) не заменяют compiler.
+
+**Когда вернёмся:** v0.4+, вместе с language service, если hash + edge-hop мало на живом репо.
+
+**Не делаем в v0.3.1:** rust-analyzer, tsc, хранение сигнатур в SQLite только ради invalidation.
+
+**Связано:** [N-11](OPEN_QUESTIONS.md#n-11-semantic-invalidation--v031-18), ADR-005, [DEV.md § Тестирование](DEV.md#тестирование).
 
 ## Ссылки
 

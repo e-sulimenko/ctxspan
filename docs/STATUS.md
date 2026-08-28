@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#18 semantic invalidation**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#19 OQ-22**
 
 ---
 
@@ -135,7 +135,7 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] Unit: цепочка IMPORTS A←B←C, смена C → A и B
 - [x] E2E TS re-export: `export { leaf } from './c'`; второй index включает A; 1-hop без регрессии
 - [x] Golden v0.1-rust / v0.2-blast-radius / v0.3-fullstack / v0.3.1-pkg exit 0
-- [x] #18 semantic не закрывали
+- [x] #18 semantic — spike, закрыт без кода (см. ниже)
 
 ### v0.3.1 — задача #16
 
@@ -161,6 +161,13 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] Причина: эвристик #8–#10 хватило (unique TS method CALLS, tsconfig `paths`, bare IMPORTS `pkg:name`); fixtures и goldens проходят без tsc
 - [x] Код tsc / swc / rust bindings к TypeScript compiler не добавляли; #18–#22 не начинали
 - [x] [EXTRACTORS.md](EXTRACTORS.md): tsc не нужен после #8–#10; опциональный backlog v0.4
+
+### v0.3.1 — задача #18
+
+- [x] Semantic invalidation **закрыт без кода** (spike)
+- [x] Причина: смена сигнатуры/типа без rename **не** invalidation; без rust-analyzer/tsc типов нет — строить не из чего
+- [x] Incremental остаётся BLAKE3 hash + транзитивные CALLS/IMPORTS (#15); rust-analyzer / tsc не добавляли
+- [x] #19–#22 не начинали; ADR-017, [N-11](OPEN_QUESTIONS.md#n-11-semantic-invalidation--v031-18)
 
 ### v0.3 — задача #1
 
@@ -375,13 +382,13 @@ _Ничего._
 | 15 | Invalidation 2+ hop (re-export) | ✅ |
 | 16 | US-1.2: замер второго index; чинить только наш overhead | ✅ |
 | 17 | tsc / language service — только если #8–#10 мало | ✅ закрыт без кода |
-| 18 | Semantic invalidation — spike / закрыть в доке | |
+| 18 | Semantic invalidation — spike / закрыть в доке | ✅ закрыт без кода |
 | 19 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | |
 | 20 | OSS NestJS + умеренный React | |
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #18 Semantic invalidation — spike / закрыть в доке (без compiler не делаем). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #19 OQ-22 — перемерить GeekyAnts / graph-ai; нет порога A/B/C → закрыть вопрос без кода snapshot/lazy. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -393,7 +400,7 @@ _Ничего._
 | Fixture v0.2 | `fixtures/data-slice/` + subset goldens; полный `v0.2-blast-radius.json` ✅ (#10) |
 | Incremental | BLAKE3 hash; schema v2; invalidation **транзитивно** CALLS/IMPORTS (re-export, 2+ hop) ✅ #15 |
 | Incremental US-1.2 5% | На rust-mini/data-slice **недостижимо** (процесс ~3–4 ms, skip 1–4 ms). Skip без extractors. Indexer не трогали. ✅ #16 |
-| Incremental backlog | Семантика (сигнатура без rename) — **#18**, не закрыто |
+| Incremental semantic | Сигнатура/тип без rename **не** invalidation. Без compiler не делаем. ✅ #18 закрыт без кода; v0.4+ с rust-analyzer/tsc |
 | sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries ✅ (#5) |
 | Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust ✅ (#7) |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
@@ -427,11 +434,10 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#17 tsc / language service** — закрыт **без кода**
-  - эвристик #8–#10 хватило (unique TS method CALLS, tsconfig paths, bare IMPORTS `pkg:name`)
-  - fixtures и goldens проходят без tsc; tsc / swc / rust bindings не добавляли
-  - tsc не делаем в v0.3.1; опциональный backlog v0.4
-  - ближайшая **#18** semantic invalidation (spike / закрыть в доке)
+- v0.3.1 **#18 Semantic invalidation** — закрыт **без кода** (spike)
+  - смена сигнатуры/типа без rename **не** invalidation; без rust-analyzer/tsc типов нет
+  - incremental остаётся hash + транзитивные CALLS/IMPORTS (#15); compiler не добавляли
+  - ближайшая **#19** OQ-22
 
 ### Dogfooding ctxspan
 
@@ -440,10 +446,10 @@ _Ничего._
 | **Использован** | да |
 | **Этап** | план |
 | **Index** | docs-only — граф не меняли, `index .` не требовался; MCP `stats` 1343 / 2418 |
-| **Tools** | `find(TypeScriptExtractor)` → `struct:` / `impl:ctxspan-extract-ts::TypeScriptExtractor`; `stats` |
-| **Оценка** | удовлетворительно |
-| **Улучшить** | MCP не отвечает на «хватит ли эвристик #8–#10 вместо tsc» — решение по STATUS/V0.3.1/EXTRACTORS и goldens. `find` даёт extractor, не покрытие CALLS/IMPORTS vs compiler. |
-| **Рекомендации** | (1) `stats`: возраст индекса — чтобы docs-сессия знала, что 1343/2418 свежие. (2) `confidence` на CALLS/IMPORTS в `callers`/`callees`. (3) поле resolution heuristic vs compiler — агент видел бы, зачем tsc. → **v0.3.1 #22** |
+| **Tools** | `find(dependent_paths)` → `fn:ctxspan-core::store::GraphStore.dependent_paths`; `callers` → `indexer::run` + 2 unit; `stats` |
+| **Оценка** | частично |
+| **Улучшить** | MCP не отвечает «инвалидирует ли смена сигнатуры без rename» — в графе нет типов/сигнатур. `find`/`callers` показывают hash+edge-hop (#15), не semantic gap. Решение — STATUS / V0.2 backlog / исходники indexer. |
+| **Рекомендации** | (1) `stats`: возраст индекса — docs-сессия не знает, свежие ли 1343/2418. (2) `confidence` на CALLS в `callers`/`callees`. (3) в `stats` политика invalidation (hash / CALLS·IMPORTS hop / semantic) — spike не гадал бы, есть ли compiler-слой. → **v0.3.1 #22** для (1)(2) |
 
 ---
 
@@ -451,6 +457,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #18: semantic invalidation закрыт без кода; без compiler не делаем; ближайшая #19 OQ-22 |
 | 2026-08-28 | v0.3.1 #17: tsc закрыт без кода; эвристик #8–#10 хватило; ближайшая #18 |
 | 2026-08-28 | v0.3.1 #16: US-1.2 замер второго index; 5% недостижимо на крошечном fixture; indexer без правок |
 | 2026-08-28 | v0.3.1 #15: transitive invalidation CALLS/IMPORTS (re-export 2+ hop) |

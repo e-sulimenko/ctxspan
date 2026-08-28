@@ -138,9 +138,10 @@ v0.3+ C — lazy load (сложнее API GraphStore, риск регресси�
 | v0.1.1 | Если точность вызовов < ~80% на тестовых репо — подключить **rust-analyzer** (subprocess или crate) |
 | v0.2 (TS/JS) | tree-sitter: relative IMPORTS, прямые CALLS (см. `typescript-core` #4) |
 | v0.3.1 (TS/JS) | эвристики **без tsc**: unique method CALLS (#8), tsconfig `paths` (#9), bare IMPORTS `pkg:name` (#10); #17 закрыт без кода |
-| v0.4+ | **tsc** / language service — опционально, если unique-name мало на живом репо; SCIP |
+| v0.3.1 (index) | incremental = hash + транзитивные CALLS/IMPORTS (#15); semantic invalidation без compiler **не** делаем (#18) |
+| v0.4+ | **tsc** / language service — опционально, если unique-name мало на живом репо; SCIP; тогда же semantic invalidation |
 
-Для MVP достаточно 80–90% точности; динамические вызовы и макросы помечаются низким `confidence`. v0.3.1: fixtures/goldens закрыты эвристиками #8–#10, tsc в фазе не делаем.
+Для MVP достаточно 80–90% точности; динамические вызовы и макросы помечаются низким `confidence`. v0.3.1: fixtures/goldens закрыты эвристиками #8–#10, tsc в фазе не делаем. Semantic invalidation — [N-11](#n-11-semantic-invalidation--v031-18).
 
 ---
 
@@ -372,6 +373,7 @@ Open core не планируем без traction.
 | OQ-22 | Масштаб serve: v0.1 full load; A→B→C по триггерам | 2026-07-29 | Открыт; см. раздел Architecture |
 | N-9 | MCP agent UX post-v0.1 (prompts, resources, …) | 2026-07-29 | Отложено; см. раздел N-9 |
 | N-10 | CALLS: `drop()` → ложный `Drop::drop` | 2026-07-29 | ✅ v0.3.1 #5; simple-name не на `impl` fn |
+| N-11 | Semantic invalidation без compiler не делаем | 2026-08-28 | ✅ v0.3.1 #18; hash + #15; v0.4+ с rust-analyzer/tsc |
 
 ---
 
@@ -436,3 +438,17 @@ v0.1 API зафиксирован (6 tools, JSON как CLI). Подсказки
 Id impl-метода: `Type.method` (#6). Method / UFCS CALLS — unique-name (#7).
 
 Отклонено: whitelist std intrinsics; rust-analyzer ([OQ-5](#oq-5-как-разрешать-ссылки-и-вызовы-в-коде-)).
+
+---
+
+### N-11: Semantic invalidation — ✅ v0.3.1 #18
+
+**Контекст:** v0.2 #1.1 — 1-hop CALLS/IMPORTS; v0.3.1 #15 — транзитивно до fixpoint. Оставался gap: смена **сигнатуры/типа без rename** не меняет id узла и может не затронуть hash callers, но CALLS unique-name / типы могли бы устареть.
+
+**Решение:** в v0.3.1 **не делаем**. Incremental остаётся BLAKE3 hash + edge-hop CALLS/IMPORTS (#15). Без rust-analyzer / tsc сигнатур в графе нет — semantic invalidation строить не из чего.
+
+**Отложено / не делаем без compiler.** Вернёмся в v0.4+, вместе с language service, если hash + hop мало на живом репо.
+
+**Не делали:** rust-analyzer, tsc, хранение сигнатур в SQLite.
+
+**Связано:** [ADR-017](KNOWLEDGE_BASE.md#adr-017-semantic-invalidation-отложена-v031-18), [OQ-5](#oq-5-как-разрешать-ссылки-и-вызовы-в-коде-), [V0.3.1.md](V0.3.1.md) #18.

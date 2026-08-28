@@ -127,6 +127,8 @@ index:
 
 `index --force` на CLI игнорирует hash-кэш и пересобирает граф полностью.
 
+Повторный `index`: hash-changed + dependents (CALLS/IMPORTS, транзитивно, [#15](V0.3.1.md)). Сигнатура/тип без rename — не invalidation ([ADR-017](KNOWLEDGE_BASE.md#adr-017-semantic-invalidation-отложена-v031-18)).
+
 ---
 
 ## Связанные документы
