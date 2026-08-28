@@ -71,6 +71,8 @@ route:POST /api/users
 
 Для default export: `fn:web/src/App.tsx#default`.
 
+Path aliases (`@/util`) резолвятся **при индексации** в реальный файл; в id остаётся путь файла, не specifier (`fn:src/util.ts#helper`, не `fn:@/util#helper`).
+
 ---
 
 ## React (v0.3)
@@ -250,7 +252,6 @@ column:public.users.user_id
 
 ## Открыто
 
-- Нормализация path aliases в TS (`@/components` → реальный путь) — при индексации или в id?
 - Версионирование id при rename symbol — новый id, старый не храним (переиндексация).
 
 См. [GOLDEN_GRAPH.md](GOLDEN_GRAPH.md) — формат эталона для CI.

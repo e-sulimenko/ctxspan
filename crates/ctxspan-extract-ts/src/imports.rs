@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use ctxspan_core::Edge;
 
 use crate::ids::{class_id, fn_id, mod_id_from_file_path, resolve_module_file};
+use crate::tsconfig::TsconfigIndex;
 
 pub const CONFIDENCE: f32 = 0.90;
 
@@ -18,6 +19,7 @@ pub fn extract_imports(
   mod_node_id: &str,
   known_ids: &HashSet<String>,
   indexed_files: &[PathBuf],
+  tsconfig: &TsconfigIndex,
 ) -> ImportExtract {
   let mut edges = Vec::new();
   collect_imports(
@@ -27,6 +29,7 @@ pub fn extract_imports(
     mod_node_id,
     known_ids,
     indexed_files,
+    tsconfig,
     &mut edges,
   );
   ImportExtract { edges }
@@ -39,6 +42,7 @@ fn collect_imports(
   mod_node_id: &str,
   known_ids: &HashSet<String>,
   indexed_files: &[PathBuf],
+  tsconfig: &TsconfigIndex,
   edges: &mut Vec<Edge>,
 ) {
   match node.kind() {
@@ -52,6 +56,7 @@ fn collect_imports(
           source,
           known_ids,
           indexed_files,
+          tsconfig,
           edges,
         );
       }
@@ -67,6 +72,7 @@ fn collect_imports(
             source,
             known_ids,
             indexed_files,
+            tsconfig,
             edges,
           );
         }
@@ -83,6 +89,7 @@ fn collect_imports(
       mod_node_id,
       known_ids,
       indexed_files,
+      tsconfig,
       edges,
     );
   }
@@ -96,9 +103,12 @@ fn push_import_edges(
   source: &str,
   known_ids: &HashSet<String>,
   indexed_files: &[PathBuf],
+  tsconfig: &TsconfigIndex,
   edges: &mut Vec<Edge>,
 ) {
-  let module_path = match crate::ids::resolve_relative_module(file_path, specifier) {
+  let module_path = match crate::ids::resolve_relative_module(file_path, specifier)
+    .or_else(|| tsconfig.resolve_alias(file_path, specifier, indexed_files))
+  {
     Some(path) => path,
     None => return,
   };

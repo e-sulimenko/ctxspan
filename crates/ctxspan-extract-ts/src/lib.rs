@@ -4,6 +4,7 @@ mod ids;
 mod imports;
 mod parse;
 mod symbols;
+mod tsconfig;
 
 pub use http_client::HttpClientExtractor;
 
@@ -18,6 +19,7 @@ use crate::ids::{file_id, mod_id_from_file_path};
 use crate::imports::extract_imports;
 use crate::parse::parse_source;
 use crate::symbols::{extract_symbols, CONFIDENCE};
+use crate::tsconfig::TsconfigIndex;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct TypeScriptExtractor;
@@ -99,6 +101,7 @@ impl Extractor for TypeScriptExtractor {
       .collect();
 
     let indexed_files: Vec<_> = ctx.files.clone();
+    let tsconfig = TsconfigIndex::new(repo_root.clone());
 
     for relative in &ts_files {
       let absolute = repo_root.join(relative);
@@ -118,6 +121,7 @@ impl Extractor for TypeScriptExtractor {
         &mod_node_id,
         &known_ids,
         &indexed_files,
+        &tsconfig,
       );
       for edge in imports.edges {
         push_edge(&mut edges, edge);
@@ -252,6 +256,120 @@ mod tests {
   fn external_import_creates_no_edge() {
     let result = extract_repo(&[("src/a.ts", "import pg from 'pg';\nexport function f() {}")]);
     assert!(!result.edges.iter().any(|e| e.kind == "IMPORTS"));
+  }
+
+  fn tsconfig_paths() -> &'static str {
+    r#"{
+      "compilerOptions": {
+        "baseUrl": ".",
+        "paths": { "@/*": ["src/*"] }
+      }
+    }"#
+  }
+
+  #[test]
+  fn alias_import_creates_edges() {
+    let result = extract_repo(&[
+      ("tsconfig.json", tsconfig_paths()),
+      (
+        "src/api/users.ts",
+        "import { helper } from '@/api/util';\nexport function createUser() {}",
+      ),
+      ("src/api/util.ts", "export function helper() {}"),
+    ]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "IMPORTS" && e.src == "mod:src/api/users" && e.dst == "mod:src/api/util"
+    }));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "IMPORTS" && e.src == "mod:src/api/users" && e.dst == "fn:src/api/util.ts#helper"
+    }));
+  }
+
+  #[test]
+  fn calls_via_alias_import() {
+    let result = extract_repo(&[
+      ("tsconfig.json", tsconfig_paths()),
+      (
+        "src/a.ts",
+        "import { helper } from '@/b';\nfunction a() { helper(); }",
+      ),
+      ("src/b.ts", "export function helper() {}"),
+    ]);
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:src/a.ts#a" && e.dst == "fn:src/b.ts#helper" }));
+  }
+
+  #[test]
+  fn alias_import_jsonc_comments() {
+    let result = extract_repo(&[
+      (
+        "tsconfig.json",
+        r#"{
+          // path aliases
+          "compilerOptions": {
+            "baseUrl": ".",
+            "paths": { "@/*": ["src/*"], },
+          },
+        }"#,
+      ),
+      (
+        "src/a.ts",
+        "import { helper } from '@/b';\nexport function a() {}",
+      ),
+      ("src/b.ts", "export function helper() {}"),
+    ]);
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "IMPORTS" && e.src == "mod:src/a" && e.dst == "fn:src/b.ts#helper" }));
+  }
+
+  #[test]
+  fn alias_without_tsconfig_creates_no_edge() {
+    let result = extract_repo(&[
+      (
+        "src/a.ts",
+        "import { helper } from '@/b';\nexport function a() {}",
+      ),
+      ("src/b.ts", "export function helper() {}"),
+    ]);
+    assert!(!result.edges.iter().any(|e| e.kind == "IMPORTS"));
+  }
+
+  #[test]
+  fn package_import_with_tsconfig_creates_no_edge() {
+    let result = extract_repo(&[
+      ("tsconfig.json", tsconfig_paths()),
+      ("src/a.ts", "import pg from 'pg';\nexport function f() {}"),
+    ]);
+    assert!(!result.edges.iter().any(|e| e.kind == "IMPORTS"));
+  }
+
+  #[test]
+  fn alias_import_via_relative_extends() {
+    let result = extract_repo(&[
+      ("tsconfig.json", r#"{ "extends": "./tsconfig.base.json" }"#),
+      (
+        "tsconfig.base.json",
+        r#"{
+          "compilerOptions": {
+            "baseUrl": ".",
+            "paths": { "@/*": ["src/*"] }
+          }
+        }"#,
+      ),
+      (
+        "src/a.ts",
+        "import { helper } from '@/b';\nexport function a() {}",
+      ),
+      ("src/b.ts", "export function helper() {}"),
+    ]);
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "IMPORTS" && e.src == "mod:src/a" && e.dst == "fn:src/b.ts#helper" }));
   }
 
   #[test]

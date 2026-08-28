@@ -44,9 +44,9 @@ trait Extractor {
 
 **Уверенность:** ниже Rust из‑за dynamic import, `require()`, barrel exports.
 
-**Ограничения:** только relative IMPORTS; bare package imports и path aliases — без рёбер. Method CALLS: unique-name на `fn:file#Class.method` (`obj.foo()` / `obj?.foo()` / `User.save()`, confidence 0.85); неоднозначно → нет ребра; free `fn:file#foo` в unique `.foo` не участвует. Subscript / computed — пропуск.
+**Ограничения:** relative IMPORTS и `tsconfig` `paths` (+ `baseUrl`, ближайший `tsconfig.json`, JSONC, relative `extends`); id — реальный файл, не `@/…`. Bare package imports — без рёбер (#10). Method CALLS: unique-name на `fn:file#Class.method` (`obj.foo()` / `obj?.foo()` / `User.save()`, confidence 0.85); неоднозначно → нет ребра; free `fn:file#foo` в unique `.foo` не участвует. Subscript / computed — пропуск. `tsconfig.app.json` без `extends` из `tsconfig.json` — пропуск.
 
-**Backlog v0.3.1:** path aliases (`@/…`) — #9; bare IMPORTS `pkg:name` — #10; EXTENDS/IMPLEMENTS — #11. tsc / language service — #17, если эвристик мало.
+**Backlog v0.3.1:** bare IMPORTS `pkg:name` — #10; EXTENDS/IMPLEMENTS — #11. tsc / language service — #17, если эвристик мало.
 
 ---
 
