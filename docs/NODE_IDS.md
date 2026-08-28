@@ -68,10 +68,13 @@ route:POST /api/users
 | `fn` | `file#exportName` | `fn:web/src/api/users.ts#createUser` |
 | `class` | `file#ClassName` | `class:web/src/models/User.ts#User` |
 | `mod` | путь файла без расширения | `mod:web/src/components/UserCard` |
+| `pkg` | имя npm-пакета | `pkg:pg`, `pkg:@nestjs/common` |
 
 Для default export: `fn:web/src/App.tsx#default`.
 
 Path aliases (`@/util`) резолвятся **при индексации** в реальный файл; в id остаётся путь файла, не specifier (`fn:src/util.ts#helper`, не `fn:@/util#helper`).
+
+Bare package (`import … from 'pg'`, `'lodash/fp'`, `'@nestjs/common'`): узел `pkg:<name>` (без version, без `node_modules`). Subpath → имя пакета (`lodash/fp` → `pkg:lodash`). Specifier `@/` без mapping — не пакет.
 
 ---
 

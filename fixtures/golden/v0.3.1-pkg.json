@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "description": "data-slice: bare TypeScript IMPORTS → pkg:pg",
+  "nodes": [
+    {
+      "id": "pkg:pg",
+      "kind": "pkg",
+      "name": "pg"
+    },
+    {
+      "id": "mod:src/db/users",
+      "kind": "mod",
+      "name": "users",
+      "path": "src/db/users.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "mod:src/db/users",
+      "dst": "pkg:pg",
+      "kind": "IMPORTS",
+      "min_confidence": 0.9
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

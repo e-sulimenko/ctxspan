@@ -123,6 +123,9 @@ impl Extractor for TypeScriptExtractor {
         &indexed_files,
         &tsconfig,
       );
+      for node in imports.nodes {
+        push_node(&mut nodes, node);
+      }
       for edge in imports.edges {
         push_edge(&mut edges, edge);
       }
@@ -253,9 +256,42 @@ mod tests {
   }
 
   #[test]
-  fn external_import_creates_no_edge() {
+  fn package_import_creates_pkg_node() {
     let result = extract_repo(&[("src/a.ts", "import pg from 'pg';\nexport function f() {}")]);
-    assert!(!result.edges.iter().any(|e| e.kind == "IMPORTS"));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "pkg:pg" && n.kind == "pkg"));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "IMPORTS" && e.src == "mod:src/a" && e.dst == "pkg:pg" }));
+  }
+
+  #[test]
+  fn scoped_package_import() {
+    let result = extract_repo(&[(
+      "src/a.ts",
+      "import { Module } from '@nestjs/common';\nexport function f() {}",
+    )]);
+    assert!(result.nodes.iter().any(|n| n.id == "pkg:@nestjs/common"));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "IMPORTS" && e.src == "mod:src/a" && e.dst == "pkg:@nestjs/common" }));
+  }
+
+  #[test]
+  fn package_subpath_uses_package_name() {
+    let result = extract_repo(&[(
+      "src/a.ts",
+      "import fp from 'lodash/fp';\nexport function f() {}",
+    )]);
+    assert!(result.nodes.iter().any(|n| n.id == "pkg:lodash"));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "IMPORTS" && e.src == "mod:src/a" && e.dst == "pkg:lodash" }));
   }
 
   fn tsconfig_paths() -> &'static str {
@@ -339,12 +375,15 @@ mod tests {
   }
 
   #[test]
-  fn package_import_with_tsconfig_creates_no_edge() {
+  fn package_import_with_tsconfig_still_creates_pkg() {
     let result = extract_repo(&[
       ("tsconfig.json", tsconfig_paths()),
       ("src/a.ts", "import pg from 'pg';\nexport function f() {}"),
     ]);
-    assert!(!result.edges.iter().any(|e| e.kind == "IMPORTS"));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "IMPORTS" && e.src == "mod:src/a" && e.dst == "pkg:pg" }));
   }
 
   #[test]

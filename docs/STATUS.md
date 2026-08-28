@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#10 Bare IMPORTS `pkg:name`**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#11 TS EXTENDS/IMPLEMENTS**
 
 ---
 
@@ -96,6 +96,12 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] `import` из `@/…` → IMPORTS на реальный `mod:` / `fn:` / `class:` (id файла, не alias)
 - [x] Ближайший `tsconfig.json`: `paths` + `baseUrl`; JSONC; relative `extends`; `'pg'` без ребра
 - [x] Unit alias / CALLS через alias / JSONC / extends / без tsconfig; golden fullstack + v0.1/v0.2 exit 0
+
+### v0.3.1 — задача #10
+
+- [x] Bare `'pg'` / `'@nestjs/common'` / `'lodash/fp'` → `pkg:name` + IMPORTS с `mod:`
+- [x] Без `node_modules` / version / `fn` из пакета; `@/` без mapping — не пакет
+- [x] Fixture `import pg from 'pg'`; golden **`v0.3.1-pkg.json`**; unit + E2E; v0.1/v0.2/fullstack exit 0
 
 ### v0.3 — задача #1
 
@@ -302,7 +308,7 @@ _Ничего._
 | 7 | Rust CALLS: method / `Type::method` (эвристика) | ✅ |
 | 8 | TS CALLS: `obj.foo()` / optional chaining | ✅ |
 | 9 | tsconfig `paths`: `@/…` → файл (без tsc) | ✅ |
-| 10 | Bare IMPORTS → `pkg:name` | |
+| 10 | Bare IMPORTS → `pkg:name` | ✅ |
 | 11 | TS EXTENDS / IMPLEMENTS | |
 | 12 | Nest `setGlobalPrefix(идентификатор)` если литерал рядом | |
 | 13 | GraphQL: Apollo `resolvers` map + `@Subscription` | |
@@ -316,7 +322,7 @@ _Ничего._
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #10 Bare IMPORTS → `pkg:name`. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #11 TS EXTENDS / IMPLEMENTS. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -332,7 +338,7 @@ _Ничего._
 | Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust ✅ (#7) |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
 | v0.1.1 backlog | N-10 drop() ✅ #5; impl fn id ✅ #6; Rust method CALLS ✅ #7 |
-| typescript-core backlog v0.3+ | Method CALLS unique-name ✅ #8; path aliases (`@/…`) ✅ #9; bare `IMPORTS` (`pkg:name`) #10; tsc — #17 если эвристик мало; см. [V0.2.md](V0.2.md) |
+| typescript-core backlog v0.3+ | Method CALLS unique-name ✅ #8; path aliases (`@/…`) ✅ #9; bare `IMPORTS` `pkg:name` ✅ #10; tsc — #17 если эвристик мало; см. [V0.2.md](V0.2.md) |
 | v0.2 закрыта как фаза | #1–#12 done; хвост 5% / OQ-22 не блокируют v0.3; Express HANDLES = v0.3 |
 | Scope v0.3 | [V0.3.md](V0.3.md): Express, NestJS, GraphQL, React, fetch/axios → route/gql |
 | express-routes | `app.get/post` + `router.get`; last handler identifier / `Class.method` / `wrapper(Class.method)`; mount: литерал `use` + default export Router, транзитивный join (`/v0/user/roles`) |
@@ -348,7 +354,8 @@ _Ничего._
 | Rust impl fn id | `fn:crate::mod::Type.method`; kind `fn`; trait не в id; `find drop` → `%.drop` |
 | Rust method CALLS | unique `.m` / `Type::method` на `impl_fn_ids`; неоднозначно → нет ребра; 0.85 |
 | TS method CALLS | unique `obj.foo()` / `obj?.foo()` / `User.save()` на `fn:file#Class.method`; free `#foo` не в unique `.foo`; неоднозначно → нет ребра; 0.85 |
-| TS path aliases | nearest `tsconfig.json` `paths`+`baseUrl`; JSONC; relative `extends`; id = реальный файл; `'pg'` без ребра (#10) |
+| TS path aliases | nearest `tsconfig.json` `paths`+`baseUrl`; JSONC; relative `extends`; id = реальный файл |
+| TS bare IMPORTS | `pkg:name` (`pg`, `@nestjs/common`, subpath → пакет); без node_modules/version; `@/` не пакет; 0.90 |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -358,10 +365,10 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#9 tsconfig paths**
-  - `@/util` → IMPORTS на `fn:src/…` (не `fn:@/…`); JSONC + relative `extends`
-  - `'pg'` без ребра; relative `./` без регрессии; golden fullstack + v0.1/v0.2 exit 0
-  - ближайшая **#10 Bare IMPORTS `pkg:name`**
+- v0.3.1 **#10 Bare IMPORTS `pkg:name`**
+  - `'pg'` / `'@nestjs/common'` / `'lodash/fp'` → `pkg:…` + IMPORTS; `@/` без mapping — не пакет
+  - golden `v0.3.1-pkg.json`; data-slice `import pg from 'pg'`
+  - ближайшая **#11 TS EXTENDS/IMPLEMENTS**
 
 ### Dogfooding ctxspan
 
@@ -369,11 +376,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | MCP-граф до #7/#8; `stats` 1216/2011, возраста нет |
-| **Tools** | `find(fn:ctxspan-extract-ts::ids::resolve_relative_module)`; `callers` → `push_import_edges`; `stats` |
+| **Index** | MCP-граф без `pkg` (индекс до #10); `stats` 1266/2109, возраста нет |
+| **Tools** | `find(fn:ctxspan-extract-ts::imports::push_import_edges)`; `callers` → `collect_imports`; `stats` |
 | **Оценка** | частично |
-| **Улучшить** | граф без `TsconfigIndex` / `resolve_alias` (индекс не обновлён). `callers` не показывает, что `push_import_edges` скоро вызовет alias после relative miss |
-| **Рекомендации** | (1) `stats`: возраст индекса / warning если граф старше файлов. (2) `callers`/`callees`: `confidence`. (3) `find` явно `Class.method` vs free `fn`. → **v0.3.1 #22** |
+| **Улучшить** | `find` видит старый `push_import_edges` (return на alias miss). `pkg:pg` в MCP нет — граф не переиндексирован. `stats` без kind `pkg` и без возраста |
+| **Рекомендации** | (1) `stats`: возраст индекса / warning если граф старше файлов. (2) `callers`/`callees`: `confidence`. (3) `find`/`stats` явно kind `pkg` рядом с `fn`/`component`. → **v0.3.1 #22** |
 
 ---
 
@@ -381,6 +388,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #10: bare IMPORTS `pkg:name`; golden v0.3.1-pkg.json |
 | 2026-08-28 | v0.3.1 #9: tsconfig paths aliases → IMPORTS; dogfood Рекомендации |
 | 2026-08-18 | v0.3.1 #8: unique TS method CALLS + optional chaining; dogfood Рекомендации |
 | 2026-08-18 | v0.3.1 #22: MCP UX stats age / callers confidence / find Type.method (dogfood) |

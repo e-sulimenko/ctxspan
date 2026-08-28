@@ -1,14 +1,17 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use ctxspan_core::Edge;
+use ctxspan_core::{Edge, Node};
 
-use crate::ids::{class_id, fn_id, mod_id_from_file_path, resolve_module_file};
+use crate::ids::{
+  class_id, fn_id, mod_id_from_file_path, parse_package_name, pkg_id, resolve_module_file,
+};
 use crate::tsconfig::TsconfigIndex;
 
 pub const CONFIDENCE: f32 = 0.90;
 
 pub struct ImportExtract {
+  pub nodes: Vec<Node>,
   pub edges: Vec<Edge>,
 }
 
@@ -21,6 +24,7 @@ pub fn extract_imports(
   indexed_files: &[PathBuf],
   tsconfig: &TsconfigIndex,
 ) -> ImportExtract {
+  let mut nodes = Vec::new();
   let mut edges = Vec::new();
   collect_imports(
     tree.root_node(),
@@ -30,9 +34,10 @@ pub fn extract_imports(
     known_ids,
     indexed_files,
     tsconfig,
+    &mut nodes,
     &mut edges,
   );
-  ImportExtract { edges }
+  ImportExtract { nodes, edges }
 }
 
 fn collect_imports(
@@ -43,6 +48,7 @@ fn collect_imports(
   known_ids: &HashSet<String>,
   indexed_files: &[PathBuf],
   tsconfig: &TsconfigIndex,
+  nodes: &mut Vec<Node>,
   edges: &mut Vec<Edge>,
 ) {
   match node.kind() {
@@ -57,6 +63,7 @@ fn collect_imports(
           known_ids,
           indexed_files,
           tsconfig,
+          nodes,
           edges,
         );
       }
@@ -73,6 +80,7 @@ fn collect_imports(
             known_ids,
             indexed_files,
             tsconfig,
+            nodes,
             edges,
           );
         }
@@ -90,6 +98,7 @@ fn collect_imports(
       known_ids,
       indexed_files,
       tsconfig,
+      nodes,
       edges,
     );
   }
@@ -104,16 +113,49 @@ fn push_import_edges(
   known_ids: &HashSet<String>,
   indexed_files: &[PathBuf],
   tsconfig: &TsconfigIndex,
+  nodes: &mut Vec<Node>,
   edges: &mut Vec<Edge>,
 ) {
-  let module_path = match crate::ids::resolve_relative_module(file_path, specifier)
-    .or_else(|| tsconfig.resolve_alias(file_path, specifier, indexed_files))
-  {
-    Some(path) => path,
-    None => return,
-  };
+  let module_path = crate::ids::resolve_relative_module(file_path, specifier)
+    .or_else(|| tsconfig.resolve_alias(file_path, specifier, indexed_files));
 
-  let target_file = match resolve_module_file(&module_path, indexed_files) {
+  if let Some(module_path) = module_path {
+    push_resolved_file_imports(
+      mod_node_id,
+      &module_path,
+      import_node,
+      source,
+      known_ids,
+      indexed_files,
+      edges,
+    );
+    return;
+  }
+
+  if let Some(name) = parse_package_name(specifier) {
+    let id = pkg_id(name);
+    if !nodes.iter().any(|n| n.id == id) {
+      nodes.push(Node {
+        id: id.clone(),
+        kind: "pkg".to_owned(),
+        name: Some(name.to_owned()),
+        path: None,
+      });
+    }
+    push_import_edge(edges, mod_node_id, &id);
+  }
+}
+
+fn push_resolved_file_imports(
+  mod_node_id: &str,
+  module_path: &str,
+  import_node: tree_sitter::Node,
+  source: &str,
+  known_ids: &HashSet<String>,
+  indexed_files: &[PathBuf],
+  edges: &mut Vec<Edge>,
+) {
+  let target_file = match resolve_module_file(module_path, indexed_files) {
     Some(path) => path,
     None => return,
   };

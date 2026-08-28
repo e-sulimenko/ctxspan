@@ -19,6 +19,38 @@ pub fn class_id(file_path: &str, name: &str) -> String {
   format!("class:{file_path}#{name}")
 }
 
+pub fn pkg_id(name: &str) -> String {
+  format!("pkg:{name}")
+}
+
+/// npm package name from a bare specifier (`pg`, `lodash/fp`, `@nestjs/common`).
+/// Path-style `@/` is not a package.
+pub fn parse_package_name(specifier: &str) -> Option<&str> {
+  if specifier.is_empty() || specifier.starts_with('.') || specifier.starts_with('/') {
+    return None;
+  }
+  if specifier.starts_with("@/") {
+    return None;
+  }
+  if specifier.starts_with('@') {
+    let rest = specifier.get(1..)?;
+    let mut parts = rest.split('/');
+    let scope = parts.next()?;
+    let pkg = parts.next()?;
+    if scope.is_empty() || pkg.is_empty() {
+      return None;
+    }
+    let end = 1 + scope.len() + 1 + pkg.len();
+    return specifier.get(..end);
+  }
+  let name = specifier.split('/').next()?;
+  if name.is_empty() {
+    None
+  } else {
+    Some(name)
+  }
+}
+
 pub fn strip_ts_extension(path: &str) -> String {
   for ext in [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"] {
     if let Some(stripped) = path.strip_suffix(ext) {
@@ -98,6 +130,21 @@ mod tests {
     assert_eq!(mod_id_from_file_path("src/a.ts"), "mod:src/a");
     assert_eq!(fn_id("src/a.ts", "foo"), "fn:src/a.ts#foo");
     assert_eq!(class_id("src/a.ts", "User"), "class:src/a.ts#User");
+    assert_eq!(pkg_id("pg"), "pkg:pg");
+  }
+
+  #[test]
+  fn parses_package_names() {
+    assert_eq!(parse_package_name("pg"), Some("pg"));
+    assert_eq!(parse_package_name("lodash/fp"), Some("lodash"));
+    assert_eq!(parse_package_name("@nestjs/common"), Some("@nestjs/common"));
+    assert_eq!(
+      parse_package_name("@nestjs/common/dist"),
+      Some("@nestjs/common")
+    );
+    assert!(parse_package_name("@/util").is_none());
+    assert!(parse_package_name("@nestjs").is_none());
+    assert!(parse_package_name("./x").is_none());
   }
 
   #[test]
