@@ -148,11 +148,11 @@ trait Extractor {
 
 **Источники:**
 - `@Controller('users')` + `@Get()`, `@Post(':id')`
-- глобальный prefix из `main.ts` (`setGlobalPrefix`) — best effort
+- глобальный prefix: `setGlobalPrefix('api')` или same-file `const p = 'api'; setGlobalPrefix(p)`
 
 **Уверенность:** 0.9+ (реализация 0.90) для статических декораторов; handler seed `fn:file#Class.method`
 
-**Не видит:** динамическая регистрация модулей без AST-паттерна; `@Query` / `@Mutation` / `@Resolver` (extractor graphql).
+**Не видит:** `setGlobalPrefix` из другого файла / member (`config.api`) / `process.env`; динамическая регистрация модулей без AST-паттерна; `@Query` / `@Mutation` / `@Resolver` (extractor graphql).
 
 Живёт в `ctxspan-extract-nestjs` (`NestJsRoutesExtractor`), после typescript-core и express-routes.
 

@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#12 Nest setGlobalPrefix(identifier)**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#13 GraphQL Apollo resolvers map + `@Subscription`**
 
 ---
 
@@ -109,6 +109,12 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] `implements User` (class в seed) → IMPLEMENTS; `IFoo` без class / два `User` / `React.Component` — нет ребра
 - [x] Второй проход после всех class; `neighbors` default kinds + EXTENDS; kind `interface` нет
 - [x] Unit same-file / cross-file / ambiguous / implements / Component; `golden_fullstack` + v0.1/v0.2 + `v0.3.1-pkg` exit 0
+
+### v0.3.1 — задача #12
+
+- [x] `setGlobalPrefix(ident)` → prefix, если в том же файле `const`/`let`/`var` со строковым литералом
+- [x] Импорт из другого файла / `config.api` / `process.env` — нет prefix
+- [x] Литерал `setGlobalPrefix('api')` без регрессии; unit + `golden_fullstack` / nestjs + v0.1/v0.2 + `v0.3.1-pkg` exit 0
 
 ### v0.3 — задача #1
 
@@ -317,7 +323,7 @@ _Ничего._
 | 9 | tsconfig `paths`: `@/…` → файл (без tsc) | ✅ |
 | 10 | Bare IMPORTS → `pkg:name` | ✅ |
 | 11 | TS EXTENDS / IMPLEMENTS | ✅ |
-| 12 | Nest `setGlobalPrefix(идентификатор)` если литерал рядом | |
+| 12 | Nest `setGlobalPrefix(идентификатор)` если литерал рядом | ✅ |
 | 13 | GraphQL: Apollo `resolvers` map + `@Subscription` | |
 | 14 | React: `React.lazy`, `component={Cmp}` | |
 | 15 | Invalidation 2+ hop (re-export) | |
@@ -329,7 +335,7 @@ _Ничего._
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #12 Nest `setGlobalPrefix(identifier)`. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #13 GraphQL Apollo `resolvers` map + `@Subscription`. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -350,7 +356,7 @@ _Ничего._
 | v0.2 закрыта как фаза | #1–#12 done; хвост 5% / OQ-22 не блокируют v0.3; Express HANDLES = v0.3 |
 | Scope v0.3 | [V0.3.md](V0.3.md): Express, NestJS, GraphQL, React, fetch/axios → route/gql |
 | express-routes | `app.get/post` + `router.get`; last handler identifier / `Class.method` / `wrapper(Class.method)`; mount: литерал `use` + default export Router, транзитивный join (`/v0/user/roles`) |
-| nestjs-routes | `@Controller` на export class; HTTP-декораторы — соседи method в class_body; handler `Class.method`; `@Query` — graphql |
+| nestjs-routes | `@Controller` на export class; HTTP-декораторы — соседи method в class_body; handler `Class.method`; `@Query` — graphql; `setGlobalPrefix` литерал или same-file ident |
 | graphql | Nest `@Query/@Mutation` → RESOLVES (не HANDLES); schema `.graphql`/`.gql` эвристика; Apollo object-map — backlog |
 | react-components | PascalCase+JSX → component; custom useXxx → hook; RENDERS/USES_HOOK; html/`component={}`/built-in hooks — пропуск |
 | http-client | fetch/axios литерал → CALLS на seed route/gql; caller component предпочтительнее fn; шаблоны — пропуск |
@@ -374,10 +380,10 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#11 TS EXTENDS / IMPLEMENTS**
-  - unique `class:` → EXTENDS/IMPLEMENTS; `interface` не kind; `React.Component` — пропуск
-  - `neighbors` default + EXTENDS; index 1298/2210; в graph-ai нет TS `class extends`
-  - ближайшая **#12 Nest setGlobalPrefix(identifier)**
+- v0.3.1 **#12 Nest setGlobalPrefix(identifier)**
+  - same-file `const p = 'api'` → prefix; import / `config.api` — пропуск
+  - index 1302/2224; в graph-ai нет Nest `setGlobalPrefix`
+  - ближайшая **#13 GraphQL Apollo resolvers map + `@Subscription`**
 
 ### Dogfooding ctxspan
 
@@ -385,11 +391,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | `ctxspan index .` → 1298 узлов / 2210 рёбер; MCP `stats` совпал с CLI после index; EXTENDS в этом репо нет (`class` 2) |
-| **Tools** | `find(push_class)` → `fn:…::symbols::push_class`; `callers` → `walk_node`, `walk_export`; `find(extract_heritage)` → `heritage::extract_heritage`; `callers` → `TypeScriptExtractor.extract`; `stats` |
+| **Index** | `ctxspan index .` → 1302 узлов / 2224 рёбер; MCP `stats` совпал с CLI; `lookup_same_file_string` в графе |
+| **Tools** | `find(parse_set_global_prefix)` → `fn:…::parse_set_global_prefix`; `callers` → `find_global_prefix`; `find(lookup_same_file_string)`; `callers` → `parse_set_global_prefix` + self; `stats` |
 | **Оценка** | удовлетворительно |
-| **Улучшить** | `stats` не показывает EXTENDS/IMPLEMENTS при count=0 — по stats не видно, что extractor подключён. В graph-ai нет TS `class extends`, `neighbors` по heritage на себе не проверить |
-| **Рекомендации** | (1) `stats`: возраст индекса / warning если граф старше файлов. (2) `callers`/`callees`: `confidence`. (3) `stats`: нулевые kind из default edge list (EXTENDS=0), чтобы отличить «не извлекали» от «в репо нет наследования». → **v0.3.1 #22** |
+| **Улучшить** | `callers` на рекурсивный walk показывает сам `lookup_same_file_string`. В graph-ai нет Nest, `route_to_data` по prefix на себе не проверить |
+| **Рекомендации** | (1) `stats`: возраст индекса. (2) `callers`/`callees`: `confidence`. (3) `callers`: не считать рекурсивный self-call (обход AST) отдельным caller — или пометить. → **v0.3.1 #22** |
 
 ---
 
@@ -397,6 +403,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #12: Nest setGlobalPrefix(ident) same-file string literal |
 | 2026-08-28 | v0.3.1 #11: TS class EXTENDS/IMPLEMENTS на unique `class:`; neighbors + EXTENDS |
 | 2026-08-28 | Правило: план всегда включает `index` + reload MCP, если менялся граф |
 | 2026-08-28 | v0.3.1 #10: bare IMPORTS `pkg:name`; golden v0.3.1-pkg.json |

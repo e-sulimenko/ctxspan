@@ -56,8 +56,9 @@ impl Extractor for NestJsRoutesExtractor {
       parsed.push((file_path, source, tree));
     }
 
-    let global_prefix = parsed.iter().find_map(|(file_path, source, tree)| {
-      find_global_prefix(tree.root_node(), source, file_path)
+    let global_prefix = parsed.iter().find_map(|(_file_path, source, tree)| {
+      let root = tree.root_node();
+      find_global_prefix(root, source, root)
     });
 
     let mut nodes = Vec::new();
@@ -126,19 +127,19 @@ fn fn_name(node: &Node) -> Option<String> {
   id.rsplit_once('#').map(|(_, name)| name.to_owned())
 }
 
-fn find_global_prefix(node: TsNode, source: &str, _file_path: &str) -> Option<String> {
-  if let Some(prefix) = parse_set_global_prefix(node, source) {
+fn find_global_prefix(node: TsNode, source: &str, file_root: TsNode) -> Option<String> {
+  if let Some(prefix) = parse_set_global_prefix(node, source, file_root) {
     return Some(prefix);
   }
   for i in 0..node.named_child_count() {
-    if let Some(prefix) = find_global_prefix(node.named_child(i).unwrap(), source, _file_path) {
+    if let Some(prefix) = find_global_prefix(node.named_child(i).unwrap(), source, file_root) {
       return Some(prefix);
     }
   }
   None
 }
 
-fn parse_set_global_prefix(node: TsNode, source: &str) -> Option<String> {
+fn parse_set_global_prefix(node: TsNode, source: &str, file_root: TsNode) -> Option<String> {
   if node.kind() != "call_expression" {
     return None;
   }
@@ -152,7 +153,33 @@ fn parse_set_global_prefix(node: TsNode, source: &str) -> Option<String> {
     return None;
   }
   let first = node.child_by_field_name("arguments")?.named_child(0)?;
-  string_literal_text(first, source)
+  if let Some(literal) = string_literal_text(first, source) {
+    return Some(literal);
+  }
+  if first.kind() != "identifier" {
+    return None;
+  }
+  lookup_same_file_string(file_root, source, &node_text(first, source))
+}
+
+fn lookup_same_file_string(node: TsNode, source: &str, name: &str) -> Option<String> {
+  if node.kind() == "variable_declarator" {
+    if let Some(binding) = node.child_by_field_name("name") {
+      if binding.kind() == "identifier" && node_text(binding, source) == name {
+        if let Some(value) = node.child_by_field_name("value") {
+          if let Some(literal) = string_literal_text(value, source) {
+            return Some(literal);
+          }
+        }
+      }
+    }
+  }
+  for i in 0..node.named_child_count() {
+    if let Some(literal) = lookup_same_file_string(node.named_child(i).unwrap(), source, name) {
+      return Some(literal);
+    }
+  }
+  None
 }
 
 fn collect_controllers(
@@ -502,6 +529,90 @@ export class UsersController {
       "route:POST /api/users",
       "fn:src/users.controller.ts#UsersController.create"
     ));
+  }
+
+  #[test]
+  fn set_global_prefix_same_file_identifier() {
+    let seed = vec![seed_fn(
+      "fn:src/users.controller.ts#UsersController.create",
+      "UsersController.create",
+      "src/users.controller.ts",
+    )];
+    let result = extract_with_seed(
+      &[
+        (
+          "src/main.ts",
+          "const prefix = 'api';\nasync function bootstrap(app) { app.setGlobalPrefix(prefix); }",
+        ),
+        (
+          "src/users.controller.ts",
+          "@Controller('users')\nexport class UsersController {\n  @Post()\n  create() {}\n}\n",
+        ),
+      ],
+      &seed,
+    );
+    assert!(handles(
+      &result,
+      "route:POST /api/users",
+      "fn:src/users.controller.ts#UsersController.create"
+    ));
+  }
+
+  #[test]
+  fn set_global_prefix_imported_identifier_skipped() {
+    let seed = vec![seed_fn(
+      "fn:src/users.controller.ts#UsersController.create",
+      "UsersController.create",
+      "src/users.controller.ts",
+    )];
+    let result = extract_with_seed(
+      &[
+        ("src/config.ts", "export const prefix = 'api';"),
+        (
+          "src/main.ts",
+          "import { prefix } from './config';\nasync function bootstrap(app) { app.setGlobalPrefix(prefix); }",
+        ),
+        (
+          "src/users.controller.ts",
+          "@Controller('users')\nexport class UsersController {\n  @Post()\n  create() {}\n}\n",
+        ),
+      ],
+      &seed,
+    );
+    assert!(handles(
+      &result,
+      "route:POST /users",
+      "fn:src/users.controller.ts#UsersController.create"
+    ));
+    assert!(!result.nodes.iter().any(|n| n.id == "route:POST /api/users"));
+  }
+
+  #[test]
+  fn set_global_prefix_member_expression_skipped() {
+    let seed = vec![seed_fn(
+      "fn:src/users.controller.ts#UsersController.create",
+      "UsersController.create",
+      "src/users.controller.ts",
+    )];
+    let result = extract_with_seed(
+      &[
+        (
+          "src/main.ts",
+          "const config = { api: 'api' };\nasync function bootstrap(app) { app.setGlobalPrefix(config.api); }",
+        ),
+        (
+          "src/users.controller.ts",
+          "@Controller('users')\nexport class UsersController {\n  @Post()\n  create() {}\n}\n",
+        ),
+      ],
+      &seed,
+    );
+    assert!(handles(
+      &result,
+      "route:POST /users",
+      "fn:src/users.controller.ts#UsersController.create"
+    ));
+    assert!(!result.nodes.iter().any(|n| n.id == "route:POST /api/users"));
   }
 
   #[test]
