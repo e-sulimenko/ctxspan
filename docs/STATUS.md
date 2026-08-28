@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#20 OSS NestJS**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#21 Precision**
 
 ---
 
@@ -177,7 +177,23 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] MCP stdio **без** ready-строки; debug `ctxspan serve` + NDJSON `initialize` → первый JSON-RPC: медиана **14 ms** (5 прогонов). `GraphSession::open` (SQLite → petgraph, путь `serve` до stdio): медиана **8.3 ms**. RSS **12 MiB**
 - [x] GeekyAnts clone на диске не было — не клонировали. #12: **587** edges, cold index **0.22 с**
 - [x] Код B/C не писали; reopen, когда dogfood пересечёт пороги. ADR-018, [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19)
-- [x] #20–#22 не начинали
+- [x] #20–#22 на момент закрытия #19 не начинали; #20 — см. ниже
+
+### v0.3.1 — задача #20
+
+- [x] OSS [boyd999/starter-react-nest](https://github.com/boyd999/starter-react-nest) (shallow clone **вне** git graph-ai: `/tmp/ctxspan-oss-nest-react-starter`; `.ctxspan/` не в graph-ai)
+- [x] Критерий: `stats` **`route` 1** + **`component` 1** (оба ≥ 1)
+- [x] `route-to-data GET /health` → `fn:apps/api/src/app.controller.ts#AppController.health`, provenance `nestjs-routes`
+- [x] Первый клон [nestjs/typescript-starter](https://github.com/nestjs/typescript-starter) тоже ок (`route` 1, без React/`component`); для #20 записан nest+react
+
+Метрики 2026-08-28 (debug `ctxspan`, ноутбук):
+
+| Граф | Cold `index` | `stats` |
+|------|----------------|---------|
+| OSS starter-react-nest | **96 ms** (16 files → 69 nodes / 81 edges) | `route` **1**, `component` **1**, HANDLES **1**, `pkg` 21, `fn` 8 |
+| OSS typescript-starter (первый клон) | **47 ms** (8 files → 33 nodes / 45 edges) | `route` **1**, HANDLES **1**; нет `component` |
+
+`find App` → `component:apps/web/src/App.tsx#App`. `fetch('/api/health')` в App **не** CALLS `route:GET /health` (литерал `/api/health` ≠ `/health`) — precision URL → **#21**.
 
 ### v0.3 — задача #1
 
@@ -394,11 +410,11 @@ _Ничего._
 | 17 | tsc / language service — только если #8–#10 мало | ✅ закрыт без кода |
 | 18 | Semantic invalidation — spike / закрыть в доке | ✅ закрыт без кода |
 | 19 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | ✅ закрыт без кода |
-| 20 | OSS NestJS + умеренный React | |
+| 20 | OSS NestJS + умеренный React | ✅ |
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #20 OSS NestJS + умеренный React — clone вне git; `route` или `component` в `stats`. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #21 Precision RENDERS / URL-matching на fullstack-slice (≥ 70%). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать. #22 не начинать.
 
 ---
 
@@ -436,6 +452,7 @@ _Ничего._
 | TS path aliases | nearest `tsconfig.json` `paths`+`baseUrl`; JSONC; relative `extends`; id = реальный файл |
 | TS bare IMPORTS | `pkg:name` (`pg`, `@nestjs/common`, subpath → пакет); без node_modules/version; `@/` не пакет; 0.90 |
 | MCP index в плане | После изменений графа: в плане отдельный пункт `ctxspan index .` + reload MCP + `find`/`stats`; не закрывать с «граф устарел» |
+| OSS NestJS #20 | [boyd999/starter-react-nest](https://github.com/boyd999/starter-react-nest): `route` 1 + `component` 1; clone вне git; `.ctxspan/` не в graph-ai |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -445,10 +462,11 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#19 OQ-22 serve scale** — закрыт / отложен **без кода** A/B/C
-  - graph-ai: **1343** nodes / **2419** edges; debug serve initialize **14 ms**; `GraphSession::open` **8.3 ms**; RSS **12 MiB**
-  - GeekyAnts clone нет; #12: **587** edges, cold index **0.22 с** — пороги A/B/C не выполнены
-  - ближайшая **#20** OSS NestJS
+- v0.3.1 **#20 OSS NestJS + умеренный React**
+  - [boyd999/starter-react-nest](https://github.com/boyd999/starter-react-nest) clone `/tmp/ctxspan-oss-nest-react-starter` (не в git graph-ai)
+  - cold index **96 ms**, **69** nodes / **81** edges; `route` **1**, `component` **1**
+  - `route-to-data GET /health` → `AppController.health` (nestjs-routes)
+  - ближайшая **#21** Precision; #22 не начинали
 
 ### Dogfooding ctxspan
 
@@ -456,11 +474,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | план |
-| **Index** | `cargo run -p ctxspan -- index .`; CLI и MCP `stats` **1343 / 2419**. Reload MCP всё равно нужен для `callers`/`neighbors` (petgraph); `stats` идёт в SQLite и уже свежий |
-| **Tools** | `stats`; `find(open)` → `GraphSession.open` / `GraphStore.open` / `GraphQuery.open`; `find(GraphSession::open)` → пусто; `find(fn:ctxspan-mcp::serve)`; `callers(GraphSession.open)` → только unit `session_find_and_neighbors` |
+| **Index** | код graph-ai не менялся — `index .` в graph-ai не гоняли. OSS: CLI `init`/`index`/`stats` в `/tmp/ctxspan-oss-nest-react-starter` |
+| **Tools** | MCP `stats` (graph-ai: **1343** / **2419**). OSS clone — только CLI (`stats`, `find App`, `route-to-data GET /health`, `neighbors route:GET /health`): MCP смотрит на graph-ai, не на `/tmp` |
 | **Оценка** | частично |
-| **Улучшить** | (1) `find("GraphSession::open")` пустой; `find("open")` находит `GraphSession.open`. (2) `callers` на `GraphSession.open` не видит `ctxspan-mcp::serve` (cross-crate CALLS) — путь serve → load пришлось читать исходники. (3) у `stats` нет cold-start / размера vs пороги OQ-22 — замер только через бинарь + unit `GraphSession::open`. |
-| **Рекомендации** | (1) `stats`: возраст индекса **и** возраст petgraph `serve` — после `index` без reload `stats` уже 2419, а `callers` всё ещё из старой RAM. (2) `confidence` на CALLS в `callers`/`callees`. (3) `find` явно `Type.method` vs free `fn`; запрос `Type::method` как `find("open")`. → **v0.3.1 #22** |
+| **Улучшить** | (1) MCP нельзя направить на другой `.ctxspan/` без смены serve — OSS dogfood только CLI. (2) `find App` даёт и `component:…#App`, и `fn:…#App` на одном файле — шум для React. (3) `fetch('/api/health')` не CALLS `GET /health` — точное совпадение path, Vite proxy `/api` невидим. |
+| **Рекомендации** | (1) CLI/MCP: опциональный `--graph` / корень на чужой clone, чтобы не поднимать второй serve. (2) http-client: prefix/proxy (`/api` + `/health`) — это **#21**. (3) `find`: явно component vs fn при одном имени. |
 
 ---
 
@@ -468,6 +486,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #20: OSS boyd999/starter-react-nest — route 1, component 1; ближайшая #21 Precision |
 | 2026-08-28 | v0.3.1 #19: OQ-22 закрыт/отложен без кода A/B/C; graph-ai 2419 edges, serve 14 ms; ближайшая #20 OSS NestJS |
 | 2026-08-28 | v0.3.1 #18: semantic invalidation закрыт без кода; без compiler не делаем; ближайшая #19 OQ-22 |
 | 2026-08-28 | v0.3.1 #17: tsc закрыт без кода; эвристик #8–#10 хватило; ближайшая #18 |
