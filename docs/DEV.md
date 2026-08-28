@@ -105,7 +105,7 @@
 
 1. Соответствует scope [V0.2.md](V0.2.md).
 2. Регрессия: `ctxspan check fixtures/golden/v0.1-rust.json` и `v0.2-blast-radius.json`.
-3. Хвост US-1.2 (второй index < 5% wall-clock на крошечных fixture) **не** блокирует v0.3.
+3. Хвост US-1.2 (второй index < 5% wall-clock на крошечных fixture) **не** блокирует v0.3; закрыт замером v0.3.1 #16 (5% недостижимо, indexer не трогали).
 
 ### v0.1 (закрыта)
 

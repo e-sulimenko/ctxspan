@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#16 US-1.2**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#17 tsc**
 
 ---
 
@@ -136,6 +136,24 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] E2E TS re-export: `export { leaf } from './c'`; второй index включает A; 1-hop без регрессии
 - [x] Golden v0.1-rust / v0.2-blast-radius / v0.3-fullstack / v0.3.1-pkg exit 0
 - [x] #18 semantic не закрывали
+
+### v0.3.1 — задача #16
+
+- [x] US-1.2: замер второго `index` на **неизменённом** `fixtures/rust-mini` и `fixtures/data-slice`
+- [x] Изолированный work dir (`init` + cold + skip); 5 прогонов, медиана; CLI Instant (`as_millis`) и wall (`python` `perf_counter`; `/usr/bin/time -p` на macOS даёт 0.00/0.01 с — бесполезен)
+- [x] Skip path уже без extractors (`indexed 0`); наш Instant: discover + BLAKE3 + sqlite open/schema + counts. Переписывать indexer нечего
+- [x] **5% wall недостижимо** на крошечном fixture: skip CLI 1–4 ms, запуск процесса ~3–4 ms; 5% от cold было бы &lt; 1 ms
+
+Метрики 2026-08-28 (ноутбук, изолированный dir, медиана 5 прогонов):
+
+| Fixture | Бинарь | Cold CLI / wall | Второй `index` CLI / wall | Skip | CLI% | wall% |
+|---------|--------|-----------------|---------------------------|------|------|-------|
+| rust-mini (3 files, 23/32) | debug | **8 / 11.9 ms** | **3 / 7.0 ms** | 3 | 38% | 59% |
+| data-slice (9 files, 35/36) | debug | **14 / 17.3 ms** | **4 / 8.1 ms** | 9 | 29% | 47% |
+| rust-mini | release | 4 / 7.3 ms | 1 / 4.4 ms | 3 | 25% | 60% |
+| data-slice | release | 9 / 11.6 ms | 2 / 5.4 ms | 9 | 22% | 47% |
+
+Запуск процесса (wall − CLI) ~3–4 ms на cold и skip. v0.2 #12: data-slice debug 16→3–4 ms (~19%); сейчас 14→4 ms — тот же порядок.
 
 ### v0.3 — задача #1
 
@@ -348,7 +366,7 @@ _Ничего._
 | 13 | GraphQL: Apollo `resolvers` map + `@Subscription` | ✅ |
 | 14 | React: `React.lazy`, `component={Cmp}` | ✅ |
 | 15 | Invalidation 2+ hop (re-export) | ✅ |
-| 16 | US-1.2: замер второго index; чинить только наш overhead | |
+| 16 | US-1.2: замер второго index; чинить только наш overhead | ✅ |
 | 17 | tsc / language service — только если #8–#10 мало | |
 | 18 | Semantic invalidation — spike / закрыть в доке | |
 | 19 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | |
@@ -356,7 +374,7 @@ _Ничего._
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #16 US-1.2: замер второго index. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #17 tsc / language service — только если эвристик #8–#10 мало (можно закрыть без кода). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -367,6 +385,7 @@ _Ничего._
 | v0.1 baseline | Закрыта; v0.1 golden и CLI без регрессий в v0.2 |
 | Fixture v0.2 | `fixtures/data-slice/` + subset goldens; полный `v0.2-blast-radius.json` ✅ (#10) |
 | Incremental | BLAKE3 hash; schema v2; invalidation **транзитивно** CALLS/IMPORTS (re-export, 2+ hop) ✅ #15 |
+| Incremental US-1.2 5% | На rust-mini/data-slice **недостижимо** (процесс ~3–4 ms, skip 1–4 ms). Skip без extractors. Indexer не трогали. ✅ #16 |
 | Incremental backlog | Семантика (сигнатура без rename) — **#18**, не закрыто |
 | sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries ✅ (#5) |
 | Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust ✅ (#7) |
@@ -401,23 +420,23 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#15 Invalidation 2+ hop (re-export)**
-  - `GraphStore::dependent_paths` — BFS по CALLS/IMPORTS до fixpoint; циклы skip
-  - E2E TS: A `import` B `export { leaf } from './c'`; смена C → index A+B+C
-  - #18 semantic не трогали
-  - ближайшая **#16 US-1.2**
+- v0.3.1 **#16 US-1.2** — замер второго `index` (unchanged rust-mini / data-slice)
+  - Skip: `Indexed 0 files`, rust-mini skip 3, data-slice skip 9; extractors не гоняются
+  - debug медиана: rust-mini 8→3 ms CLI (38%), 11.9→7.0 ms wall; data-slice 14→4 ms CLI (29%), 17.3→8.1 ms wall
+  - 5% недостижимо: процесс ~3–4 ms, наш skip 1–4 ms (hash+sqlite); чинить нечего
+  - ближайшая **#17 tsc**
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
 | **Использован** | да |
-| **Этап** | оба |
-| **Index** | `ctxspan index .` → 1343 узлов / 2418 рёбер (incremental 8 files); MCP `stats` совпал |
-| **Tools** | `find(dependent_paths)` → `fn:…::GraphStore.dependent_paths`; `callers` → `indexer::run` + unit tests; `find(direct_dependent_paths)`; `stats` |
-| **Оценка** | удовлетворительно |
-| **Улучшить** | Нет tool «какие path invalidation переиндексирует» — только fn `callers`. До index id был без `GraphStore.` |
-| **Рекомендации** | (1) `stats`: возраст индекса. (2) tool `dependents` по file path (invalidation preview). (3) `callers`/`callees`: `confidence`. → **v0.3.1 #22** |
+| **Этап** | план |
+| **Index** | граф не меняли — `index .` не требовался; MCP `stats` 1343 / 2418 |
+| **Tools** | `find(indexer::run)` → `fn:ctxspan-core::indexer::run`; `callers` — пусто; `stats` |
+| **Оценка** | частично |
+| **Улучшить** | `callers(indexer::run)` пустой (вызов из crate `ctxspan` CLI, кросс-crate CALLS нет). Нет tool «время skip vs extract» — мерили CLI снаружи. |
+| **Рекомендации** | (1) `stats`: возраст индекса. (2) `callers`/`callees`: `confidence`. (3) кросс-crate CALLS (CLI → core) или явный `fn` id в description. → **v0.3.1 #22** |
 
 ---
 
@@ -425,6 +444,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #16: US-1.2 замер второго index; 5% недостижимо на крошечном fixture; indexer без правок |
 | 2026-08-28 | v0.3.1 #15: transitive invalidation CALLS/IMPORTS (re-export 2+ hop) |
 | 2026-08-28 | v0.3.1 #14: React.lazy / `component={Cmp}` RENDERS |
 | 2026-08-28 | v0.3.1 #13: GraphQL @Subscription + Apollo resolvers map |

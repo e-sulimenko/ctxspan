@@ -39,6 +39,8 @@
 - Второй прогон на неизменённом репо — < 5% времени от первого
 - `graph-ai index --force` — полная пересборка
 
+На крошечных fixture (rust-mini / data-slice) **5% wall-clock недостижимо**: skip уже 1–4 ms (discover+hash+sqlite), запуск процесса ~3–4 ms. Skip без extractors. Замер: [STATUS.md](STATUS.md) v0.3.1 #16. `--force` ✅.
+
 ---
 
 ### US-1.3 Monorepo с несколькими корнями (P2)
