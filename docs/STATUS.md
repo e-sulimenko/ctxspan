@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#21 Precision**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#22 MCP UX**
 
 ---
 
@@ -193,7 +193,30 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 | OSS starter-react-nest | **96 ms** (16 files → 69 nodes / 81 edges) | `route` **1**, `component` **1**, HANDLES **1**, `pkg` 21, `fn` 8 |
 | OSS typescript-starter (первый клон) | **47 ms** (8 files → 33 nodes / 45 edges) | `route` **1**, HANDLES **1**; нет `component` |
 
-`find App` → `component:apps/web/src/App.tsx#App`. `fetch('/api/health')` в App **не** CALLS `route:GET /health` (литерал `/api/health` ≠ `/health`) — precision URL → **#21**.
+`find App` → `component:apps/web/src/App.tsx#App`. `fetch('/api/health')` в App **не** CALLS `route:GET /health` (литерал `/api/health` ≠ `/health`) — prefix/proxy вне fullstack-slice; на slice URL-matching **100%** (#21).
+
+### v0.3.1 — задача #21
+
+- [x] Precision RENDERS / URL-matching на **изолированном** `index fixtures/fullstack-slice` (9 files → **42** nodes / **54** edges). Ground truth — исходники, не golden (subset). Extractor и fixture **не** меняли: уже ≥ 70%
+- [x] `ctxspan check fixtures/golden/v0.3-fullstack.json` — **OK** (exit 0)
+- [x] RENDERS **100%** precision / **100%** recall. URL-matching **100%** / **100%**. Combined **100%**
+
+Ground truth (источники):
+
+| Категория | Ожидаемые true edges |
+|-----------|----------------------|
+| RENDERS | `RegisterForm` → `UserCard` (`<UserCard />` в `RegisterForm.tsx`). `UserCard` рендерит только `<div>` — html, ребра быть не должно |
+| URL-matching | `fetch('/api/users', { method: 'POST' })` → CALLS `route:POST /api/users`. Нет fetch/axios на GET / Nest `/users` / gql |
+
+Факт (SQLite + CLI `neighbors` / `callees`):
+
+| Категория | TP | FP | FN | Precision | Recall |
+|-----------|----|----|----|-----------|--------|
+| RENDERS | 1 (`RegisterForm` → `UserCard`, react-components 0.85) | 0 (нет RENDERS на `div` / html) | 0 | **100%** | **100%** |
+| URL-matching (`http-client` CALLS → seed `route`/`gql`) | 1 (`RegisterForm` → `route:POST /api/users`, 0.70) | 0 (нет CALLS на `GET /api/users/:id`, `POST /users`, `GET /users/:id`, `gql:Query.users`, `gql:Mutation.createUser`) | 0 | **100%** | **100%** |
+| Combined | 2 | 0 | 0 | **100%** | **100%** |
+
+Не URL-matching: typescript-core CALLS `fn:…#RegisterForm` → `fn:…#useAuth` (вызов хука, не fetch).
 
 ### v0.3 — задача #1
 
@@ -411,10 +434,10 @@ _Ничего._
 | 18 | Semantic invalidation — spike / закрыть в доке | ✅ закрыт без кода |
 | 19 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | ✅ закрыт без кода |
 | 20 | OSS NestJS + умеренный React | ✅ |
-| 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
+| 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | ✅ RENDERS **100%** / URL **100%** (1+1 TP, 0 FP) |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #21 Precision RENDERS / URL-matching на fullstack-slice (≥ 70%). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать. #22 не начинать.
+**Ближайшая задача:** #22 MCP UX (`stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -453,6 +476,7 @@ _Ничего._
 | TS bare IMPORTS | `pkg:name` (`pg`, `@nestjs/common`, subpath → пакет); без node_modules/version; `@/` не пакет; 0.90 |
 | MCP index в плане | После изменений графа: в плане отдельный пункт `ctxspan index .` + reload MCP + `find`/`stats`; не закрывать с «граф устарел» |
 | OSS NestJS #20 | [boyd999/starter-react-nest](https://github.com/boyd999/starter-react-nest): `route` 1 + `component` 1; clone вне git; `.ctxspan/` не в graph-ai |
+| Precision #21 | fullstack-slice изолированный index: RENDERS **100%**, URL-matching **100%** (1+1 TP, 0 FP на html/`div` и чужие route/gql). Extractor не трогали |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -462,23 +486,22 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#20 OSS NestJS + умеренный React**
-  - [boyd999/starter-react-nest](https://github.com/boyd999/starter-react-nest) clone `/tmp/ctxspan-oss-nest-react-starter` (не в git graph-ai)
-  - cold index **96 ms**, **69** nodes / **81** edges; `route` **1**, `component` **1**
-  - `route-to-data GET /health` → `AppController.health` (nestjs-routes)
-  - ближайшая **#21** Precision; #22 не начинали
+- v0.3.1 **#21 Precision RENDERS / URL-matching** на fullstack-slice
+  - изолированный `index` fixture: **42** nodes / **54** edges; golden `v0.3-fullstack.json` OK
+  - RENDERS **100%** (1 TP RegisterForm→UserCard, 0 FP на `div`); URL-matching **100%** (1 TP fetch POST `/api/users`, 0 FP)
+  - extractor и fixture не меняли; ближайшая **#22** MCP UX
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
 | **Использован** | да |
-| **Этап** | план |
-| **Index** | код graph-ai не менялся — `index .` в graph-ai не гоняли. OSS: CLI `init`/`index`/`stats` в `/tmp/ctxspan-oss-nest-react-starter` |
-| **Tools** | MCP `stats` (graph-ai: **1343** / **2419**). OSS clone — только CLI (`stats`, `find App`, `route-to-data GET /health`, `neighbors route:GET /health`): MCP смотрит на graph-ai, не на `/tmp` |
+| **Этап** | оба (план: `stats`; после замера fixture — `index .` graph-ai + `find`/`callees`/`neighbors`/`references`) |
+| **Index** | extractor не менялся. Сначала index fullstack-slice (замер), затем `index .` graph-ai (**1344** / **2628**) — восстановить граф после замера |
+| **Tools** | MCP `stats`; `find RegisterForm` / `UserCard`; `callees` RegisterForm; `neighbors` RENDERS; `references` UserCard. Precision на fixture — CLI + sqlite3 (MCP смотрит на graph-ai) |
 | **Оценка** | частично |
-| **Улучшить** | (1) MCP нельзя направить на другой `.ctxspan/` без смены serve — OSS dogfood только CLI. (2) `find App` даёт и `component:…#App`, и `fn:…#App` на одном файле — шум для React. (3) `fetch('/api/health')` не CALLS `GET /health` — точное совпадение path, Vite proxy `/api` невидим. |
-| **Рекомендации** | (1) CLI/MCP: опциональный `--graph` / корень на чужой clone, чтобы не поднимать второй serve. (2) http-client: prefix/proxy (`/api` + `/health`) — это **#21**. (3) `find`: явно component vs fn при одном имени. |
+| **Улучшить** | (1) Нет tool «все рёбра kind=RENDERS / extractor=http-client» — precision = sqlite3. (2) MCP нельзя направить на изолированный `.ctxspan/` fixture. (3) В graph-ai `route:POST /api/users` коллизия data-slice Axum vs fullstack Express: `callees` RegisterForm показывает path `fixtures/data-slice/src/main.rs`. |
+| **Рекомендации** | (1) `stats` / query: список рёбер по kind+extractor для precision. (2) `--graph` / другой корень MCP. (3) #22: `callees` без confidence; `find` component и fn с одним именем. Prefix/proxy URL (`/api/health` ≠ `/health`) — не этот slice. |
 
 ---
 
@@ -486,6 +509,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #21: Precision fullstack-slice RENDERS 100% / URL 100% (1+1 TP, 0 FP); ближайшая #22 MCP UX |
 | 2026-08-28 | v0.3.1 #20: OSS boyd999/starter-react-nest — route 1, component 1; ближайшая #21 Precision |
 | 2026-08-28 | v0.3.1 #19: OQ-22 закрыт/отложен без кода A/B/C; graph-ai 2419 edges, serve 14 ms; ближайшая #20 OSS NestJS |
 | 2026-08-28 | v0.3.1 #18: semantic invalidation закрыт без кода; без compiler не делаем; ближайшая #19 OQ-22 |

@@ -222,7 +222,7 @@ trait Extractor {
 
 **Не видит:** шаблонные URL, клиенты из OpenAPI codegen, graphql-tag без seed-операции.
 
-Живёт в `ctxspan-extract-ts` (`HttpClientExtractor`), **после** react-components в пайплайне (нужны seed `route` / `gql` / `component`). `fetch(литерал)` — GET, если нет `{ method: 'POST' }`; `axios.get/post/…`; path точное совпадение; caller — `component:file#Name`, если есть в seed.
+Живёт в `ctxspan-extract-ts` (`HttpClientExtractor`), **после** react-components в пайплайне (нужны seed `route` / `gql` / `component`). `fetch(литерал)` — GET, если нет `{ method: 'POST' }`; `axios.get/post/…`; path точное совпадение; caller — `component:file#Name`, если есть в seed. Precision fullstack-slice (#21): RENDERS **100%** (1 TP, 0 FP на `div`), URL-matching **100%** (1 TP `fetch POST /api/users`, 0 FP на чужие route/gql).
 
 ---
 
