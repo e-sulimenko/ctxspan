@@ -179,6 +179,8 @@ cargo run -p ctxspan -- --help
 | **Golden JSON** | `fixtures/golden/*.json` | Новые узлы/рёбра в графе — обновить или новый файл |
 | **Регрессия** | `regression.rs`, `golden*.rs` | Сводный smoke v0.1 + v0.2 + v0.3 subset |
 
+Incremental `index`: `dependent_paths` идёт **транзитивно** по CALLS/IMPORTS (re-export, 2+ hop). Семантика (сигнатура без rename) — не invalidation, [v0.3.1 #18](V0.3.1.md).
+
 ### E2E: изолированный `.ctxspan`
 
 Тесты **не** пишут в `graph-ai/.ctxspan/graph.db`. Используй helper [`crates/ctxspan/tests/common/mod.rs`](../../crates/ctxspan/tests/common/mod.rs):

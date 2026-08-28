@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use ctxspan_config::{default_config_path, Config};
 use ctxspan_core::{indexer, GraphStore, IndexOptions};
 use ctxspan_extract_rust::RustExtractor;
+use ctxspan_extract_ts::TypeScriptExtractor;
 
 fn temp_repo() -> PathBuf {
   let path = std::env::temp_dir().join(format!(
@@ -186,6 +187,53 @@ fn invalidation_e2e_via_cli() {
   assert!(!edges
     .iter()
     .any(|(e, _)| e.dst == "fn:demo::helper::save_user"));
+
+  let _ = fs::remove_dir_all(&root);
+}
+
+fn setup_reexport_repo(root: &Path) {
+  write(
+    &root.join("src/c.ts"),
+    "export function leaf() { return 1; }\n",
+  );
+  write(&root.join("src/b.ts"), "export { leaf } from './c';\n");
+  write(&root.join("src/a.ts"), "import { leaf } from './b';\n");
+}
+
+#[test]
+fn invalidation_reindexes_reexport_chain_two_hops() {
+  let root = temp_repo();
+  setup_reexport_repo(&root);
+  Config::init_at(&root, true).unwrap();
+
+  let config_path = default_config_path(&root);
+  let config = Config::load(&config_path).unwrap();
+  let repo_root = config.repo_root(&config_path).unwrap();
+  let graph_path = config.graph_db_path(&config_path);
+  let plan = indexer::plan(&repo_root, &config.ignore).unwrap();
+  indexer::run(
+    &plan,
+    &[&TypeScriptExtractor],
+    &graph_path,
+    IndexOptions::default(),
+  )
+  .unwrap();
+
+  write(
+    &root.join("src/c.ts"),
+    "export function leaf() { return 2; }\n",
+  );
+
+  let plan = indexer::plan(&repo_root, &config.ignore).unwrap();
+  let report = indexer::run(
+    &plan,
+    &[&TypeScriptExtractor],
+    &graph_path,
+    IndexOptions::default(),
+  )
+  .unwrap();
+
+  assert_eq!(report.files_indexed, 3);
 
   let _ = fs::remove_dir_all(&root);
 }

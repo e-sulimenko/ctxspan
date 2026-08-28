@@ -153,8 +153,8 @@ fn extract_with_context(
 /// Extract graph and persist to SQLite.
 ///
 /// Incremental mode skips unchanged files by content hash and re-indexes dependents
-/// (one hop: incoming CALLS/IMPORTS on changed files). Transitive/semantic invalidation
-/// is backlog v0.3+.
+/// (transitive incoming CALLS/IMPORTS on changed files, including re-export chains).
+/// Semantic invalidation (signature without rename) is v0.3.1 #18.
 pub fn run(
   plan: &IndexPlan,
   extractors: &[&dyn Extractor],

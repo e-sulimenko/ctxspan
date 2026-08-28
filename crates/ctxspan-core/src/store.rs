@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -335,6 +335,9 @@ impl GraphStore {
   }
 
   /// Repo-relative paths of nodes with outgoing edges into nodes on `changed_paths`.
+  /// Walks `edge_kinds` transitively (re-export / caller chains). Cycles are skipped;
+  /// `changed_paths` themselves are not included. The visited set bounds the walk
+  /// (at most the files already in the graph).
   pub fn dependent_paths(
     &self,
     changed_paths: &[String],
@@ -344,23 +347,15 @@ impl GraphStore {
       return Ok(Vec::new());
     }
 
+    let mut visited: HashSet<String> = changed_paths.iter().cloned().collect();
     let mut dependents = HashSet::new();
+    let mut frontier: VecDeque<String> = changed_paths.iter().cloned().collect();
 
-    for changed_path in changed_paths {
-      for kind in edge_kinds {
-        let mut stmt = self.conn.prepare(
-          "SELECT DISTINCT src.path
-           FROM edges e
-           JOIN nodes dst ON dst.id = e.dst
-           JOIN nodes src ON src.id = e.src
-           WHERE dst.path = ?1 AND e.kind = ?2 AND src.path IS NOT NULL",
-        )?;
-        let mut rows = stmt.query(params![changed_path, kind])?;
-        while let Some(row) = rows.next()? {
-          let path: String = row.get(0)?;
-          if !changed_paths.contains(&path) {
-            dependents.insert(path);
-          }
+    while let Some(changed_path) = frontier.pop_front() {
+      for path in self.direct_dependent_paths(&changed_path, edge_kinds)? {
+        if visited.insert(path.clone()) {
+          dependents.insert(path.clone());
+          frontier.push_back(path);
         }
       }
     }
@@ -368,6 +363,24 @@ impl GraphStore {
     let mut out: Vec<String> = dependents.into_iter().collect();
     out.sort();
     Ok(out)
+  }
+
+  fn direct_dependent_paths(&self, changed_path: &str, edge_kinds: &[&str]) -> Result<Vec<String>> {
+    let mut dependents = Vec::new();
+    for kind in edge_kinds {
+      let mut stmt = self.conn.prepare(
+        "SELECT DISTINCT src.path
+         FROM edges e
+         JOIN nodes dst ON dst.id = e.dst
+         JOIN nodes src ON src.id = e.src
+         WHERE dst.path = ?1 AND e.kind = ?2 AND src.path IS NOT NULL",
+      )?;
+      let mut rows = stmt.query(params![changed_path, kind])?;
+      while let Some(row) = rows.next()? {
+        dependents.push(row.get(0)?);
+      }
+    }
+    Ok(dependents)
   }
 
   pub fn node_count(&self) -> Result<usize> {
@@ -900,6 +913,63 @@ mod tests {
       .dependent_paths(&["src/api.rs".to_owned()], &["CALLS", "IMPORTS"])
       .unwrap();
     assert!(none.is_empty());
+
+    let _ = fs::remove_file(&path);
+  }
+
+  #[test]
+  fn dependent_paths_follows_imports_chain_two_hops() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+
+    let result = ExtractResult {
+      nodes: vec![
+        Node {
+          id: "mod:src/a".to_owned(),
+          kind: "mod".to_owned(),
+          name: Some("a".to_owned()),
+          path: Some("src/a.ts".to_owned()),
+        },
+        Node {
+          id: "mod:src/b".to_owned(),
+          kind: "mod".to_owned(),
+          name: Some("b".to_owned()),
+          path: Some("src/b.ts".to_owned()),
+        },
+        Node {
+          id: "mod:src/c".to_owned(),
+          kind: "mod".to_owned(),
+          name: Some("c".to_owned()),
+          path: Some("src/c.ts".to_owned()),
+        },
+      ],
+      edges: vec![
+        Edge::new("mod:src/a", "mod:src/b", "IMPORTS", 0.9),
+        Edge::new("mod:src/b", "mod:src/c", "IMPORTS", 0.9),
+      ],
+    };
+
+    let mut store = GraphStore::open(&path).unwrap();
+    store.replace_all(&result, "typescript-core").unwrap();
+
+    let kinds: &[&str] = &["CALLS", "IMPORTS"];
+    let from_leaf = store
+      .dependent_paths(&["src/c.ts".to_owned()], kinds)
+      .unwrap();
+    assert_eq!(
+      from_leaf,
+      vec!["src/a.ts".to_owned(), "src/b.ts".to_owned()]
+    );
+
+    let from_mid = store
+      .dependent_paths(&["src/b.ts".to_owned()], kinds)
+      .unwrap();
+    assert_eq!(from_mid, vec!["src/a.ts".to_owned()]);
+
+    let from_root = store
+      .dependent_paths(&["src/a.ts".to_owned()], kinds)
+      .unwrap();
+    assert!(from_root.is_empty());
 
     let _ = fs::remove_file(&path);
   }

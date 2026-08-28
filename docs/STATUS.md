@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#15 Invalidation 2+ hop**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#16 US-1.2**
 
 ---
 
@@ -128,6 +128,14 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] `React.lazy(() => import('./X'))` / `lazy` из `'react'` + `<Card />` или `component={Card}` → unique component в модуле
 - [x] lowercase / string / html / HOC без JSX/`component={}` / missing module — пропуск
 - [x] Unit + `golden_fullstack` / react + v0.1/v0.2 + `v0.3.1-pkg` exit 0
+
+### v0.3.1 — задача #15
+
+- [x] `dependent_paths`: BFS по CALLS/IMPORTS до fixpoint; циклы skip; kinds без EXTENDS/HANDLES
+- [x] Unit: цепочка IMPORTS A←B←C, смена C → A и B
+- [x] E2E TS re-export: `export { leaf } from './c'`; второй index включает A; 1-hop без регрессии
+- [x] Golden v0.1-rust / v0.2-blast-radius / v0.3-fullstack / v0.3.1-pkg exit 0
+- [x] #18 semantic не закрывали
 
 ### v0.3 — задача #1
 
@@ -339,7 +347,7 @@ _Ничего._
 | 12 | Nest `setGlobalPrefix(идентификатор)` если литерал рядом | ✅ |
 | 13 | GraphQL: Apollo `resolvers` map + `@Subscription` | ✅ |
 | 14 | React: `React.lazy`, `component={Cmp}` | ✅ |
-| 15 | Invalidation 2+ hop (re-export) | |
+| 15 | Invalidation 2+ hop (re-export) | ✅ |
 | 16 | US-1.2: замер второго index; чинить только наш overhead | |
 | 17 | tsc / language service — только если #8–#10 мало | |
 | 18 | Semantic invalidation — spike / закрыть в доке | |
@@ -348,7 +356,7 @@ _Ничего._
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #15 Invalidation 2+ hop (re-export). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #16 US-1.2: замер второго index. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -358,8 +366,8 @@ _Ничего._
 |------|---------|
 | v0.1 baseline | Закрыта; v0.1 golden и CLI без регрессий в v0.2 |
 | Fixture v0.2 | `fixtures/data-slice/` + subset goldens; полный `v0.2-blast-radius.json` ✅ (#10) |
-| Incremental | BLAKE3 hash; schema v2; invalidation 1 hop (CALLS/IMPORTS → dependents) |
-| Incremental backlog v0.3+ | Транзитивная invalidation (re-export chains); семантика (сигнатура без rename) |
+| Incremental | BLAKE3 hash; schema v2; invalidation **транзитивно** CALLS/IMPORTS (re-export, 2+ hop) ✅ #15 |
+| Incremental backlog | Семантика (сигнатура без rename) — **#18**, не закрыто |
 | sql-migrations | Эвристики CREATE/ALTER ADD; pg-queries ✅ (#5) |
 | Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust ✅ (#7) |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
@@ -393,10 +401,11 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#14 React.lazy / `component={Cmp}`**
-  - `component={UserCard}` и `React.lazy(() => import('./UserCard'))` + `<Card />` → RENDERS 0.85
-  - index 1335/2310; в graph-ai нет React.lazy
-  - ближайшая **#15 Invalidation 2+ hop**
+- v0.3.1 **#15 Invalidation 2+ hop (re-export)**
+  - `GraphStore::dependent_paths` — BFS по CALLS/IMPORTS до fixpoint; циклы skip
+  - E2E TS: A `import` B `export { leaf } from './c'`; смена C → index A+B+C
+  - #18 semantic не трогали
+  - ближайшая **#16 US-1.2**
 
 ### Dogfooding ctxspan
 
@@ -404,11 +413,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | `ctxspan index .` → 1335 узлов / 2310 рёбер; MCP `stats` совпал с CLI; `resolve_render_target` / `jsx_component_prop_ident` в графе |
-| **Tools** | `find(resolve_render_target)` → `fn:…::resolve_render_target`; `callers` → `emit_graph`; `find(jsx_component_prop_ident)`; `find(emit_graph)`; `stats` |
+| **Index** | `ctxspan index .` → 1343 узлов / 2418 рёбер (incremental 8 files); MCP `stats` совпал |
+| **Tools** | `find(dependent_paths)` → `fn:…::GraphStore.dependent_paths`; `callers` → `indexer::run` + unit tests; `find(direct_dependent_paths)`; `stats` |
 | **Оценка** | удовлетворительно |
-| **Улучшить** | В graph-ai нет `React.lazy` / `component={Cmp}`, цепочку RENDERS на себе не проверить — только unit. `find` не фильтрует kind=`component` vs `fn` одним флагом |
-| **Рекомендации** | (1) `stats`: возраст индекса. (2) `callers`/`callees`: `confidence`. (3) `find`: явный kind `component` рядом с `fn`. → **v0.3.1 #22** |
+| **Улучшить** | Нет tool «какие path invalidation переиндексирует» — только fn `callers`. До index id был без `GraphStore.` |
+| **Рекомендации** | (1) `stats`: возраст индекса. (2) tool `dependents` по file path (invalidation preview). (3) `callers`/`callees`: `confidence`. → **v0.3.1 #22** |
 
 ---
 
@@ -416,6 +425,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #15: transitive invalidation CALLS/IMPORTS (re-export 2+ hop) |
 | 2026-08-28 | v0.3.1 #14: React.lazy / `component={Cmp}` RENDERS |
 | 2026-08-28 | v0.3.1 #13: GraphQL @Subscription + Apollo resolvers map |
 | 2026-08-28 | v0.3.1 #12: Nest setGlobalPrefix(ident) same-file string literal |
