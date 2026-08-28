@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#17 tsc**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#18 semantic invalidation**
 
 ---
 
@@ -154,6 +154,13 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 | data-slice | release | 9 / 11.6 ms | 2 / 5.4 ms | 9 | 22% | 47% |
 
 Запуск процесса (wall − CLI) ~3–4 ms на cold и skip. v0.2 #12: data-slice debug 16→3–4 ms (~19%); сейчас 14→4 ms — тот же порядок.
+
+### v0.3.1 — задача #17
+
+- [x] tsc / language service **закрыт без кода**
+- [x] Причина: эвристик #8–#10 хватило (unique TS method CALLS, tsconfig `paths`, bare IMPORTS `pkg:name`); fixtures и goldens проходят без tsc
+- [x] Код tsc / swc / rust bindings к TypeScript compiler не добавляли; #18–#22 не начинали
+- [x] [EXTRACTORS.md](EXTRACTORS.md): tsc не нужен после #8–#10; опциональный backlog v0.4
 
 ### v0.3 — задача #1
 
@@ -367,14 +374,14 @@ _Ничего._
 | 14 | React: `React.lazy`, `component={Cmp}` | ✅ |
 | 15 | Invalidation 2+ hop (re-export) | ✅ |
 | 16 | US-1.2: замер второго index; чинить только наш overhead | ✅ |
-| 17 | tsc / language service — только если #8–#10 мало | |
+| 17 | tsc / language service — только если #8–#10 мало | ✅ закрыт без кода |
 | 18 | Semantic invalidation — spike / закрыть в доке | |
 | 19 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | |
 | 20 | OSS NestJS + умеренный React | |
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #17 tsc / language service — только если эвристик #8–#10 мало (можно закрыть без кода). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #18 Semantic invalidation — spike / закрыть в доке (без compiler не делаем). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -391,7 +398,7 @@ _Ничего._
 | Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust ✅ (#7) |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
 | v0.1.1 backlog | N-10 drop() ✅ #5; impl fn id ✅ #6; Rust method CALLS ✅ #7 |
-| typescript-core backlog v0.3+ | Method CALLS unique-name ✅ #8; path aliases (`@/…`) ✅ #9; bare `IMPORTS` `pkg:name` ✅ #10; EXTENDS/IMPLEMENTS unique class ✅ #11; tsc — #17 если эвристик мало; см. [V0.2.md](V0.2.md) |
+| typescript-core backlog v0.3+ | Method CALLS unique-name ✅ #8; path aliases (`@/…`) ✅ #9; bare `IMPORTS` `pkg:name` ✅ #10; EXTENDS/IMPLEMENTS unique class ✅ #11; tsc — #17 закрыт без кода (эвристик хватило); см. [V0.2.md](V0.2.md) |
 | TS EXTENDS | потомок → предок; unique `class:` в seed; `interface` не kind; `React.Component` / member — пропуск; 0.90 |
 | v0.2 закрыта как фаза | #1–#12 done; хвост 5% / OQ-22 не блокируют v0.3; Express HANDLES = v0.3 |
 | Scope v0.3 | [V0.3.md](V0.3.md): Express, NestJS, GraphQL, React, fetch/axios → route/gql |
@@ -420,11 +427,11 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#16 US-1.2** — замер второго `index` (unchanged rust-mini / data-slice)
-  - Skip: `Indexed 0 files`, rust-mini skip 3, data-slice skip 9; extractors не гоняются
-  - debug медиана: rust-mini 8→3 ms CLI (38%), 11.9→7.0 ms wall; data-slice 14→4 ms CLI (29%), 17.3→8.1 ms wall
-  - 5% недостижимо: процесс ~3–4 ms, наш skip 1–4 ms (hash+sqlite); чинить нечего
-  - ближайшая **#17 tsc**
+- v0.3.1 **#17 tsc / language service** — закрыт **без кода**
+  - эвристик #8–#10 хватило (unique TS method CALLS, tsconfig paths, bare IMPORTS `pkg:name`)
+  - fixtures и goldens проходят без tsc; tsc / swc / rust bindings не добавляли
+  - tsc не делаем в v0.3.1; опциональный backlog v0.4
+  - ближайшая **#18** semantic invalidation (spike / закрыть в доке)
 
 ### Dogfooding ctxspan
 
@@ -432,11 +439,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | план |
-| **Index** | граф не меняли — `index .` не требовался; MCP `stats` 1343 / 2418 |
-| **Tools** | `find(indexer::run)` → `fn:ctxspan-core::indexer::run`; `callers` — пусто; `stats` |
-| **Оценка** | частично |
-| **Улучшить** | `callers(indexer::run)` пустой (вызов из crate `ctxspan` CLI, кросс-crate CALLS нет). Нет tool «время skip vs extract» — мерили CLI снаружи. |
-| **Рекомендации** | (1) `stats`: возраст индекса. (2) `callers`/`callees`: `confidence`. (3) кросс-crate CALLS (CLI → core) или явный `fn` id в description. → **v0.3.1 #22** |
+| **Index** | docs-only — граф не меняли, `index .` не требовался; MCP `stats` 1343 / 2418 |
+| **Tools** | `find(TypeScriptExtractor)` → `struct:` / `impl:ctxspan-extract-ts::TypeScriptExtractor`; `stats` |
+| **Оценка** | удовлетворительно |
+| **Улучшить** | MCP не отвечает на «хватит ли эвристик #8–#10 вместо tsc» — решение по STATUS/V0.3.1/EXTRACTORS и goldens. `find` даёт extractor, не покрытие CALLS/IMPORTS vs compiler. |
+| **Рекомендации** | (1) `stats`: возраст индекса — чтобы docs-сессия знала, что 1343/2418 свежие. (2) `confidence` на CALLS/IMPORTS в `callers`/`callees`. (3) поле resolution heuristic vs compiler — агент видел бы, зачем tsc. → **v0.3.1 #22** |
 
 ---
 
@@ -444,6 +451,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #17: tsc закрыт без кода; эвристик #8–#10 хватило; ближайшая #18 |
 | 2026-08-28 | v0.3.1 #16: US-1.2 замер второго index; 5% недостижимо на крошечном fixture; indexer без правок |
 | 2026-08-28 | v0.3.1 #15: transitive invalidation CALLS/IMPORTS (re-export 2+ hop) |
 | 2026-08-28 | v0.3.1 #14: React.lazy / `component={Cmp}` RENDERS |

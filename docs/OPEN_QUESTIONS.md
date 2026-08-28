@@ -137,10 +137,10 @@ v0.3+ C — lazy load (сложнее API GraphStore, риск регресси�
 | v0.1 | **tree-sitter** + простое разрешение `mod` / `use` / импортов в пределах crate |
 | v0.1.1 | Если точность вызовов < ~80% на тестовых репо — подключить **rust-analyzer** (subprocess или crate) |
 | v0.2 (TS/JS) | tree-sitter: relative IMPORTS, прямые CALLS (см. `typescript-core` #4) |
-| v0.3+ (TS/JS) | **tsc** / language service: path aliases (`@/…`), bare package IMPORTS (`'pg'`), method calls; опционально SCIP |
-| v0.3+ | Опционально **SCIP** как вход для языков, где уже есть индексатор |
+| v0.3.1 (TS/JS) | эвристики **без tsc**: unique method CALLS (#8), tsconfig `paths` (#9), bare IMPORTS `pkg:name` (#10); #17 закрыт без кода |
+| v0.4+ | **tsc** / language service — опционально, если unique-name мало на живом репо; SCIP |
 
-Для MVP достаточно 80–90% точности; динамические вызовы и макросы помечаются низким `confidence`.
+Для MVP достаточно 80–90% точности; динамические вызовы и макросы помечаются низким `confidence`. v0.3.1: fixtures/goldens закрыты эвристиками #8–#10, tsc в фазе не делаем.
 
 ---
 

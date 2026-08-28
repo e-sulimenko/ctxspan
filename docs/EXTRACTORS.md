@@ -46,7 +46,7 @@ trait Extractor {
 
 **Ограничения:** relative IMPORTS, `tsconfig` `paths` (+ `baseUrl`, JSONC, relative `extends`), bare IMPORTS → `pkg:name` (без `node_modules` / version / `fn` из пакета). Method CALLS: unique-name на `fn:file#Class.method` (`obj.foo()` / `obj?.foo()` / `User.save()`, confidence 0.85); неоднозначно → нет ребра; free `fn:file#foo` в unique `.foo` не участвует. Subscript / computed — пропуск. EXTENDS/IMPLEMENTS: unique `class:` в seed (same-file, иначе ровно один `#Name`), confidence 0.90; `interface` не kind; `React.Component` / member / qualified — пропуск. `tsconfig.app.json` без `extends` из `tsconfig.json` — пропуск. `require()` / dynamic `import()` — пропуск.
 
-**Backlog v0.3.1:** tsc / language service — #17, если эвристик мало.
+**tsc / language service:** не нужен после #8–#10 (unique method CALLS, tsconfig `paths`, bare IMPORTS `pkg:name`). Fixtures и goldens закрыты без tsc. Опциональный backlog **v0.4**, если unique-name окажется мало на живом репо.
 
 ---
 
@@ -249,6 +249,7 @@ trait Extractor {
 
 | Extractor | Зачем v0.4+ |
 |-----------|----------|
+| **tsc / language service** | не нужен после #8–#10; опционально, если unique-name мало на живом репо |
 | **fastify-routes** | Альтернатива Express |
 | **prisma-schema** | ORM не в scope |
 | **typeorm-entities** | ORM не в scope |
