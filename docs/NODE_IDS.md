@@ -98,7 +98,7 @@ JSX без отдельного kind: связь `RENDERS` идёт между `
 | kind | Формат | Пример |
 |------|--------|--------|
 | `route` | `METHOD path` | `route:POST /api/users` |
-| `gql` | `OperationType.name` | `gql:Query.users`, `gql:Mutation.createUser` |
+| `gql` | `OperationType.name` | `gql:Query.users`, `gql:Mutation.createUser`, `gql:Subscription.userAdded` |
 | `gql_type` | `TypeName` | `gql_type:User` |
 
 REST: метод — uppercase. GraphQL (v0.3): `Query`, `Mutation`, `Subscription` + имя поля. OpenAPI-only — v0.4+.  

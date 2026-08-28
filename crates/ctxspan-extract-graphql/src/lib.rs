@@ -1,3 +1,4 @@
+mod apollo;
 mod parse;
 mod schema;
 
@@ -8,12 +9,17 @@ use anyhow::{Context, Result};
 use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
+use crate::apollo::extract_apollo_resolvers;
 use crate::parse::{is_graphql_file, is_ts_file, parse_source};
 use crate::schema::extract_schema;
 
 pub const CONFIDENCE: f32 = 0.90;
 
-const GQL_DECORATORS: &[(&str, &str)] = &[("Query", "Query"), ("Mutation", "Mutation")];
+const GQL_DECORATORS: &[(&str, &str)] = &[
+  ("Query", "Query"),
+  ("Mutation", "Mutation"),
+  ("Subscription", "Subscription"),
+];
 
 const SKIP_HTTP: &[&str] = &["Get", "Post", "Put", "Patch", "Delete"];
 
@@ -67,13 +73,21 @@ impl Extractor for GraphqlExtractor {
         &mut nodes,
         &mut edges,
       );
+      extract_apollo_resolvers(
+        tree.root_node(),
+        &source,
+        &file_path,
+        &resolver,
+        &mut nodes,
+        &mut edges,
+      );
     }
 
     Ok(ExtractResult { nodes, edges })
   }
 }
 
-struct HandlerResolver {
+pub(crate) struct HandlerResolver {
   by_path_name: HashMap<(String, String), String>,
   by_name: HashMap<String, Vec<String>>,
 }
@@ -97,7 +111,7 @@ impl HandlerResolver {
     }
   }
 
-  fn resolve(&self, file_path: &str, class_method: &str) -> Option<String> {
+  pub(crate) fn resolve(&self, file_path: &str, class_method: &str) -> Option<String> {
     if let Some(id) = self
       .by_path_name
       .get(&(file_path.to_owned(), class_method.to_owned()))
@@ -245,7 +259,7 @@ fn gql_op_type(name: &str) -> Option<String> {
     .map(|(_, op)| (*op).to_owned())
 }
 
-fn push_resolves(
+pub(crate) fn push_resolves(
   nodes: &mut Vec<Node>,
   edges: &mut Vec<Edge>,
   op_type: &str,
@@ -413,6 +427,156 @@ export class UsersResolver {
       "gql:Mutation.createUser",
       "fn:src/users.resolver.ts#UsersResolver.createUser"
     ));
+  }
+
+  #[test]
+  fn subscription_method_name() {
+    let seed = vec![seed_fn(
+      "fn:src/users.resolver.ts#UsersResolver.userAdded",
+      "UsersResolver.userAdded",
+      "src/users.resolver.ts",
+    )];
+    let source = r#"
+@Resolver()
+export class UsersResolver {
+  @Subscription()
+  userAdded() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/users.resolver.ts", source)], &seed);
+    assert!(resolves(
+      &result,
+      "gql:Subscription.userAdded",
+      "fn:src/users.resolver.ts#UsersResolver.userAdded"
+    ));
+  }
+
+  #[test]
+  fn subscription_custom_name() {
+    let seed = vec![seed_fn(
+      "fn:src/users.resolver.ts#UsersResolver.listen",
+      "UsersResolver.listen",
+      "src/users.resolver.ts",
+    )];
+    let source = r#"
+@Resolver()
+export class UsersResolver {
+  @Subscription('custom')
+  listen() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/users.resolver.ts", source)], &seed);
+    assert!(resolves(
+      &result,
+      "gql:Subscription.custom",
+      "fn:src/users.resolver.ts#UsersResolver.listen"
+    ));
+  }
+
+  #[test]
+  fn schema_subscription_fields() {
+    let source = r#"
+type Subscription {
+  userAdded: User
+}
+"#;
+    let result = extract_with_seed(&[("schema.graphql", source)], &[]);
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "gql:Subscription.userAdded"));
+    assert!(result.edges.iter().any(|e| {
+      e.src == "file:schema.graphql" && e.dst == "gql:Subscription.userAdded" && e.kind == "DEFINES"
+    }));
+  }
+
+  #[test]
+  fn apollo_resolvers_pair() {
+    let seed = vec![seed_fn(
+      "fn:src/resolvers.ts#listUsers",
+      "listUsers",
+      "src/resolvers.ts",
+    )];
+    let source = r#"
+function listUsers() {}
+const server = { resolvers: { Query: { users: listUsers } } };
+"#;
+    let result = extract_with_seed(&[("src/resolvers.ts", source)], &seed);
+    assert!(resolves(
+      &result,
+      "gql:Query.users",
+      "fn:src/resolvers.ts#listUsers"
+    ));
+  }
+
+  #[test]
+  fn apollo_resolvers_const() {
+    let seed = vec![seed_fn(
+      "fn:src/resolvers.ts#listUsers",
+      "listUsers",
+      "src/resolvers.ts",
+    )];
+    let source = r#"
+function listUsers() {}
+const resolvers = { Query: { users: listUsers } };
+"#;
+    let result = extract_with_seed(&[("src/resolvers.ts", source)], &seed);
+    assert!(resolves(
+      &result,
+      "gql:Query.users",
+      "fn:src/resolvers.ts#listUsers"
+    ));
+  }
+
+  #[test]
+  fn apollo_resolvers_skips_arrow() {
+    let seed = vec![seed_fn(
+      "fn:src/resolvers.ts#listUsers",
+      "listUsers",
+      "src/resolvers.ts",
+    )];
+    let source = r#"
+function listUsers() {}
+const resolvers = { Query: { users: () => {} } };
+"#;
+    let result = extract_with_seed(&[("src/resolvers.ts", source)], &seed);
+    assert!(!result.edges.iter().any(|e| e.kind == "RESOLVES"));
+  }
+
+  #[test]
+  fn apollo_resolvers_skips_type_map() {
+    let seed = vec![seed_fn(
+      "fn:src/resolvers.ts#name",
+      "name",
+      "src/resolvers.ts",
+    )];
+    let source = r#"
+function name() {}
+const resolvers = { User: { name } };
+"#;
+    let result = extract_with_seed(&[("src/resolvers.ts", source)], &seed);
+    assert!(!result.nodes.iter().any(|n| n.kind == "gql"));
+    assert!(!result.edges.iter().any(|e| e.kind == "RESOLVES"));
+  }
+
+  #[test]
+  fn apollo_resolvers_skips_ambiguous_name() {
+    let seed = vec![
+      seed_fn("fn:src/a.ts#listUsers", "listUsers", "src/a.ts"),
+      seed_fn("fn:src/b.ts#listUsers", "listUsers", "src/b.ts"),
+    ];
+    let source = r#"
+const resolvers = { Query: { users: listUsers } };
+"#;
+    let result = extract_with_seed(
+      &[
+        ("src/a.ts", "export function listUsers() {}"),
+        ("src/b.ts", "export function listUsers() {}"),
+        ("src/resolvers.ts", source),
+      ],
+      &seed,
+    );
+    assert!(!result.edges.iter().any(|e| e.kind == "RESOLVES"));
   }
 
   #[test]

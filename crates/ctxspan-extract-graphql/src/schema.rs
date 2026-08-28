@@ -21,7 +21,7 @@ pub fn extract_schema(source: &str, file_path: &str, nodes: &mut Vec<Node>, edge
   );
 
   for typedef in parse_type_defs(source) {
-    if typedef.name == "Query" || typedef.name == "Mutation" {
+    if typedef.name == "Query" || typedef.name == "Mutation" || typedef.name == "Subscription" {
       for field in typedef.fields {
         let id = format!("gql:{}.{}", typedef.name, field);
         let name = format!("{}.{}", typedef.name, field);
@@ -316,6 +316,22 @@ type Query {
     assert!(nodes.iter().any(|n| n.id == "gql:Query.user"));
     assert!(edges.iter().any(|e| {
       e.src == "file:schema.graphql" && e.dst == "gql:Query.users" && e.kind == "DEFINES"
+    }));
+  }
+
+  #[test]
+  fn schema_subscription_type() {
+    let source = r#"
+type Subscription {
+  userAdded: User
+}
+"#;
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    extract_schema(source, "schema.graphql", &mut nodes, &mut edges);
+    assert!(nodes.iter().any(|n| n.id == "gql:Subscription.userAdded"));
+    assert!(edges.iter().any(|e| {
+      e.src == "file:schema.graphql" && e.dst == "gql:Subscription.userAdded" && e.kind == "DEFINES"
     }));
   }
 }

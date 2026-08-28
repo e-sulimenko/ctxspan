@@ -162,7 +162,7 @@ trait Extractor {
 
 ### graphql (v0.3, P0)
 
-**Узлы:** GraphQLOperation (`gql:Query.users`, `gql:Mutation.createUser`), GraphQLType (`gql_type:User`)
+**Узлы:** GraphQLOperation (`gql:Query.users`, `gql:Mutation.createUser`, `gql:Subscription.userAdded`), GraphQLType (`gql_type:User`)
 
 **Рёбра:**
 - RESOLVES (operation → resolver fn)
@@ -170,13 +170,13 @@ trait Extractor {
 - READS / WRITES (resolver fn → PG column / Mongo collection — через pg-queries / mongodb-queries)
 
 **Источники:**
-- `.graphql` / `.gql` schema files — эвристика: `type User` → `gql_type:User`; поля в `type Query` / `type Mutation` → `gql:Query.name`
-- NestJS code-first: `@Query()`, `@Mutation()` на методе класса → `gql` + RESOLVES на seed `fn:file#Class.method` (имя метода; строковый первый аргумент перекрывает)
-- Apollo Server: `resolvers: { Query: { users: ... } }` — не в v0.3 #4 (backlog)
+- `.graphql` / `.gql` schema files — эвристика: `type User` → `gql_type:User`; поля в `type Query` / `type Mutation` / `type Subscription` → `gql:Query.name`
+- NestJS code-first: `@Query()`, `@Mutation()`, `@Subscription()` на методе класса → `gql` + RESOLVES на seed `fn:file#Class.method` (имя метода; строковый первый аргумент перекрывает)
+- Apollo Server: `resolvers: { Query: { users: listUsers } }` / `const resolvers = …` — identifier → unique seed `fn` (0.90); arrow / spread / type map (`User:`) — пропуск
 
-**Уверенность:** 0.90 для Nest `@Query`/`@Mutation`; 0.85 для DEFINES из `.graphql` / `.gql`
+**Уверенность:** 0.90 для Nest `@Query`/`@Mutation`/`@Subscription` и Apollo identifier; 0.85 для DEFINES из `.graphql` / `.gql`
 
-**Не видит:** schema, собранная только в runtime; stitched schemas; `@Subscription`; `@Get`/`@Post` (это nestjs-routes).
+**Не видит:** schema, собранная только в runtime; stitched schemas; Apollo arrow/anonymous; `@Get`/`@Post` (это nestjs-routes).
 
 Живёт в `ctxspan-extract-graphql` (`GraphqlExtractor`), после nestjs-routes. Нужен seed fn (typescript-core) и discover `.graphql`/`.gql`.
 

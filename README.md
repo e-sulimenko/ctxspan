@@ -131,7 +131,7 @@ Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 | env-vars | `env:NAME` from `process.env` / `env::var`; `.env.example` → DOCUMENTS (names only) |
 | express-routes | Express `app.get/post` / `router.get` → `route` + HANDLES; `app.use`/`router.use` mount prefix |
 | nestjs-routes | `@Controller` + `@Get/@Post/…` → `route` + HANDLES |
-| graphql | Nest `@Query/@Mutation`; `.graphql` schema → `gql` / `gql_type` + RESOLVES |
+| graphql | Nest `@Query/@Mutation/@Subscription`; Apollo `resolvers` map; `.graphql` schema → `gql` / `gql_type` + RESOLVES |
 | react-components | `component`, `hook`; RENDERS, USES_HOOK |
 | http-client | `fetch` / `axios` literal URL → CALLS seed `route` / `gql` |
 
