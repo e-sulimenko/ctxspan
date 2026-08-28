@@ -112,7 +112,7 @@ After `ctxspan init` and `ctxspan index`, add to Cursor MCP settings (`mcp.json`
 | `blast-radius NODE` | Incoming impact subgraph (advisory) |
 | `env-usage NAME` | Code that READS an env var (names only) |
 | `route-to-data ROUTE` | HTTP/GraphQL origin → handler → READS/WRITES (Axum, Express, NestJS, `gql:*`) |
-| `stats` | Node/edge counts |
+| `stats` | Node/edge counts plus `indexed_at` / `index_age_seconds` |
 | `serve` | MCP server (stdio) |
 | `check FILE.json` | Compare graph to golden JSON |
 

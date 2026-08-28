@@ -432,9 +432,9 @@ v0.1 API зафиксирован (6 tools, JSON как CLI). Подсказки
 | **User Rules (глобально)** | Подсказка в настройках Cursor для всех репо с ctxspan |
 | **`index` / `check` как MCP tools** | Индекс и golden из агента без shell |
 | **Авто-discovery конфига** | Обход вверх от `cwd` или env `CTXSPAN_CONFIG` (обход бага Cursor `cwd`) |
-| **`stats` возраст индекса** | Агент видит, что граф старше файлов, без догадки «надо index + reload» |
-| **`callers`/`callees` + confidence** | Эвристика 0.85 vs path 0.95; сейчас только id/name/path |
-| **`find`: Type.method vs free fn** | В выдаче явно `name`/`id` impl-метода (`S.m`), не только короткий `m` |
+| **`stats` возраст индекса** | ✅ v0.3.1 #22: `indexed_at` + `index_age_seconds` |
+| **`callers`/`callees` + confidence** | ✅ v0.3.1 #22: `confidence` на каждом caller/callee (CALLS) |
+| **`find`: Type.method vs free fn** | ✅ v0.3.1 #22: `fn_role` `method` / `free` |
 
 Связано: [CONFIG.md](CONFIG.md) § MCP, [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19) (закрыт / отложен, v0.3.1 #19).
 

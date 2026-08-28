@@ -100,7 +100,7 @@ fn default_route_to_data_depth() -> usize {
 #[tool_router]
 impl CtxspanServer {
   #[tool(
-    description = "Find symbols by short name or node id (`fn:crate::foo`, `fn:file#Name`, `component:…#Name`). Use before callers/callees when the exact id is unknown."
+    description = "Find symbols by short name or node id (`fn:crate::foo`, `fn:file#Name`, `component:…#Name`). Short name can match both a Type.method and a free fn; use `fn_role` (`method` | `free`) to tell them apart. Use before callers/callees when the exact id is unknown."
   )]
   fn find(
     &self,
@@ -113,7 +113,7 @@ impl CtxspanServer {
   }
 
   #[tool(
-    description = "List functions that CALL this symbol. Prefer over text search for call-graph questions (who depends on X?)."
+    description = "List functions that CALL this symbol. Each caller includes `confidence` from the CALLS edge. Prefer over text search for call-graph questions (who depends on X?)."
   )]
   fn callers(
     &self,
@@ -126,7 +126,7 @@ impl CtxspanServer {
   }
 
   #[tool(
-    description = "List functions this symbol CALLS. Use to understand what a function does without reading the whole body."
+    description = "List functions this symbol CALLS. Each callee includes `confidence` from the CALLS edge. Use to understand what a function does without reading the whole body."
   )]
   fn callees(
     &self,
@@ -231,7 +231,7 @@ impl CtxspanServer {
   }
 
   #[tool(
-    description = "Graph size (nodes/edges by kind). Use to verify index ran or compare before/after changes."
+    description = "Graph size (nodes/edges by kind) plus `indexed_at` (unix seconds, max file_hashes.indexed_at) and `index_age_seconds`. Use to verify index ran and whether the graph is stale — do not guess freshness."
   )]
   fn stats(&self) -> Result<String, String> {
     self.with_session(|session| {

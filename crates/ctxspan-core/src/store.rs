@@ -30,6 +30,8 @@ pub struct GraphStats {
   pub edges_by_kind: HashMap<String, usize>,
   pub total_nodes: usize,
   pub total_edges: usize,
+  /// MAX(file_hashes.indexed_at) as unix seconds, or None if the table is empty.
+  pub indexed_at: Option<i64>,
 }
 
 pub struct GraphStore {
@@ -580,11 +582,19 @@ impl GraphStore {
       edges_by_kind.insert(kind, count as usize);
     }
 
+    let indexed_at: Option<i64> =
+      self
+        .conn
+        .query_row("SELECT MAX(indexed_at) FROM file_hashes", [], |row| {
+          row.get(0)
+        })?;
+
     Ok(GraphStats {
       total_nodes: self.node_count()?,
       total_edges: self.edge_count()?,
       nodes_by_kind,
       edges_by_kind,
+      indexed_at,
     })
   }
 }

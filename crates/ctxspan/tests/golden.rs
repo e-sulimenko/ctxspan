@@ -32,5 +32,35 @@ fn golden_rust_mini() {
     .success()
     .stdout(predicate::str::contains("OK"));
 
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["stats"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("\"indexed_at\":"))
+    .stdout(predicate::str::contains("\"index_age_seconds\":"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["callers", "b"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("\"confidence\":"))
+    .stdout(predicate::str::contains("fn:rust_mini::a"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["find", "S.m"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("\"fn_role\":\"method\""));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["find", "entry"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("\"fn_role\":\"free\""));
+
   cleanup_work_dir(&work);
 }

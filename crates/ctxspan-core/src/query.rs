@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
@@ -26,6 +27,12 @@ pub struct NodeRef {
   pub name: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub path: Option<String>,
+  /// CALLS-edge confidence; set on `callers` / `callees` items only.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub confidence: Option<f32>,
+  /// `"method"` (`Type.method`) or `"free"`; set on `find` matches with `kind == "fn"` only.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub fn_role: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -92,6 +99,12 @@ pub struct StatsResponse {
   pub total_edges: usize,
   pub nodes: std::collections::HashMap<String, usize>,
   pub edges: std::collections::HashMap<String, usize>,
+  /// MAX(file_hashes.indexed_at) as unix seconds; omitted if no hashes.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub indexed_at: Option<i64>,
+  /// `now − indexed_at` in seconds; omitted if no hashes.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub index_age_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -180,7 +193,7 @@ impl GraphQuery {
       .store
       .find_nodes(name, limit)?
       .into_iter()
-      .map(node_ref)
+      .map(find_node_ref)
       .collect();
     Ok(FindResponse {
       query: name.to_owned(),
@@ -198,7 +211,7 @@ impl GraphQuery {
         .edges_in(&id, "CALLS")?
         .into_iter()
         .take(limit)
-        .map(|(_, node)| node_ref(node))
+        .map(|(edge, node)| call_node_ref(node, edge.confidence))
         .collect(),
       _ => Vec::new(),
     };
@@ -214,7 +227,7 @@ impl GraphQuery {
         .edges_out(&id, "CALLS")?
         .into_iter()
         .take(limit)
-        .map(|(_, node)| node_ref(node))
+        .map(|(edge, node)| call_node_ref(node, edge.confidence))
         .collect(),
       _ => Vec::new(),
     };
@@ -239,11 +252,23 @@ impl GraphQuery {
 
   pub fn stats(&self) -> Result<StatsResponse> {
     let stats = self.store.stats()?;
+    let (indexed_at, index_age_seconds) = match stats.indexed_at {
+      Some(ts) if ts >= 0 => {
+        let now = SystemTime::now()
+          .duration_since(UNIX_EPOCH)
+          .map(|d| d.as_secs())
+          .unwrap_or(0);
+        (Some(ts), Some(now.saturating_sub(ts as u64)))
+      }
+      _ => (None, None),
+    };
     Ok(StatsResponse {
       total_nodes: stats.total_nodes,
       total_edges: stats.total_edges,
       nodes: stats.nodes_by_kind,
       edges: stats.edges_by_kind,
+      indexed_at,
+      index_age_seconds,
     })
   }
 
@@ -490,7 +515,52 @@ fn node_ref(node: Node) -> NodeRef {
     kind: node.kind,
     name: node.name,
     path: node.path,
+    confidence: None,
+    fn_role: None,
   }
+}
+
+fn find_node_ref(node: Node) -> NodeRef {
+  let fn_role = fn_role_for(&node.kind, &node.id, node.name.as_deref());
+  NodeRef {
+    id: node.id,
+    kind: node.kind,
+    name: node.name,
+    path: node.path,
+    confidence: None,
+    fn_role,
+  }
+}
+
+fn call_node_ref(node: Node, confidence: f32) -> NodeRef {
+  NodeRef {
+    id: node.id,
+    kind: node.kind,
+    name: node.name,
+    path: node.path,
+    confidence: Some(confidence),
+    fn_role: None,
+  }
+}
+
+/// Last `#` or `::` segment of a `fn:` id (`S.m`, `User.save`, `drop`).
+fn last_fn_segment(id: &str) -> &str {
+  if let Some((_, after_hash)) = id.rsplit_once('#') {
+    after_hash
+  } else if let Some((_, after_colon)) = id.rsplit_once("::") {
+    after_colon
+  } else {
+    id.rsplit_once(':').map(|(_, rest)| rest).unwrap_or(id)
+  }
+}
+
+fn fn_role_for(kind: &str, id: &str, name: Option<&str>) -> Option<String> {
+  if kind != "fn" {
+    return None;
+  }
+  let last = last_fn_segment(id);
+  let is_method = last.contains('.') || name.is_some_and(|n| n.contains('.'));
+  Some(if is_method { "method" } else { "free" }.to_owned())
 }
 
 fn provenance(extractor: Option<String>) -> Option<Provenance> {
@@ -647,11 +717,13 @@ mod tests {
     let rust = query.find("b", DEFAULT_LIMIT).unwrap();
     assert_eq!(rust.matches.len(), 1);
     assert_eq!(rust.matches[0].id, "fn:demo::b");
+    assert_eq!(rust.matches[0].fn_role.as_deref(), Some("free"));
     assert!(!rust.partial);
 
     let card = query.find("UserCard", DEFAULT_LIMIT).unwrap();
     assert_eq!(card.matches.len(), 1);
     assert_eq!(card.matches[0].id, "component:src/UserCard.tsx#UserCard");
+    assert!(card.matches[0].fn_role.is_none());
 
     let method = query.find("getRoles", DEFAULT_LIMIT).unwrap();
     assert_eq!(method.matches.len(), 1);
@@ -659,6 +731,7 @@ mod tests {
       method.matches[0].id,
       "fn:src/user.ts#UserController.getRoles"
     );
+    assert_eq!(method.matches[0].fn_role.as_deref(), Some("method"));
 
     let qualified = query
       .find("UserController.getRoles", DEFAULT_LIMIT)
@@ -668,6 +741,64 @@ mod tests {
       qualified.matches[0].id,
       "fn:src/user.ts#UserController.getRoles"
     );
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn find_fn_role_method_vs_free() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "fn:demo::S.m".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("S.m".to_owned()),
+              path: Some("src/lib.rs".to_owned()),
+            },
+            Node {
+              id: "fn:demo::drop".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("drop".to_owned()),
+              path: Some("src/lib.rs".to_owned()),
+            },
+            Node {
+              id: "fn:file.ts#User.save".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("User.save".to_owned()),
+              path: Some("file.ts".to_owned()),
+            },
+          ],
+          edges: vec![],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let method = query.find("S.m", DEFAULT_LIMIT).unwrap();
+    assert_eq!(method.matches.len(), 1);
+    assert_eq!(method.matches[0].id, "fn:demo::S.m");
+    assert_eq!(method.matches[0].fn_role.as_deref(), Some("method"));
+    assert!(method.matches[0].confidence.is_none());
+    let method_json = serde_json::to_value(&method).unwrap();
+    assert_eq!(method_json["matches"][0]["fn_role"], "method");
+    assert!(method_json["matches"][0].get("confidence").is_none());
+
+    let free = query.find("drop", DEFAULT_LIMIT).unwrap();
+    assert_eq!(free.matches.len(), 1);
+    assert_eq!(free.matches[0].id, "fn:demo::drop");
+    assert_eq!(free.matches[0].fn_role.as_deref(), Some("free"));
+    let free_json = serde_json::to_value(&free).unwrap();
+    assert_eq!(free_json["matches"][0]["fn_role"], "free");
+
+    let ts_method = query.find("save", DEFAULT_LIMIT).unwrap();
+    assert_eq!(ts_method.matches.len(), 1);
+    assert_eq!(ts_method.matches[0].fn_role.as_deref(), Some("method"));
 
     let _ = fs::remove_file(path);
   }
@@ -691,10 +822,23 @@ mod tests {
     assert_eq!(callers.symbol.resolved_id.as_deref(), Some("fn:demo::b"));
     assert_eq!(callers.callers.len(), 1);
     assert_eq!(callers.callers[0].id, "fn:demo::a");
+    assert_eq!(callers.callers[0].confidence, Some(0.9));
+    let callers_json = serde_json::to_value(&callers).unwrap();
+    assert_eq!(
+      callers_json["callers"][0]["confidence"],
+      serde_json::json!(0.9f32)
+    );
+    assert!(callers_json["callers"][0].get("fn_role").is_none());
 
     let callees = query.callees("a", DEFAULT_LIMIT).unwrap();
     assert_eq!(callees.callees.len(), 1);
     assert_eq!(callees.callees[0].id, "fn:demo::b");
+    assert_eq!(callees.callees[0].confidence, Some(0.9));
+    let callees_json = serde_json::to_value(&callees).unwrap();
+    assert_eq!(
+      callees_json["callees"][0]["confidence"],
+      serde_json::json!(0.9f32)
+    );
 
     let _ = fs::remove_file(path);
   }
@@ -738,6 +882,40 @@ mod tests {
     assert_eq!(stats.total_edges, 3);
     assert_eq!(stats.nodes.get("fn"), Some(&4));
     assert_eq!(stats.edges.get("CALLS"), Some(&1));
+    assert!(stats.indexed_at.is_none());
+    assert!(stats.index_age_seconds.is_none());
+    let json = serde_json::to_value(&stats).unwrap();
+    assert!(json.get("indexed_at").is_none());
+    assert!(json.get("index_age_seconds").is_none());
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn stats_includes_index_age_after_index() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store.replace_all(&sample_graph(), "test").unwrap();
+    store
+      .upsert_file_hashes(&[("src/lib.rs".to_owned(), "hash".to_owned())])
+      .unwrap();
+    drop(store);
+    let query = GraphQuery::open(&path).unwrap();
+
+    let stats = query.stats().unwrap();
+    let indexed_at = stats.indexed_at.expect("indexed_at after file_hashes");
+    assert!(indexed_at > 0);
+    let age = stats
+      .index_age_seconds
+      .expect("index_age_seconds after file_hashes");
+    assert!(
+      age < 60,
+      "just-indexed graph should have a small index_age_seconds, got {age}"
+    );
+    let json = serde_json::to_value(&stats).unwrap();
+    assert!(json["indexed_at"].as_i64().unwrap() > 0);
+    assert!(json["index_age_seconds"].as_u64().is_some());
 
     let _ = fs::remove_file(path);
   }

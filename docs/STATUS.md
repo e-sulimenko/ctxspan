@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#22 MCP UX**
+**Фаза:** v0.3.1 checklist complete; **v0.4 не начинать**
 
 ---
 
@@ -217,6 +217,14 @@ Ground truth (источники):
 | Combined | 2 | 0 | 0 | **100%** | **100%** |
 
 Не URL-matching: typescript-core CALLS `fn:…#RegisterForm` → `fn:…#useAuth` (вызов хука, не fetch).
+
+### v0.3.1 — задача #22
+
+- [x] `stats`: `indexed_at` = MAX(file_hashes.indexed_at), `index_age_seconds` = now − indexed_at; omit если hashes пусты
+- [x] `callers` / `callees`: `confidence` с ребра CALLS (find без fake confidence)
+- [x] `find`: `fn_role` `method` / `free` для kind `fn` (последний сегмент `#` / `::`)
+- [x] MCP descriptions: возраст индекса; confidence на CALLS; short name → смотреть `fn_role`
+- [x] Unit query + E2E CLI `stats` / `callers` / `find` на rust-mini; golden v0.1/v0.2/v0.3 additive
 
 ### v0.3 — задача #1
 
@@ -435,9 +443,9 @@ _Ничего._
 | 19 | OQ-22: перемерить; нет порога → закрыть вопрос без кода B/C | ✅ закрыт без кода |
 | 20 | OSS NestJS + умеренный React | ✅ |
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | ✅ RENDERS **100%** / URL **100%** (1+1 TP, 0 FP) |
-| 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
+| 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | ✅ |
 
-**Ближайшая задача:** #22 MCP UX (`stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+Все **#1–#22** закрыты. **v0.4 не начинать.**
 
 ---
 
@@ -476,7 +484,7 @@ _Ничего._
 | TS bare IMPORTS | `pkg:name` (`pg`, `@nestjs/common`, subpath → пакет); без node_modules/version; `@/` не пакет; 0.90 |
 | MCP index в плане | После изменений графа: в плане отдельный пункт `ctxspan index .` + reload MCP + `find`/`stats`; не закрывать с «граф устарел» |
 | OSS NestJS #20 | [boyd999/starter-react-nest](https://github.com/boyd999/starter-react-nest): `route` 1 + `component` 1; clone вне git; `.ctxspan/` не в graph-ai |
-| Precision #21 | fullstack-slice изолированный index: RENDERS **100%**, URL-matching **100%** (1+1 TP, 0 FP на html/`div` и чужие route/gql). Extractor не трогали |
+| MCP UX #22 | `stats` `indexed_at`+`index_age_seconds`; callers/callees `confidence` (CALLS); find `fn_role` method/free; JSON additive |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -486,22 +494,23 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#21 Precision RENDERS / URL-matching** на fullstack-slice
-  - изолированный `index` fixture: **42** nodes / **54** edges; golden `v0.3-fullstack.json` OK
-  - RENDERS **100%** (1 TP RegisterForm→UserCard, 0 FP на `div`); URL-matching **100%** (1 TP fetch POST `/api/users`, 0 FP)
-  - extractor и fixture не меняли; ближайшая **#22** MCP UX
+- v0.3.1 **#22 MCP UX** — последний пункт фазы
+  - `stats`: `indexed_at` + `index_age_seconds` (MAX file_hashes; omit если пусто)
+  - `callers`/`callees`: `confidence` с CALLS; find без fake confidence
+  - `find`: `fn_role` `method` / `free` для `fn`
+  - чеклист **#1–#22** закрыт; **v0.4 не начинать**
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
 | **Использован** | да |
-| **Этап** | оба (план: `stats`; после замера fixture — `index .` graph-ai + `find`/`callees`/`neighbors`/`references`) |
-| **Index** | extractor не менялся. Сначала index fullstack-slice (замер), затем `index .` graph-ai (**1344** / **2628**) — восстановить граф после замера |
-| **Tools** | MCP `stats`; `find RegisterForm` / `UserCard`; `callees` RegisterForm; `neighbors` RENDERS; `references` UserCard. Precision на fixture — CLI + sqlite3 (MCP смотрит на graph-ai) |
-| **Оценка** | частично |
-| **Улучшить** | (1) Нет tool «все рёбра kind=RENDERS / extractor=http-client» — precision = sqlite3. (2) MCP нельзя направить на изолированный `.ctxspan/` fixture. (3) В graph-ai `route:POST /api/users` коллизия data-slice Axum vs fullstack Express: `callees` RegisterForm показывает path `fixtures/data-slice/src/main.rs`. |
-| **Рекомендации** | (1) `stats` / query: список рёбер по kind+extractor для precision. (2) `--graph` / другой корень MCP. (3) #22: `callees` без confidence; `find` component и fn с одним именем. Prefix/proxy URL (`/api/health` ≠ `/health`) — не этот slice. |
+| **Этап** | оба |
+| **Index** | `cargo run -p ctxspan -- index .` → **1350** nodes / **2544** edges |
+| **Tools** | MCP `stats`; `find GraphStore.stats` / `last_fn_segment`; `callers last_fn_segment`. Новые поля (`indexed_at`, `fn_role`, `confidence`) — CLI сразу; MCP process ещё старый (нужен reload) |
+| **Оценка** | удовлетворительно |
+| **Улучшить** | чеклист закрыт |
+| **Рекомендации** | чеклист закрыт |
 
 ---
 
@@ -509,6 +518,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #22: MCP UX stats age / callers confidence / find fn_role; чеклист #1–#22 закрыт; v0.4 не начинать |
 | 2026-08-28 | v0.3.1 #21: Precision fullstack-slice RENDERS 100% / URL 100% (1+1 TP, 0 FP); ближайшая #22 MCP UX |
 | 2026-08-28 | v0.3.1 #20: OSS boyd999/starter-react-nest — route 1, component 1; ближайшая #21 Precision |
 | 2026-08-28 | v0.3.1 #19: OQ-22 закрыт/отложен без кода A/B/C; graph-ai 2419 edges, serve 14 ms; ближайшая #20 OSS NestJS |
