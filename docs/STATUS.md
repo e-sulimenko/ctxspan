@@ -3,9 +3,9 @@
 > **Живой документ.** Обновлять в конце каждой сессии разработки (человеком или агентом).  
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
-**Обновлено:** 2026-08-17  
+**Обновлено:** 2026-08-18  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#8 TS method CALLS**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#9 tsconfig paths**
 
 ---
 
@@ -83,6 +83,13 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] Unique `recv.m()` / `Type::method` → CALLS на `fn:…::Type.method` (confidence 0.85)
 - [x] Два типа с одним именем метода → нет ребра; free path / `std::mem::drop` без регрессии
 - [x] Golden `negative_method` → `S.m`; `v0.1-rust.json` exit 0
+
+### v0.3.1 — задача #8
+
+- [x] Unique `obj.foo()` / `this.foo()` / `obj?.foo()` → CALLS на `fn:file#Class.method` (confidence 0.85)
+- [x] `User.save()`: сначала unique `#User.save`, иначе unique `.save`; два класса с `foo` → нет ребра
+- [x] Free `helper()` / import без регрессии; subscript/computed — пропуск
+- [x] Unit unique/optional/ambiguous; `golden_fullstack` + v0.1/v0.2 regression exit 0
 
 ### v0.3 — задача #1
 
@@ -287,7 +294,7 @@ _Ничего._
 | 5 | N-10: `drop()` не CALLS на `impl Drop` | ✅ |
 | 6 | Rust NODE_IDS: `fn` из `impl` ≠ free `fn` | ✅ |
 | 7 | Rust CALLS: method / `Type::method` (эвристика) | ✅ |
-| 8 | TS CALLS: `obj.foo()` / optional chaining | |
+| 8 | TS CALLS: `obj.foo()` / optional chaining | ✅ |
 | 9 | tsconfig `paths`: `@/…` → файл (без tsc) | |
 | 10 | Bare IMPORTS → `pkg:name` | |
 | 11 | TS EXTENDS / IMPLEMENTS | |
@@ -303,7 +310,7 @@ _Ничего._
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #8 TS CALLS `obj.foo()` / optional chaining. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #9 tsconfig `paths` (`@/…` → файл, без tsc). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -319,7 +326,7 @@ _Ничего._
 | Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust ✅ (#7) |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
 | v0.1.1 backlog | N-10 drop() ✅ #5; impl fn id ✅ #6; Rust method CALLS ✅ #7 |
-| typescript-core backlog v0.3+ | Path aliases (`@/…`), bare package `IMPORTS` (`'pg'`), TS method calls (`obj.foo()`) — через tsc / language service; см. [V0.2.md](V0.2.md) |
+| typescript-core backlog v0.3+ | Method CALLS unique-name ✅ #8; path aliases (`@/…`) #9; bare `IMPORTS` (`pkg:name`) #10; tsc — #17 если эвристик мало; см. [V0.2.md](V0.2.md) |
 | v0.2 закрыта как фаза | #1–#12 done; хвост 5% / OQ-22 не блокируют v0.3; Express HANDLES = v0.3 |
 | Scope v0.3 | [V0.3.md](V0.3.md): Express, NestJS, GraphQL, React, fetch/axios → route/gql |
 | express-routes | `app.get/post` + `router.get`; last handler identifier / `Class.method` / `wrapper(Class.method)`; mount: литерал `use` + default export Router, транзитивный join (`/v0/user/roles`) |
@@ -334,6 +341,7 @@ _Ничего._
 | N-10 drop | simple-name CALLS пропускают `fn` из `impl`; узел остаётся; free `fn drop` без регрессии |
 | Rust impl fn id | `fn:crate::mod::Type.method`; kind `fn`; trait не в id; `find drop` → `%.drop` |
 | Rust method CALLS | unique `.m` / `Type::method` на `impl_fn_ids`; неоднозначно → нет ребра; 0.85 |
+| TS method CALLS | unique `obj.foo()` / `obj?.foo()` / `User.save()` на `fn:file#Class.method`; free `#foo` не в unique `.foo`; неоднозначно → нет ребра; 0.85 |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -343,10 +351,10 @@ _Ничего._
 
 **Дата:** 2026-08-18
 
-- v0.3.1 **#7 Rust method CALLS**
-  - unique `S.m()` / `S::m()` → `fn:…::S.m`; два `fn m` → нет ребра
-  - golden `negative_method` → `S.m`
-  - dogfood: поле **Рекомендации**; MCP перепроверён (граф до #6/#7); UX → **#22**; ближайшая **#8**
+- v0.3.1 **#8 TS method CALLS**
+  - unique `u.save()` / `this.save()` / `u?.save()` / `User.save()` → `fn:…#User.save`; два `foo` → нет ребра
+  - free `helper()` без регрессии; golden fullstack + v0.1/v0.2 exit 0
+  - ближайшая **#9 tsconfig paths**
 
 ### Dogfooding ctxspan
 
@@ -354,11 +362,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | MCP-граф до #7 (без method CALLS в индексе) |
-| **Tools** | `find(parse_callee)` → rust `calls::parse_callee`; `callers` → `resolve_call_target`; `find(resolve_call_target)` → rust+ts; `callers(resolve_call_target)` → `walk_function_body` |
-| **Оценка** | удовлетворительно |
-| **Улучшить** | перепроверил MCP 2026-08-18: `find S.m` и `fn:rust_mini::S.m` — пусто; `find m` → **`fn:rust_mini::m`** (id до #6); `callees(negative_method)` / `callers(m)` — **[]** (нет CALLS #7). `stats` 1216/2011, возраста индекса нет |
-| **Рекомендации** | (1) `stats`: возраст индекса / warning если граф старше файлов. (2) `callers`/`callees`: `confidence` в ответе (эвристика 0.85 vs path 0.95). (3) `find` явно `Type.method` vs free `fn`. → **v0.3.1 #22** / [N-9](OPEN_QUESTIONS.md#n-9-mcp-agent-ux-post-v01) |
+| **Index** | MCP-граф до #7 (без TS method CALLS в индексе); `stats` 1216/2011 |
+| **Tools** | `find(fn:ctxspan-extract-ts::calls::resolve_call_target)`; `callers` → `walk_function_body`; `stats` |
+| **Оценка** | частично |
+| **Улучшить** | `find` нашёл TS `resolve_call_target` (до #8: `member_expression => None`). Новых `unique_class_method` в графе нет — индекс не обновлён. `stats` без возраста, нельзя понять, что граф старше кода |
+| **Рекомендации** | (1) `stats`: возраст индекса / warning если граф старше файлов. (2) `callers`/`callees`: `confidence` в ответе (unique method 0.85 vs same-mod 0.90). (3) `find` явно `Class.method` vs free `fn`. → **v0.3.1 #22** / [N-9](OPEN_QUESTIONS.md#n-9-mcp-agent-ux-post-v01) |
 
 ---
 
@@ -366,6 +374,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-18 | v0.3.1 #8: unique TS method CALLS + optional chaining; dogfood Рекомендации |
 | 2026-08-18 | v0.3.1 #22: MCP UX stats age / callers confidence / find Type.method (dogfood) |
 | 2026-08-18 | v0.3.1 #7: unique Rust method CALLS; dogfood Рекомендации |
 | 2026-08-18 | v0.3.1 #6: impl fn id `Type.method`, golden `S.m` |

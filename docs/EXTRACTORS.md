@@ -30,7 +30,7 @@ trait Extractor {
 - CALLS (прямой вызов `foo()`) — 0.85–0.95
 - CALLS через trait / макрос — 0.3–0.6 или пропуск
 
-**Ограничения:** `macro_rules!`, `include!`, trait objects, `dyn`, async trait. Simple-name CALLS не на `fn` из `impl` (N-10). Impl-метод: `fn:crate::mod::Type.method`. Method / UFCS CALLS — unique-name на `Type.method` (неоднозначно → нет ребра). TS method CALLS — #8.
+**Ограничения:** `macro_rules!`, `include!`, trait objects, `dyn`, async trait. Simple-name CALLS не на `fn` из `impl` (N-10). Impl-метод: `fn:crate::mod::Type.method`. Method / UFCS CALLS — unique-name на `Type.method` (неоднозначно → нет ребра).
 
 ---
 
@@ -44,9 +44,9 @@ trait Extractor {
 
 **Уверенность:** ниже Rust из‑за dynamic import, `require()`, barrel exports.
 
-**Ограничения v0.2:** только relative IMPORTS; bare package imports и path aliases — без рёбер; method calls в CALLS — пропуск.
+**Ограничения:** только relative IMPORTS; bare package imports и path aliases — без рёбер. Method CALLS: unique-name на `fn:file#Class.method` (`obj.foo()` / `obj?.foo()` / `User.save()`, confidence 0.85); неоднозначно → нет ребра; free `fn:file#foo` в unique `.foo` не участвует. Subscript / computed — пропуск.
 
-**Backlog v0.3+:** tsc / language service — path aliases (`@/components`), bare package IMPORTS (`'pg'`), TS method calls (`obj.foo()`); EXTENDS/IMPLEMENTS.
+**Backlog v0.3.1:** path aliases (`@/…`) — #9; bare IMPORTS `pkg:name` — #10; EXTENDS/IMPLEMENTS — #11. tsc / language service — #17, если эвристик мало.
 
 ---
 

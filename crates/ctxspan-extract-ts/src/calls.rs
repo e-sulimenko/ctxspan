@@ -197,9 +197,92 @@ fn resolve_call_target(
 ) -> Option<(String, f32)> {
   match node.kind() {
     "identifier" => resolve_simple_name(&node_text(node, source), file_path, mod_node_id, index),
-    "member_expression" => None,
+    "member_expression" | "optional_chain" => resolve_method_call(node, source, index),
     _ => None,
   }
+}
+
+fn resolve_method_call(node: TsNode, source: &str, index: &CallIndex) -> Option<(String, f32)> {
+  let method = member_property_name(node, source)?;
+  if let Some(ty) = member_object_identifier(node, source) {
+    if let Some(hit) = unique_class_type_method(index, &ty, &method) {
+      return Some(hit);
+    }
+  }
+  unique_class_method(index, &method)
+}
+
+fn member_property_name(node: TsNode, source: &str) -> Option<String> {
+  if let Some(name) = property_name_from_field(node, source) {
+    return Some(name);
+  }
+  for i in 0..node.named_child_count() {
+    let child = node.named_child(i).unwrap();
+    if child.kind() == "optional_chain" {
+      if let Some(name) = property_name_from_field(child, source) {
+        return Some(name);
+      }
+    }
+  }
+  None
+}
+
+fn property_name_from_field(node: TsNode, source: &str) -> Option<String> {
+  let prop = node.child_by_field_name("property")?;
+  match prop.kind() {
+    "property_identifier" | "private_property_identifier" | "identifier" => {
+      let name = node_text(prop, source);
+      if name.is_empty() {
+        None
+      } else {
+        Some(name)
+      }
+    }
+    _ => None,
+  }
+}
+
+fn member_object_identifier(node: TsNode, source: &str) -> Option<String> {
+  let object = node.child_by_field_name("object")?;
+  if object.kind() != "identifier" {
+    return None;
+  }
+  let name = node_text(object, source);
+  if name.is_empty() {
+    None
+  } else {
+    Some(name)
+  }
+}
+
+fn unique_class_type_method(index: &CallIndex, ty: &str, method: &str) -> Option<(String, f32)> {
+  let qual = format!("{ty}.{method}");
+  let hits: Vec<&String> = index
+    .known_fn_ids
+    .iter()
+    .filter(|id| id.rsplit('#').next() == Some(qual.as_str()))
+    .collect();
+  match hits.len() {
+    1 => Some((hits[0].clone(), CONFIDENCE_IMPORT)),
+    _ => None,
+  }
+}
+
+fn unique_class_method(index: &CallIndex, method: &str) -> Option<(String, f32)> {
+  let hits: Vec<&String> = index
+    .known_fn_ids
+    .iter()
+    .filter(|id| class_method_name(id) == Some(method))
+    .collect();
+  match hits.len() {
+    1 => Some((hits[0].clone(), CONFIDENCE_IMPORT)),
+    _ => None,
+  }
+}
+
+fn class_method_name(fn_id: &str) -> Option<&str> {
+  let after_hash = fn_id.rsplit('#').next()?;
+  after_hash.rsplit_once('.').map(|(_, method)| method)
 }
 
 fn resolve_simple_name(

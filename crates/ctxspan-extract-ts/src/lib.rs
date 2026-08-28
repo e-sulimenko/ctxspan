@@ -279,6 +279,73 @@ mod tests {
   }
 
   #[test]
+  fn unique_method_call_resolves() {
+    let result = extract_repo(&[(
+      "src/User.ts",
+      "export class User {\n  save() {}\n  persist() { this.save(); }\n}\nfunction a(u) { u.save(); }",
+    )]);
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:src/User.ts#User.save"));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "CALLS" && e.src == "fn:src/User.ts#a" && e.dst == "fn:src/User.ts#User.save"
+    }));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "CALLS"
+        && e.src == "fn:src/User.ts#User.persist"
+        && e.dst == "fn:src/User.ts#User.save"
+    }));
+  }
+
+  #[test]
+  fn unique_optional_chain_method_call_resolves() {
+    let result = extract_repo(&[(
+      "src/User.ts",
+      "export class User { save() {} }\nfunction a(u) { u?.save(); }",
+    )]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "CALLS" && e.src == "fn:src/User.ts#a" && e.dst == "fn:src/User.ts#User.save"
+    }));
+  }
+
+  #[test]
+  fn unique_type_method_call_resolves() {
+    let result = extract_repo(&[(
+      "src/User.ts",
+      "export class User { save() {} }\nfunction a() { User.save(); }",
+    )]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "CALLS" && e.src == "fn:src/User.ts#a" && e.dst == "fn:src/User.ts#User.save"
+    }));
+  }
+
+  #[test]
+  fn ambiguous_method_name_creates_no_edge() {
+    let result = extract_repo(&[(
+      "src/a.ts",
+      "class A { foo() {} }\nclass B { foo() {} }\nfunction a(x) { x.foo(); }",
+    )]);
+    assert!(!result.edges.iter().any(|e| e.kind == "CALLS"));
+  }
+
+  #[test]
+  fn free_fn_calls_still_resolve_with_class_method() {
+    let result = extract_repo(&[(
+      "src/a.ts",
+      "class User { save() {} }\nfunction helper() {}\nfunction a() { helper(); }",
+    )]);
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "CALLS" && e.src == "fn:src/a.ts#a" && e.dst == "fn:src/a.ts#helper" }));
+    assert!(!result
+      .edges
+      .iter()
+      .any(|e| e.kind == "CALLS" && e.dst == "fn:src/a.ts#User.save"));
+  }
+
+  #[test]
   fn default_export() {
     let result = extract_repo(&[("src/App.ts", "export default () => {}")]);
     assert!(result.nodes.iter().any(|n| n.id == "fn:src/App.ts#default"));
