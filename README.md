@@ -124,7 +124,7 @@ Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 |-----------|----------------|
 | rust-core | Rust `mod` / `fn` / `struct`, IMPORTS, CALLS |
 | axum-routes | `route:METHOD path` → HANDLES → fn |
-| typescript-core | TS/JS `mod` / `fn` / `class` / `pkg`, relative + `tsconfig` `paths` + bare IMPORTS, CALLS |
+| typescript-core | TS/JS `mod` / `fn` / `class` / `pkg`, relative + `tsconfig` `paths` + bare IMPORTS, CALLS, EXTENDS/IMPLEMENTS |
 | sql-migrations | `migration` / `table` / `column` from `CREATE TABLE` / `ALTER TABLE ADD COLUMN` |
 | pg-queries | fn → READS/WRITES from SQL string literals (`query("…")` / `.query("…")` in TS/JS and `.rs`) |
 | mongodb-queries | `collection:*`, READS/WRITES |
@@ -138,6 +138,7 @@ Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 ## Limitations
 
 - **CALLS** — Rust: free fn, import/path, unique method/`Type::method` → `Type.method`; macros skipped. TS: free/import (relative + `tsconfig` `paths` + bare `pkg:name`) + unique `obj.foo()` / `obj?.foo()` / `User.save()` → `Class.method`; ambiguous skipped.
+- **EXTENDS / IMPLEMENTS** — TS `class A extends B` / `implements B` → unique seed `class:` (same file, else exactly one `#B`); `interface` is not a kind; `React.Component` / qualified names skipped.
 - **Express** — `app.use('/prefix', router)` / `router.use` склеивает литеральный prefix с `router.get` (default export + relative import). Anonymous last handler, `use(fn)` без path, named re-export Router — skipped.
 - **http-client** — string literal URL only; template strings and OpenAPI-generated clients are skipped.
 - **sqlx macros** (`sqlx::query!`) — v0.4+; SQL **literals** in `.rs` / `.ts` are indexed.

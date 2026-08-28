@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#11 TS EXTENDS/IMPLEMENTS**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#12 Nest setGlobalPrefix(identifier)**
 
 ---
 
@@ -102,6 +102,13 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] Bare `'pg'` / `'@nestjs/common'` / `'lodash/fp'` → `pkg:name` + IMPORTS с `mod:`
 - [x] Без `node_modules` / version / `fn` из пакета; `@/` без mapping — не пакет
 - [x] Fixture `import pg from 'pg'`; golden **`v0.3.1-pkg.json`**; unit + E2E; v0.1/v0.2/fullstack exit 0
+
+### v0.3.1 — задача #11
+
+- [x] `class Admin extends User` → EXTENDS на unique `class:` (same-file, иначе ровно один `#Name`); confidence 0.90
+- [x] `implements User` (class в seed) → IMPLEMENTS; `IFoo` без class / два `User` / `React.Component` — нет ребра
+- [x] Второй проход после всех class; `neighbors` default kinds + EXTENDS; kind `interface` нет
+- [x] Unit same-file / cross-file / ambiguous / implements / Component; `golden_fullstack` + v0.1/v0.2 + `v0.3.1-pkg` exit 0
 
 ### v0.3 — задача #1
 
@@ -309,7 +316,7 @@ _Ничего._
 | 8 | TS CALLS: `obj.foo()` / optional chaining | ✅ |
 | 9 | tsconfig `paths`: `@/…` → файл (без tsc) | ✅ |
 | 10 | Bare IMPORTS → `pkg:name` | ✅ |
-| 11 | TS EXTENDS / IMPLEMENTS | |
+| 11 | TS EXTENDS / IMPLEMENTS | ✅ |
 | 12 | Nest `setGlobalPrefix(идентификатор)` если литерал рядом | |
 | 13 | GraphQL: Apollo `resolvers` map + `@Subscription` | |
 | 14 | React: `React.lazy`, `component={Cmp}` | |
@@ -322,7 +329,7 @@ _Ничего._
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #11 TS EXTENDS / IMPLEMENTS. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #12 Nest `setGlobalPrefix(identifier)`. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -338,7 +345,8 @@ _Ничего._
 | Extractors v0.2 | ts (#4), sql (#2–5), mongo (#5), env (#6); Axum HANDLES в rust ✅ (#7) |
 | Killer question | blast_radius на column/collection — [SCENARIOS §4](SCENARIOS.md) |
 | v0.1.1 backlog | N-10 drop() ✅ #5; impl fn id ✅ #6; Rust method CALLS ✅ #7 |
-| typescript-core backlog v0.3+ | Method CALLS unique-name ✅ #8; path aliases (`@/…`) ✅ #9; bare `IMPORTS` `pkg:name` ✅ #10; tsc — #17 если эвристик мало; см. [V0.2.md](V0.2.md) |
+| typescript-core backlog v0.3+ | Method CALLS unique-name ✅ #8; path aliases (`@/…`) ✅ #9; bare `IMPORTS` `pkg:name` ✅ #10; EXTENDS/IMPLEMENTS unique class ✅ #11; tsc — #17 если эвристик мало; см. [V0.2.md](V0.2.md) |
+| TS EXTENDS | потомок → предок; unique `class:` в seed; `interface` не kind; `React.Component` / member — пропуск; 0.90 |
 | v0.2 закрыта как фаза | #1–#12 done; хвост 5% / OQ-22 не блокируют v0.3; Express HANDLES = v0.3 |
 | Scope v0.3 | [V0.3.md](V0.3.md): Express, NestJS, GraphQL, React, fetch/axios → route/gql |
 | express-routes | `app.get/post` + `router.get`; last handler identifier / `Class.method` / `wrapper(Class.method)`; mount: литерал `use` + default export Router, транзитивный join (`/v0/user/roles`) |
@@ -356,6 +364,7 @@ _Ничего._
 | TS method CALLS | unique `obj.foo()` / `obj?.foo()` / `User.save()` на `fn:file#Class.method`; free `#foo` не в unique `.foo`; неоднозначно → нет ребра; 0.85 |
 | TS path aliases | nearest `tsconfig.json` `paths`+`baseUrl`; JSONC; relative `extends`; id = реальный файл |
 | TS bare IMPORTS | `pkg:name` (`pg`, `@nestjs/common`, subpath → пакет); без node_modules/version; `@/` не пакет; 0.90 |
+| MCP index в плане | После изменений графа: в плане отдельный пункт `ctxspan index .` + reload MCP + `find`/`stats`; не закрывать с «граф устарел» |
 
 Решения v0.1 — см. предыдущие записи STATUS / [V0.1.md](V0.1.md).
 
@@ -365,10 +374,10 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#10 Bare IMPORTS `pkg:name`**
-  - `'pg'` / `'@nestjs/common'` / `'lodash/fp'` → `pkg:…` + IMPORTS; `@/` без mapping — не пакет
-  - golden `v0.3.1-pkg.json`; data-slice `import pg from 'pg'`
-  - ближайшая **#11 TS EXTENDS/IMPLEMENTS**
+- v0.3.1 **#11 TS EXTENDS / IMPLEMENTS**
+  - unique `class:` → EXTENDS/IMPLEMENTS; `interface` не kind; `React.Component` — пропуск
+  - `neighbors` default + EXTENDS; index 1298/2210; в graph-ai нет TS `class extends`
+  - ближайшая **#12 Nest setGlobalPrefix(identifier)**
 
 ### Dogfooding ctxspan
 
@@ -376,11 +385,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | MCP-граф без `pkg` (индекс до #10); `stats` 1266/2109, возраста нет |
-| **Tools** | `find(fn:ctxspan-extract-ts::imports::push_import_edges)`; `callers` → `collect_imports`; `stats` |
-| **Оценка** | частично |
-| **Улучшить** | `find` видит старый `push_import_edges` (return на alias miss). `pkg:pg` в MCP нет — граф не переиндексирован. `stats` без kind `pkg` и без возраста |
-| **Рекомендации** | (1) `stats`: возраст индекса / warning если граф старше файлов. (2) `callers`/`callees`: `confidence`. (3) `find`/`stats` явно kind `pkg` рядом с `fn`/`component`. → **v0.3.1 #22** |
+| **Index** | `ctxspan index .` → 1298 узлов / 2210 рёбер; MCP `stats` совпал с CLI после index; EXTENDS в этом репо нет (`class` 2) |
+| **Tools** | `find(push_class)` → `fn:…::symbols::push_class`; `callers` → `walk_node`, `walk_export`; `find(extract_heritage)` → `heritage::extract_heritage`; `callers` → `TypeScriptExtractor.extract`; `stats` |
+| **Оценка** | удовлетворительно |
+| **Улучшить** | `stats` не показывает EXTENDS/IMPLEMENTS при count=0 — по stats не видно, что extractor подключён. В graph-ai нет TS `class extends`, `neighbors` по heritage на себе не проверить |
+| **Рекомендации** | (1) `stats`: возраст индекса / warning если граф старше файлов. (2) `callers`/`callees`: `confidence`. (3) `stats`: нулевые kind из default edge list (EXTENDS=0), чтобы отличить «не извлекали» от «в репо нет наследования». → **v0.3.1 #22** |
 
 ---
 
@@ -388,6 +397,8 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #11: TS class EXTENDS/IMPLEMENTS на unique `class:`; neighbors + EXTENDS |
+| 2026-08-28 | Правило: план всегда включает `index` + reload MCP, если менялся граф |
 | 2026-08-28 | v0.3.1 #10: bare IMPORTS `pkg:name`; golden v0.3.1-pkg.json |
 | 2026-08-28 | v0.3.1 #9: tsconfig paths aliases → IMPORTS; dogfood Рекомендации |
 | 2026-08-18 | v0.3.1 #8: unique TS method CALLS + optional chaining; dogfood Рекомендации |

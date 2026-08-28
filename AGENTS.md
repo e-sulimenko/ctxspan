@@ -100,6 +100,7 @@ cargo run -p ctxspan -- serve   # MCP stdio
 8. **Тесты** — unit в crate **+** E2E в `crates/ctxspan/tests/` при изменении index/CLI/extractors; golden JSON при новых узлах/рёбрах. См. [docs/DEV.md § Тестирование](docs/DEV.md#тестирование).
 9. **Язык общения с пользователем** — русский, если он пишет по-русски.
 10. **Dogfooding ctxspan** — в конце сессии отчитаться об MCP: [DEV.md § Dogfooding](docs/DEV.md#dogfooding-ctxspan-mcp). Обязательно поля **Улучшить** (эта задача) и **Рекомендации** (чего хотелось бы от продукта, чего ещё нет).
+11. **MCP актуален** — если задача меняет граф (extractor, ids, index, CALLS/IMPORTS): **в плане всегда отдельный пункт** — `cargo run -p ctxspan -- index .`, затем reload MCP в Cursor, проверка `find`/`stats`. Не оставлять «граф устарел» как итог сессии, если index можно прогнать.
 
 ---
 
@@ -121,4 +122,5 @@ cargo run -p ctxspan -- serve   # MCP stdio
 
 1. Обновить **docs/STATUS.md** (сделано / в работе / дальше / блокеры / последняя сессия / **dogfooding ctxspan**).
 2. Если менялся scope — **docs/V0.3.1.md** (или V0.3.md / V0.2.md / V0.1.md для регрессий) или roadmap.
-3. Не полагаться на историю чата — только git и markdown.
+3. Если менялся граф — `ctxspan index .` и напомнить пользователю reload MCP (правило 11).
+4. Не полагаться на историю чата — только git и markdown.

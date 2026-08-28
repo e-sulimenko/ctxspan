@@ -76,6 +76,8 @@ Path aliases (`@/util`) резолвятся **при индексации** в 
 
 Bare package (`import … from 'pg'`, `'lodash/fp'`, `'@nestjs/common'`): узел `pkg:<name>` (без version, без `node_modules`). Subpath → имя пакета (`lodash/fp` → `pkg:lodash`). Specifier `@/` без mapping — не пакет.
 
+**Heritage (v0.3.1):** `class Admin extends User` → `class:file#Admin -[EXTENDS]-> class:file#User`, если цель — unique `class:` в seed (сначала тот же файл, иначе ровно один `#User`). `implements User` при unique class → `IMPLEMENTS`. Kind `interface` нет: `implements IFoo` без class `IFoo` — нет ребра. `extends React.Component` / `foo.Bar` — пропуск. Направление: потомок → предок.
+
 ---
 
 ## React (v0.3)
@@ -197,6 +199,13 @@ column:public.users.user_id <-[WRITES]- fn:server::save_user
 | `CALLS` | fn/component → route или gql | `fetch('/api/users')` / `axios.post` при совпадении с seed |
 
 `HANDLES` и `CALLS` уже есть в v0.1–v0.2; в v0.3 те же строки, новые концы рёбер.
+
+### Рёбра v0.3.1 (TS class)
+
+| kind | Направление | Пример |
+|------|-------------|--------|
+| `EXTENDS` | class → class | `class:src/Admin.ts#Admin -[EXTENDS]-> class:src/User.ts#User` |
+| `IMPLEMENTS` | class → class | только если цель — unique `class:` в seed; `interface` не узел |
 
 ---
 

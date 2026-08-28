@@ -44,9 +44,9 @@ trait Extractor {
 
 **Уверенность:** ниже Rust из‑за dynamic import, `require()`, barrel exports.
 
-**Ограничения:** relative IMPORTS, `tsconfig` `paths` (+ `baseUrl`, JSONC, relative `extends`), bare IMPORTS → `pkg:name` (без `node_modules` / version / `fn` из пакета). Method CALLS: unique-name на `fn:file#Class.method` (`obj.foo()` / `obj?.foo()` / `User.save()`, confidence 0.85); неоднозначно → нет ребра; free `fn:file#foo` в unique `.foo` не участвует. Subscript / computed — пропуск. `tsconfig.app.json` без `extends` из `tsconfig.json` — пропуск. `require()` / dynamic `import()` — пропуск.
+**Ограничения:** relative IMPORTS, `tsconfig` `paths` (+ `baseUrl`, JSONC, relative `extends`), bare IMPORTS → `pkg:name` (без `node_modules` / version / `fn` из пакета). Method CALLS: unique-name на `fn:file#Class.method` (`obj.foo()` / `obj?.foo()` / `User.save()`, confidence 0.85); неоднозначно → нет ребра; free `fn:file#foo` в unique `.foo` не участвует. Subscript / computed — пропуск. EXTENDS/IMPLEMENTS: unique `class:` в seed (same-file, иначе ровно один `#Name`), confidence 0.90; `interface` не kind; `React.Component` / member / qualified — пропуск. `tsconfig.app.json` без `extends` из `tsconfig.json` — пропуск. `require()` / dynamic `import()` — пропуск.
 
-**Backlog v0.3.1:** EXTENDS/IMPLEMENTS — #11. tsc / language service — #17, если эвристик мало.
+**Backlog v0.3.1:** tsc / language service — #17, если эвристик мало.
 
 ---
 

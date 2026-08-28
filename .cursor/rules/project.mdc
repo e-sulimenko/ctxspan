@@ -31,8 +31,9 @@ Scope текущей версии: [docs/V0.3.1.md](../../docs/V0.3.1.md).
 | HTTP route → handler → data | `route_to_data` |
 | Размер графа | `stats` |
 
-Предпочитай ctxspan вместо grep для **CALLS** и **IMPORTS**. Не заменяет чтение исходников — дополняет.  
-После `ctxspan index` перезагрузи MCP в Cursor. Подключение: [CONFIG.md](../../docs/CONFIG.md) § MCP.
+Предпочитай ctxspan вместо grep для **CALLS** и **IMPORTS**. Не заменяет чтение исходников — дополняет.
+
+Если задача меняет граф (extractor, ids, index): **в плане всегда пункт** `cargo run -p ctxspan -- index .`, затем reload MCP в Cursor и проверка `find`/`stats`. Подключение: [CONFIG.md](../../docs/CONFIG.md) § MCP.
 
 ### Отчёт об использовании (обязательно)
 

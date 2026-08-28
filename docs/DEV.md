@@ -27,17 +27,20 @@
 2. Взять одну задачу из STATUS → «Дальше»
 3. Реализовать минимальный diff
 4. cargo test / ctxspan check (когда есть)
-5. Обновить STATUS.md (включая **Dogfooding ctxspan**)
-6. Коммит — только по запросу пользователя
+5. Если менялся граф: **`cargo run -p ctxspan -- index .`** + reload MCP в Cursor; проверить `find`/`stats`
+6. Обновить STATUS.md (включая **Dogfooding ctxspan**)
+7. Коммит — только по запросу пользователя
 ```
 
 ### Dogfooding ctxspan (MCP)
 
 При разработке graph-ai агент **должен** фиксировать, использовал ли продукт на себе (MCP-сервер **ctxspan**). Это не блокер merge, но обязательная обратная связь для улучшения tools и графа.
 
+**План:** если задача меняет граф (extractor / ids / index / рёбра), в плане **всегда** отдельный todo: `index .` → reload MCP → `find`/`stats` на новый узел/ребро. Не закрывать задачу с «MCP-граф устарел», если index можно прогнать в этой сессии.
+
 **Когда пробовать MCP:** навигация по Rust-коду репозитория (кто вызывает `indexer::run`, цепочка `Extractor` → `GraphStore`), impact перед рефакторингом, проверка `stats` после `index`.
 
-**Когда можно не использовать:** greenfield вне индекса (новый парсер TS/SQL с нуля), MCP не подключён / `needsAuth`, граф устарел (`ctxspan index` не делали).
+**Когда можно не использовать:** MCP не подключён / `needsAuth`; задача вне графа (только docs без кода). «Граф устарел» — не отговорка: сначала index.
 
 В **[STATUS.md](STATUS.md)** после каждой сессии — подраздел **«Dogfooding ctxspan»** (шаблон в файле). В чате пользователю — тот же краткий отчёт, если спрашивают про план или ход работы.
 
@@ -197,6 +200,7 @@ Fixture индексируется по **абсолютному пути**; `gr
 2. E2E: `golden*.rs` или расширить `regression.rs` — `init` → `index` → `check`.
 3. Новый сценарий → новый/обновлённый JSON в `fixtures/golden/`.
 4. `cargo test -p ctxspan` (параллельно ок) и `cargo test --workspace`.
+5. Workspace: `cargo run -p ctxspan -- index .` + reload MCP; `find`/`stats` на новое.
 
 ### Ручная проверка
 

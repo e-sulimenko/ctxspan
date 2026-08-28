@@ -290,6 +290,7 @@ fn default_edge_kind_labels() -> Vec<String> {
     "IMPORTS".to_owned(),
     "REFERENCES".to_owned(),
     "IMPLEMENTS".to_owned(),
+    "EXTENDS".to_owned(),
   ]
 }
 

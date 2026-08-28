@@ -1,4 +1,5 @@
 mod calls;
+mod heritage;
 mod http_client;
 mod ids;
 mod imports;
@@ -15,6 +16,7 @@ use anyhow::{Context, Result};
 use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
 
 use crate::calls::{extract_calls, CallIndex};
+use crate::heritage::extract_heritage;
 use crate::ids::{file_id, mod_id_from_file_path};
 use crate::imports::extract_imports;
 use crate::parse::parse_source;
@@ -112,8 +114,12 @@ impl Extractor for TypeScriptExtractor {
         fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
-      let mod_node_id = mod_id_from_file_path(&file_path);
 
+      for edge in extract_heritage(&source, &tree, &file_path, &known_ids) {
+        push_edge(&mut edges, edge);
+      }
+
+      let mod_node_id = mod_id_from_file_path(&file_path);
       let imports = extract_imports(
         &source,
         &tree,
@@ -519,5 +525,81 @@ mod tests {
       .nodes
       .iter()
       .any(|n| n.id == "fn:src/User.ts#User.save"));
+  }
+
+  #[test]
+  fn class_extends_same_file() {
+    let result = extract_repo(&[(
+      "src/User.ts",
+      "export class User {}\nexport class Admin extends User {}",
+    )]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "EXTENDS" && e.src == "class:src/User.ts#Admin" && e.dst == "class:src/User.ts#User"
+    }));
+  }
+
+  #[test]
+  fn class_extends_same_file_js() {
+    let result = extract_repo(&[(
+      "src/User.js",
+      "export class User {}\nexport class Admin extends User {}",
+    )]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "EXTENDS" && e.src == "class:src/User.js#Admin" && e.dst == "class:src/User.js#User"
+    }));
+  }
+
+  #[test]
+  fn class_extends_cross_file() {
+    let result = extract_repo(&[
+      ("src/User.ts", "export class User {}"),
+      ("src/Admin.ts", "export class Admin extends User {}"),
+    ]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "EXTENDS"
+        && e.src == "class:src/Admin.ts#Admin"
+        && e.dst == "class:src/User.ts#User"
+    }));
+  }
+
+  #[test]
+  fn ambiguous_class_extends_creates_no_edge() {
+    let result = extract_repo(&[
+      ("src/a.ts", "export class User {}"),
+      ("src/b.ts", "export class User {}"),
+      ("src/Admin.ts", "export class Admin extends User {}"),
+    ]);
+    assert!(!result
+      .edges
+      .iter()
+      .any(|e| e.kind == "EXTENDS" && e.src == "class:src/Admin.ts#Admin"));
+  }
+
+  #[test]
+  fn class_implements_seed_class() {
+    let result = extract_repo(&[(
+      "src/User.ts",
+      "export class User {}\nexport class Admin implements User {}",
+    )]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "IMPLEMENTS"
+        && e.src == "class:src/User.ts#Admin"
+        && e.dst == "class:src/User.ts#User"
+    }));
+  }
+
+  #[test]
+  fn class_implements_unknown_interface_creates_no_edge() {
+    let result = extract_repo(&[("src/a.ts", "export class Admin implements IFoo {}")]);
+    assert!(!result.edges.iter().any(|e| e.kind == "IMPLEMENTS"));
+  }
+
+  #[test]
+  fn class_extends_react_component_creates_no_edge() {
+    let result = extract_repo(&[(
+      "src/Card.ts",
+      "export class Card extends React.Component {}",
+    )]);
+    assert!(!result.edges.iter().any(|e| e.kind == "EXTENDS"));
   }
 }
