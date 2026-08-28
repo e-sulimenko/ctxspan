@@ -199,11 +199,12 @@ trait Extractor {
 - явный `<UserCard />` — 0.85
 - `{condition && <UserCard />}` / тернарный — 0.70
 - USES_HOOK custom `useXxx()` — 0.85
-- `component={UserCard}` — пропуск (не в v0.3 #5)
+- `component={UserCard}` (PascalCase identifier) — 0.85
+- `React.lazy(() => import('./UserCard'))` / `lazy(...)` из `'react'`, если binding используется как JSX-тег или `component={Card}` — 0.85
 
-**Не видит:** HOC, render props без JSX-тега, `React.lazy`, html-теги (`div`), built-in `useState` / `useEffect` / …
+**Не видит:** HOC без JSX-тега и без `component={Ident}`; render props без JSX-тега; `component={userCard}` / `component="UserCard"` / html-теги (`div`); `React.lazy(() => import('./missing'))` без компонента в модуле; built-in `useState` / `useEffect` / …
 
-Живёт в `ctxspan-extract-react` (`ReactComponentsExtractor`), после graphql. Компонент — PascalCase + JSX (class — `extends Component`); хук — `use` + заглавная.
+Живёт в `ctxspan-extract-react` (`ReactComponentsExtractor`), после graphql. Компонент — PascalCase + JSX (class — `extends Component`); хук — `use` + заглавная. Резолв RENDERS: same-file, иначе unique name; для lazy — unique (или stem) `component:` в целевом файле.
 
 ---
 

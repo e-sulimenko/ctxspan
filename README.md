@@ -132,7 +132,7 @@ Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 | express-routes | Express `app.get/post` / `router.get` → `route` + HANDLES; `app.use`/`router.use` mount prefix |
 | nestjs-routes | `@Controller` + `@Get/@Post/…` → `route` + HANDLES |
 | graphql | Nest `@Query/@Mutation/@Subscription`; Apollo `resolvers` map; `.graphql` schema → `gql` / `gql_type` + RESOLVES |
-| react-components | `component`, `hook`; RENDERS, USES_HOOK |
+| react-components | `component`, `hook`; RENDERS (`<Cmp />`, `component={Cmp}`, `React.lazy`), USES_HOOK |
 | http-client | `fetch` / `axios` literal URL → CALLS seed `route` / `gql` |
 
 ## Limitations
@@ -144,7 +144,9 @@ Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
 - **http-client** — string literal URL only; template strings and OpenAPI-generated clients are skipped.
 - **sqlx macros** (`sqlx::query!`) — v0.4+; SQL **literals** in `.rs` / `.ts` are indexed.
 - **Env** — names only, never values; `.env` is not indexed. Module-level `process.env` → `mod:`/`file:`; class method → `fn:file#Class.method`.
+- **React** — RENDERS from JSX `<UserCard />`, `component={PascalCase}`, and `React.lazy(() => import('./X'))` / `lazy` from `'react'` when the binding is used as a tag or `component={Card}`. HOC without JSX/`component={}`, lowercase/`component="…"`, html tags, missing lazy module — skipped.
 - **blast_radius** — static analysis; dynamic SQL and ORM magic may be missing.
+
 ## License
 
 Licensed under **MIT OR Apache-2.0** at your option.

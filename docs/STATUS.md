@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-28  
 **Текущая версия:** v0.3.1  
-**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#14 React.lazy / `component={Cmp}`**
+**Фаза:** v0.3.1 — закрыть долг стека до v0.4; ближайшая **#15 Invalidation 2+ hop**
 
 ---
 
@@ -121,6 +121,13 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] `@Subscription()` / `'custom'` → `gql:Subscription.*` RESOLVES; schema `type Subscription` → DEFINES
 - [x] Apollo `resolvers: { Query: { users: fn } }` и `const resolvers = …` → unique seed `fn`; arrow / `User:` / ambiguous — пропуск
 - [x] Unit + `golden_fullstack_graphql` / fullstack + v0.1/v0.2 + `v0.3.1-pkg` exit 0
+
+### v0.3.1 — задача #14
+
+- [x] `component={UserCard}` PascalCase identifier → RENDERS parent → unique `component:` (0.85)
+- [x] `React.lazy(() => import('./X'))` / `lazy` из `'react'` + `<Card />` или `component={Card}` → unique component в модуле
+- [x] lowercase / string / html / HOC без JSX/`component={}` / missing module — пропуск
+- [x] Unit + `golden_fullstack` / react + v0.1/v0.2 + `v0.3.1-pkg` exit 0
 
 ### v0.3 — задача #1
 
@@ -331,7 +338,7 @@ _Ничего._
 | 11 | TS EXTENDS / IMPLEMENTS | ✅ |
 | 12 | Nest `setGlobalPrefix(идентификатор)` если литерал рядом | ✅ |
 | 13 | GraphQL: Apollo `resolvers` map + `@Subscription` | ✅ |
-| 14 | React: `React.lazy`, `component={Cmp}` | |
+| 14 | React: `React.lazy`, `component={Cmp}` | ✅ |
 | 15 | Invalidation 2+ hop (re-export) | |
 | 16 | US-1.2: замер второго index; чинить только наш overhead | |
 | 17 | tsc / language service — только если #8–#10 мало | |
@@ -341,7 +348,7 @@ _Ничего._
 | 21 | Precision RENDERS / URL-matching на fullstack-slice (≥ 70%) | |
 | 22 | MCP UX: `stats` возраст индекса; `callers`/`callees` confidence; `find` Type.method vs free fn | |
 
-**Ближайшая задача:** #14 React.lazy / `component={Cmp}`. Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
+**Ближайшая задача:** #15 Invalidation 2+ hop (re-export). Scope: [V0.3.1.md](V0.3.1.md). v0.4 не начинать.
 
 ---
 
@@ -364,7 +371,7 @@ _Ничего._
 | express-routes | `app.get/post` + `router.get`; last handler identifier / `Class.method` / `wrapper(Class.method)`; mount: литерал `use` + default export Router, транзитивный join (`/v0/user/roles`) |
 | nestjs-routes | `@Controller` на export class; HTTP-декораторы — соседи method в class_body; handler `Class.method`; `@Query` — graphql; `setGlobalPrefix` литерал или same-file ident |
 | graphql | Nest `@Query/@Mutation/@Subscription` → RESOLVES; schema Query/Mutation/Subscription; Apollo `resolvers` map identifier → unique `fn` |
-| react-components | PascalCase+JSX → component; custom useXxx → hook; RENDERS/USES_HOOK; html/`component={}`/built-in hooks — пропуск |
+| react-components | PascalCase+JSX → component; custom useXxx → hook; RENDERS (`<Cmp />`, `component={PascalCase}`, `React.lazy`); html/lowercase/string/`HOC` без JSX — пропуск |
 | http-client | fetch/axios литерал → CALLS на seed route/gql; caller component предпочтительнее fn; шаблоны — пропуск |
 | golden fullstack | `v0.3-fullstack.json` = union слоёв + READS/WRITES; `blast_radius` колонки → RegisterForm (depth 3) |
 | Scope v0.3.1 | [V0.3.1.md](V0.3.1.md): хвост стека до v0.4; #17–#19 можно закрыть без кода; Prisma/Kafka/Next.js — нет |
@@ -386,10 +393,10 @@ _Ничего._
 
 **Дата:** 2026-08-28
 
-- v0.3.1 **#13 GraphQL Apollo map + `@Subscription`**
-  - `@Subscription` / schema `type Subscription`; Apollo `resolvers` identifier → unique `fn`
-  - index 1319/2265; в graph-ai нет Apollo/`@Subscription`
-  - ближайшая **#14 React.lazy / `component={Cmp}`**
+- v0.3.1 **#14 React.lazy / `component={Cmp}`**
+  - `component={UserCard}` и `React.lazy(() => import('./UserCard'))` + `<Card />` → RENDERS 0.85
+  - index 1335/2310; в graph-ai нет React.lazy
+  - ближайшая **#15 Invalidation 2+ hop**
 
 ### Dogfooding ctxspan
 
@@ -397,11 +404,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | `ctxspan index .` → 1319 узлов / 2265 рёбер; MCP `stats` совпал с CLI; `extract_apollo_resolvers` в графе |
-| **Tools** | `find(collect_resolvers)` → `fn:…::collect_resolvers`; `callers` → `GraphqlExtractor.extract` + self; `find(extract_apollo_resolvers)`; `callers` → `extract` + self; `stats` |
+| **Index** | `ctxspan index .` → 1335 узлов / 2310 рёбер; MCP `stats` совпал с CLI; `resolve_render_target` / `jsx_component_prop_ident` в графе |
+| **Tools** | `find(resolve_render_target)` → `fn:…::resolve_render_target`; `callers` → `emit_graph`; `find(jsx_component_prop_ident)`; `find(emit_graph)`; `stats` |
 | **Оценка** | удовлетворительно |
-| **Улучшить** | `callers` снова показывает рекурсивный self-walk. В graph-ai нет Apollo, `route_to_data gql:Subscription.*` на себе не проверить |
-| **Рекомендации** | (1) `stats`: возраст индекса. (2) `callers`/`callees`: `confidence`. (3) `find`/`stats`: явно kind `gql` рядом с `route` (Subscription vs Query). → **v0.3.1 #22** |
+| **Улучшить** | В graph-ai нет `React.lazy` / `component={Cmp}`, цепочку RENDERS на себе не проверить — только unit. `find` не фильтрует kind=`component` vs `fn` одним флагом |
+| **Рекомендации** | (1) `stats`: возраст индекса. (2) `callers`/`callees`: `confidence`. (3) `find`: явный kind `component` рядом с `fn`. → **v0.3.1 #22** |
 
 ---
 
@@ -409,6 +416,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-28 | v0.3.1 #14: React.lazy / `component={Cmp}` RENDERS |
 | 2026-08-28 | v0.3.1 #13: GraphQL @Subscription + Apollo resolvers map |
 | 2026-08-28 | v0.3.1 #12: Nest setGlobalPrefix(ident) same-file string literal |
 | 2026-08-28 | v0.3.1 #11: TS class EXTENDS/IMPLEMENTS на unique `class:`; neighbors + EXTENDS |

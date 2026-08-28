@@ -1,7 +1,7 @@
 mod ids;
 mod parse;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use anyhow::{Context, Result};
@@ -10,6 +10,7 @@ use tree_sitter::Node as TsNode;
 
 use crate::ids::{
   component_id, file_id, hook_id, indexed_file_paths, resolve_module_file, resolve_relative_module,
+  strip_ts_extension,
 };
 use crate::parse::{is_ts_file, parse_source};
 
@@ -80,6 +81,7 @@ impl Extractor for ReactComponentsExtractor {
 struct FileFacts {
   file_path: String,
   imports: HashMap<String, (String, String)>,
+  lazy_bindings: HashMap<String, String>,
   components: Vec<ComponentFacts>,
   hooks: Vec<String>,
 }
@@ -87,6 +89,7 @@ struct FileFacts {
 struct ComponentFacts {
   name: String,
   jsx_tags: Vec<(String, bool)>,
+  component_props: Vec<String>,
   hook_calls: Vec<String>,
 }
 
@@ -94,10 +97,27 @@ fn collect_file(root: TsNode, source: &str, file_path: &str, indexed: &[String])
   let mut facts = FileFacts {
     file_path: file_path.to_owned(),
     imports: HashMap::new(),
+    lazy_bindings: HashMap::new(),
     components: Vec::new(),
     hooks: Vec::new(),
   };
-  collect_imports(root, source, file_path, indexed, &mut facts.imports);
+  let mut react_lazy_names = HashSet::new();
+  collect_imports(
+    root,
+    source,
+    file_path,
+    indexed,
+    &mut facts.imports,
+    &mut react_lazy_names,
+  );
+  collect_lazy_bindings(
+    root,
+    source,
+    file_path,
+    indexed,
+    &react_lazy_names,
+    &mut facts.lazy_bindings,
+  );
   collect_symbols(root, source, &mut facts);
   facts
 }
@@ -166,11 +186,20 @@ fn consider_function_like(name: &str, body_root: TsNode, source: &str, facts: &m
 
 fn collect_component(name: &str, root: TsNode, source: &str) -> ComponentFacts {
   let mut jsx_tags = Vec::new();
+  let mut component_props = Vec::new();
   let mut hook_calls = Vec::new();
-  walk_component_body(root, source, &mut jsx_tags, &mut hook_calls, false);
+  walk_component_body(
+    root,
+    source,
+    &mut jsx_tags,
+    &mut component_props,
+    &mut hook_calls,
+    false,
+  );
   ComponentFacts {
     name: name.to_owned(),
     jsx_tags,
+    component_props,
     hook_calls,
   }
 }
@@ -179,6 +208,7 @@ fn walk_component_body(
   node: TsNode,
   source: &str,
   jsx_tags: &mut Vec<(String, bool)>,
+  component_props: &mut Vec<String>,
   hook_calls: &mut Vec<String>,
   skip_nested: bool,
 ) {
@@ -191,6 +221,9 @@ fn walk_component_body(
       if let Some(tag) = jsx_tag_name(node, source) {
         if is_pascal_case(&tag) {
           jsx_tags.push((tag, is_conditional_jsx(node)));
+          if let Some(ident) = jsx_component_prop_ident(node, source) {
+            component_props.push(ident);
+          }
         }
       }
     }
@@ -209,6 +242,7 @@ fn walk_component_body(
       node.named_child(i).unwrap(),
       source,
       jsx_tags,
+      component_props,
       hook_calls,
       true,
     );
@@ -230,6 +264,7 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
 
   let mut components_by_path_name: HashMap<(String, String), String> = HashMap::new();
   let mut components_by_name: HashMap<String, Vec<String>> = HashMap::new();
+  let mut components_in_file: HashMap<String, Vec<(String, String)>> = HashMap::new();
   let mut hooks_by_path_name: HashMap<(String, String), String> = HashMap::new();
   let mut hooks_by_name: HashMap<String, Vec<String>> = HashMap::new();
 
@@ -262,7 +297,11 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
       components_by_name
         .entry(component.name.clone())
         .or_default()
-        .push(id);
+        .push(id.clone());
+      components_in_file
+        .entry(file.file_path.clone())
+        .or_default()
+        .push((component.name.clone(), id));
     }
 
     for hook_name in &file.hooks {
@@ -290,12 +329,12 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
     for component in &file.components {
       let src = component_id(&file.file_path, &component.name);
       for (tag, conditional) in &component.jsx_tags {
-        let Some(dst) = resolve_symbol(
+        let Some(dst) = resolve_render_target(
           tag,
-          &file.file_path,
-          &file.imports,
+          file,
           &components_by_path_name,
           &components_by_name,
+          &components_in_file,
         ) else {
           continue;
         };
@@ -310,6 +349,24 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
         push_edge(
           &mut edges,
           Edge::new(src.clone(), dst, "RENDERS", confidence),
+        );
+      }
+      for prop_name in &component.component_props {
+        let Some(dst) = resolve_render_target(
+          prop_name,
+          file,
+          &components_by_path_name,
+          &components_by_name,
+          &components_in_file,
+        ) else {
+          continue;
+        };
+        if dst == src {
+          continue;
+        }
+        push_edge(
+          &mut edges,
+          Edge::new(src.clone(), dst, "RENDERS", RENDERS_EXPLICIT),
         );
       }
       for hook_name in &component.hook_calls {
@@ -331,6 +388,42 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
   }
 
   ExtractResult { nodes, edges }
+}
+
+fn resolve_render_target(
+  name: &str,
+  file: &FileFacts,
+  by_path_name: &HashMap<(String, String), String>,
+  by_name: &HashMap<String, Vec<String>>,
+  components_in_file: &HashMap<String, Vec<(String, String)>>,
+) -> Option<String> {
+  if let Some(id) = resolve_symbol(name, &file.file_path, &file.imports, by_path_name, by_name) {
+    return Some(id);
+  }
+  let target_file = file.lazy_bindings.get(name)?;
+  unique_component_in_module(target_file, components_in_file)
+}
+
+fn unique_component_in_module(
+  file_path: &str,
+  components_in_file: &HashMap<String, Vec<(String, String)>>,
+) -> Option<String> {
+  let comps = components_in_file.get(file_path)?;
+  if comps.len() == 1 {
+    return Some(comps[0].1.clone());
+  }
+  let stem = file_stem(file_path);
+  let matches: Vec<&(String, String)> = comps.iter().filter(|(n, _)| n == &stem).collect();
+  if matches.len() == 1 {
+    Some(matches[0].1.clone())
+  } else {
+    None
+  }
+}
+
+fn file_stem(file_path: &str) -> String {
+  let basename = file_path.rsplit('/').next().unwrap_or(file_path);
+  strip_ts_extension(basename)
 }
 
 fn resolve_symbol(
@@ -365,9 +458,13 @@ fn collect_imports(
   file_path: &str,
   indexed: &[String],
   imports: &mut HashMap<String, (String, String)>,
+  react_lazy_names: &mut HashSet<String>,
 ) {
   if node.kind() == "import_statement" {
     if let Some(specifier) = import_source(node, source) {
+      if specifier == "react" {
+        collect_react_lazy_names(node, source, react_lazy_names);
+      }
       if let Some(module) = resolve_relative_module(file_path, &specifier) {
         if let Some(target) = resolve_module_file(&module, indexed) {
           collect_import_bindings(node, source, &target, imports);
@@ -382,8 +479,132 @@ fn collect_imports(
       file_path,
       indexed,
       imports,
+      react_lazy_names,
     );
   }
+}
+
+fn collect_react_lazy_names(node: TsNode, source: &str, names: &mut HashSet<String>) {
+  if node.kind() == "import_specifier" {
+    let Some(exported) = node
+      .child_by_field_name("name")
+      .map(|n| node_text(n, source))
+    else {
+      return;
+    };
+    if exported != "lazy" {
+      return;
+    }
+    let local = node
+      .child_by_field_name("alias")
+      .map(|n| node_text(n, source))
+      .unwrap_or_else(|| exported);
+    names.insert(local);
+    return;
+  }
+  for i in 0..node.named_child_count() {
+    collect_react_lazy_names(node.named_child(i).unwrap(), source, names);
+  }
+}
+
+fn collect_lazy_bindings(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  indexed: &[String],
+  react_lazy_names: &HashSet<String>,
+  bindings: &mut HashMap<String, String>,
+) {
+  if node.kind() == "variable_declarator" {
+    if let Some(name_node) = node.child_by_field_name("name") {
+      if name_node.kind() == "identifier" {
+        if let Some(value) = node.child_by_field_name("value") {
+          if let Some(target) =
+            lazy_target_file(value, source, file_path, indexed, react_lazy_names)
+          {
+            bindings.insert(node_text(name_node, source), target);
+          }
+        }
+      }
+    }
+  }
+  for i in 0..node.named_child_count() {
+    collect_lazy_bindings(
+      node.named_child(i).unwrap(),
+      source,
+      file_path,
+      indexed,
+      react_lazy_names,
+      bindings,
+    );
+  }
+}
+
+fn lazy_target_file(
+  value: TsNode,
+  source: &str,
+  file_path: &str,
+  indexed: &[String],
+  react_lazy_names: &HashSet<String>,
+) -> Option<String> {
+  if value.kind() != "call_expression" {
+    return None;
+  }
+  let function = value.child_by_field_name("function")?;
+  if !is_react_lazy_callee(function, source, react_lazy_names) {
+    return None;
+  }
+  let specifier = dynamic_import_specifier(value, source)?;
+  let module = resolve_relative_module(file_path, &specifier)?;
+  resolve_module_file(&module, indexed)
+}
+
+fn is_react_lazy_callee(
+  function: TsNode,
+  source: &str,
+  react_lazy_names: &HashSet<String>,
+) -> bool {
+  match function.kind() {
+    "identifier" => {
+      let name = node_text(function, source);
+      name == "lazy" || react_lazy_names.contains(&name)
+    }
+    "member_expression" => {
+      let Some(object) = function.child_by_field_name("object") else {
+        return false;
+      };
+      let Some(property) = function.child_by_field_name("property") else {
+        return false;
+      };
+      object.kind() == "identifier"
+        && node_text(object, source) == "React"
+        && node_text(property, source) == "lazy"
+    }
+    _ => false,
+  }
+}
+
+fn dynamic_import_specifier(node: TsNode, source: &str) -> Option<String> {
+  if node.kind() == "call_expression" {
+    if let Some(function) = node.child_by_field_name("function") {
+      if function.kind() == "import" {
+        if let Some(args) = node.child_by_field_name("arguments") {
+          for i in 0..args.named_child_count() {
+            let arg = args.named_child(i).unwrap();
+            if let Some(s) = string_literal_text(arg, source) {
+              return Some(s);
+            }
+          }
+        }
+      }
+    }
+  }
+  for i in 0..node.named_child_count() {
+    if let Some(s) = dynamic_import_specifier(node.named_child(i).unwrap(), source) {
+      return Some(s);
+    }
+  }
+  None
 }
 
 fn import_source(node: TsNode, source: &str) -> Option<String> {
@@ -446,6 +667,47 @@ fn jsx_tag_name(node: TsNode, source: &str) -> Option<String> {
     "identifier" | "jsx_identifier" => Some(node_text(name, source)),
     _ => None,
   }
+}
+
+fn jsx_component_prop_ident(element: TsNode, source: &str) -> Option<String> {
+  for i in 0..element.named_child_count() {
+    let child = element.named_child(i).unwrap();
+    if child.kind() != "jsx_attribute" {
+      continue;
+    }
+    let Some(name_node) = child.named_child(0) else {
+      continue;
+    };
+    if !matches!(
+      name_node.kind(),
+      "property_identifier" | "jsx_identifier" | "identifier"
+    ) {
+      continue;
+    }
+    if node_text(name_node, source) != "component" {
+      continue;
+    }
+    let value = child.named_child(1)?;
+    let ident = match value.kind() {
+      "jsx_expression" => {
+        if value.named_child_count() != 1 {
+          return None;
+        }
+        let inner = value.named_child(0)?;
+        if inner.kind() != "identifier" {
+          return None;
+        }
+        node_text(inner, source)
+      }
+      "identifier" => node_text(value, source),
+      _ => return None,
+    };
+    if is_pascal_case(&ident) {
+      return Some(ident);
+    }
+    return None;
+  }
+  None
 }
 
 fn is_conditional_jsx(node: TsNode) -> bool {
@@ -755,10 +1017,27 @@ export function RegisterForm({ show }) { return show && <UserCard /> }
   }
 
   #[test]
-  fn skips_component_prop() {
+  fn component_prop_renders() {
     let source = r#"
 export function UserCard() { return <div /> }
 export function RegisterForm() { return <Route component={UserCard} /> }
+"#;
+    let result = extract_files(&[("src/App.tsx", source)]);
+    let e = edge(
+      &result,
+      "component:src/App.tsx#RegisterForm",
+      "component:src/App.tsx#UserCard",
+      "RENDERS",
+    )
+    .unwrap();
+    assert!((e.confidence - 0.85).abs() < 0.001);
+  }
+
+  #[test]
+  fn skips_lowercase_component_prop() {
+    let source = r#"
+export function UserCard() { return <div /> }
+export function RegisterForm() { return <Route component={userCard} /> }
 "#;
     let result = extract_files(&[("src/App.tsx", source)]);
     assert!(edge(
@@ -768,6 +1047,112 @@ export function RegisterForm() { return <Route component={UserCard} /> }
       "RENDERS",
     )
     .is_none());
+  }
+
+  #[test]
+  fn skips_string_component_prop() {
+    let source = r#"
+export function UserCard() { return <div /> }
+export function RegisterForm() { return <Route component="UserCard" /> }
+"#;
+    let result = extract_files(&[("src/App.tsx", source)]);
+    assert!(edge(
+      &result,
+      "component:src/App.tsx#RegisterForm",
+      "component:src/App.tsx#UserCard",
+      "RENDERS",
+    )
+    .is_none());
+  }
+
+  #[test]
+  fn react_lazy_jsx_renders() {
+    let result = extract_files(&[
+      (
+        "src/UserCard.tsx",
+        "export function UserCard() { return <div /> }\n",
+      ),
+      (
+        "src/App.tsx",
+        "const Card = React.lazy(() => import('./UserCard'))\nexport function App() { return <Card /> }\n",
+      ),
+    ]);
+    let e = edge(
+      &result,
+      "component:src/App.tsx#App",
+      "component:src/UserCard.tsx#UserCard",
+      "RENDERS",
+    )
+    .unwrap();
+    assert!((e.confidence - 0.85).abs() < 0.001);
+  }
+
+  #[test]
+  fn react_lazy_from_react_import_renders() {
+    let result = extract_files(&[
+      (
+        "src/UserCard.tsx",
+        "export function UserCard() { return <div /> }\n",
+      ),
+      (
+        "src/App.tsx",
+        "import { lazy } from 'react'\nconst Card = lazy(() => import('./UserCard'))\nexport function App() { return <Card /> }\n",
+      ),
+    ]);
+    assert!(edge(
+      &result,
+      "component:src/App.tsx#App",
+      "component:src/UserCard.tsx#UserCard",
+      "RENDERS",
+    )
+    .is_some());
+  }
+
+  #[test]
+  fn skips_react_lazy_missing_module() {
+    let result = extract_files(&[(
+      "src/App.tsx",
+      "const Card = React.lazy(() => import('./missing'))\nexport function App() { return <Card /> }\n",
+    )]);
+    assert!(result.edges.iter().all(|e| e.kind != "RENDERS"));
+  }
+
+  #[test]
+  fn skips_hoc_without_jsx_or_component_prop() {
+    let source = r#"
+export function UserCard() { return <div /> }
+export function RegisterForm() { const Wrapped = withAuth(UserCard); return <div /> }
+"#;
+    let result = extract_files(&[("src/App.tsx", source)]);
+    assert!(has_node(&result, "component:src/App.tsx#RegisterForm"));
+    assert!(edge(
+      &result,
+      "component:src/App.tsx#RegisterForm",
+      "component:src/App.tsx#UserCard",
+      "RENDERS",
+    )
+    .is_none());
+  }
+
+  #[test]
+  fn react_lazy_used_as_component_prop() {
+    let result = extract_files(&[
+      (
+        "src/UserCard.tsx",
+        "export function UserCard() { return <div /> }\n",
+      ),
+      (
+        "src/App.tsx",
+        "const Card = React.lazy(() => import('./UserCard'))\nexport function App() { return <Route component={Card} /> }\n",
+      ),
+    ]);
+    assert!(edge(
+      &result,
+      "component:src/App.tsx#App",
+      "component:src/UserCard.tsx#UserCard",
+      "RENDERS",
+    )
+    .is_some());
   }
 
   #[test]
