@@ -2,7 +2,7 @@
 
 Конкретные ситуации: что спрашивает человек или агент, что делает graph-ai, что получается на выходе.
 
-Фаза указана по roadmap: **v0.1** (только Rust-код), **v0.2** (системный срез), **v0.3** (Express, NestJS, GraphQL, React), **v0.4+** (очереди, ORM).
+Фаза указана по roadmap: **v0.1** (только Rust-код), **v0.2** (системный срез), **v0.3** (Express, NestJS, GraphQL, React), **v0.4** (Sequelize, kafkajs, MCP multi-root), **v0.4+** (RabbitMQ, Prisma, …).
 
 ---
 
@@ -89,15 +89,15 @@ users.user_id (SqlColumn)
 
 ---
 
-## 7. Kafka: кто пишет в топик user.created? (v0.4+)
+## 7. Kafka: кто пишет в топик user.created? (v0.4)
 
 **Узлы:** `topic:user.created`
 
-**Рёбра:** PUBLISHES ← функции с `producer.send("user.created", ...)` или конфиг
+**Рёбра:** PUBLISHES ← функции с `producer.send({ topic: "user.created", ... })` (kafkajs литерал)
 
 **Запрос:** `neighbors("topic:user.created", edge_kinds=["PUBLISHES", "CONSUMES"])`
 
-Не входит в [V0.3.md](V0.3.md).
+Чеклист: [V0.4.md](V0.4.md) #6.
 
 ---
 
@@ -174,7 +174,7 @@ component:web/src/RegisterForm.tsx#RegisterForm
 | 4 | blast_radius колонки | ❌ | ✅ | ✅ |
 | 5 | env_usage | ❌ | ✅ | ✅ |
 | 6 | route_to_data (Axum / Express / NestJS / gql) | ❌ | Axum | ✅ |
-| 7 | Kafka | ❌ | ❌ | ❌ (v0.4+) |
+| 7 | Kafka | ❌ | ❌ | v0.4 |
 | 8 | RabbitMQ | ❌ | ❌ | ❌ (v0.4+) |
 | 9 | React components | ❌ | ❌ | ✅ |
 | 10 | Full-stack цепочка (UI → API → DB) | ❌ | частично | ✅ |
@@ -188,6 +188,6 @@ component:web/src/RegisterForm.tsx#RegisterForm
 Проектирование demo-репозитория — **после v0.1** или перед v0.2.
 
 Зафиксировано заранее:
-- Kafka и RabbitMQ — **два отдельных** mini-demo в **v0.4+** (разная модель узлов).
+- Kafka — mini-demo / golden в **v0.4** ([V0.4.md](V0.4.md) #7); RabbitMQ — отдельный mini-demo в **v0.4+**.
 - React / Express / NestJS / GraphQL — demo и golden в **v0.3** (`fixtures/fullstack-slice/`).
 - Идентификаторы узлов — см. [NODE_IDS.md](NODE_IDS.md).

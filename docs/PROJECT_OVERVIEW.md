@@ -2,7 +2,7 @@
 
 > Полное описание проекта для людей, которые не знакомы с деталями разработки, но должны понять: что это, зачем нужно, какие преимущества даёт и как будет работать.
 >
-> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1 и v0.2 закрыты как фазы; текущий фокус — [v0.3](V0.3.md) (Express, NestJS, GraphQL, React).
+> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1–v0.3.2 закрыты; текущий фокус — [v0.4](V0.4.md) (Sequelize, kafkajs, MCP multi-root).
 
 ---
 
@@ -1086,7 +1086,8 @@ topic:user.created
 ## 8. Дорожная карта
 
 > **Целевой продуктовый стек:** React, Express, NestJS, GraphQL, PostgreSQL, MongoDB.  
-> **v0.4+** — всё остальное (Prisma, TypeORM, Next.js, Kafka, Axum, …) без жёстких сроков.
+> **v0.4** (сейчас): Sequelize, kafkajs, MCP multi-root, incoming `route_to_data` — по факту стека Lola, не Prisma-first.  
+> **v0.4+** — Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Axum, embeddings.
 
 ### Языки, фреймворки и данные по версиям
 
@@ -1096,8 +1097,9 @@ topic:user.created
 | **v0.2** | JavaScript / TypeScript | — | **PostgreSQL**, **MongoDB**, env-vars, blast_radius |
 | **v0.3** | TS/JS (доработки) | **React**, **Express**, **NestJS**, **GraphQL** | UI → API; REST + GraphQL → код → PG/Mongo |
 | **v0.3.1** | тот же стек | долг эвристик (mount, env, method CALLS, …) | ✅ закрыта |
-| **v0.3.2** | тот же стек | хвосты живых репо (Nest path, orval CALLS) | ✅ закрыта; **v0.4 не начинать** |
-| **v0.4+** | плагины | Next.js, Fastify, Axum, … | Prisma, TypeORM, Kafka, RabbitMQ, ClickHouse, OpenAPI-only, monorepo |
+| **v0.3.2** | тот же стек | хвосты живых репо (Nest path, orval CALLS) | ✅ закрыта |
+| **v0.4** | TS/JS | Sequelize, kafkajs | MCP multi-root; `route_to_data` incoming; `topic:` | ✅ закрыта |
+| **v0.4+** | плагины | Next.js, Fastify, Axum, … | Prisma, TypeORM, RabbitMQ, ClickHouse, OpenAPI-only |
 
 #### Целевой стек — что даёт каждый extractor
 
@@ -1109,6 +1111,8 @@ topic:user.created
 | **Express** | `express-routes` | v0.3 | `route:GET /path` `--HANDLES-->` handler |
 | **NestJS** | `nestjs-routes` | v0.3 | `@Controller` + `@Get/@Post` → `route` → handler |
 | **GraphQL** | `graphql` | v0.3 | `gql:Query.users`, `gql_type:User`; `RESOLVES` → fn; связь с PG/Mongo |
+| **Sequelize** | `sequelize` | v0.4 | `table:` из `@Table` / `tableName`; READS/WRITES с seed fn |
+| **Kafka (kafkajs)** | `kafkajs` | v0.4 | `topic:` литерал; PUBLISHES / CONSUMES |
 
 Примеры связей:
 
@@ -1138,17 +1142,17 @@ MongoDB:
   → fn:saveUser --WRITES--> collection:users
 ```
 
-#### v0.4+ — отложено (не в scope v0.1–v0.3)
+#### v0.4+ — не в чеклисте v0.4
 
-| Технология | Почему v0.4+ |
-|------------|-----------|
-| **Prisma / TypeORM** | ORM-слой не нужен: PG/Mongo через raw SQL и driver/mongoose |
-| **Next.js** | Отдельный meta-framework; достаточно React + backend extractors |
-| **Kafka / RabbitMQ** | Очереди — не приоритет целевого стека |
+| Технология | Почему не сейчас |
+|------------|------------------|
+| **Prisma / TypeORM** | Lola использует Sequelize, не Prisma |
+| **Next.js** | Lola = Nest + React (Vite) |
+| **RabbitMQ** | нет в Lola package.json |
 | **ClickHouse** | Аналитическая БД — не приоритет |
-| **Axum / Fastify** | Альтернативные HTTP-фреймворки; есть Express + NestJS |
-| **OpenAPI-only** | REST покрывается express/nestjs; GraphQL — отдельным extractor |
-| **Embeddings, monorepo multi-root, Terraform** | Инфраструктура и RAG — после core stack |
+| **Axum / Fastify** | Альтернативные HTTP; есть Express + NestJS |
+| **OpenAPI-only** | REST покрывается express/nestjs + generated orval (v0.3.2) |
+| **Embeddings, Terraform** | RAG и инфра — после core |
 
 ---
 
@@ -1198,7 +1202,7 @@ MongoDB:
 ### v0.3 — React + Express + NestJS + GraphQL
 
 **Цель:** full-stack на целевом стеке; цепочки REST/GraphQL → код → PostgreSQL/MongoDB → React.  
-**Статус:** текущая фаза — [V0.3.md](V0.3.md).
+**Статус:** закрыта как фаза — [V0.3.md](V0.3.md).
 
 **Что добавляется:**
 - **react-components** — компоненты, hooks, JSX-дерево
@@ -1211,14 +1215,29 @@ MongoDB:
 
 **Оценка сроков:** +6–10 недель после v0.2 (четыре framework extractors + http-client).
 
-### v0.4+ — когда-нибудь
+### v0.4 — Sequelize, kafkajs, MCP multi-root
+
+**Цель:** агент видит Kafka topics и Sequelize tables на Lola; в Cursor — граф открытого репо (не только graph-ai); `route_to_data` показывает UI CALLS.  
+**Статус:** закрыта как фаза — [V0.4.md](V0.4.md).
+
+**Что добавляется:**
+- **sequelize** — model → `table:` + READS/WRITES
+- **kafkajs** — литерал topic → `topic:` + PUBLISHES / CONSUMES
+- MCP: несколько graph.db / выбор по workspace root
+- `route_to_data`: входящие CALLS (component/hook → route)
+
+**Что не входит:** Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, embeddings.
+
+**Killer:** `blast_radius` / `neighbors` от `topic:…`; `route-to-data GET /api/broadcasts/active` включает `PublicModelProfilePage`.
+
+### v0.4+ — позже
 
 - **ORM:** Prisma, TypeORM
 - **Frontend meta:** Next.js
-- **Очереди:** Kafka, RabbitMQ
+- **Очереди:** RabbitMQ
 - **Другие БД:** ClickHouse
 - **Другие HTTP:** Axum, Fastify
-- **Прочее:** OpenAPI-only слой, embeddings, monorepo multi-root, docker-compose, Terraform
+- **Прочее:** OpenAPI-only слой, embeddings, docker-compose, Terraform
 
 ### Метрики успеха
 

@@ -1,7 +1,7 @@
 # Открытые вопросы — graph-ai
 
-> **Статус:** OQ-1…OQ-25 закрыты (OQ-22 — отложен до порогов A/B/C). Чеклист [V0.3.2.md](V0.3.2.md) #1–#10 закрыт. **v0.4 не начинать.**  
-> **Обновление roadmap (2026-07):** целевой стек — React, Express, NestJS, GraphQL, PostgreSQL, MongoDB. Prisma, TypeORM, Next.js, Kafka — **v0.4+**. Актуальная таблица версий — [PROJECT_OVERVIEW.md §8](PROJECT_OVERVIEW.md#8-дорожная-карта), [EXTRACTORS.md](EXTRACTORS.md).
+> **Статус:** OQ-1…OQ-25 закрыты (OQ-22 — отложен до порогов A/B/C). Чеклист [V0.3.2.md](V0.3.2.md) #1–#10 закрыт. Текущая фаза — [V0.4.md](V0.4.md).  
+> **Обновление roadmap (2026-08):** v0.4 = Sequelize + kafkajs (стек Lola) + MCP multi-root + incoming `route_to_data`. Prisma, TypeORM, Next.js, RabbitMQ — **не** этот чеклист. Актуальная таблица — [PROJECT_OVERVIEW.md §8](PROJECT_OVERVIEW.md#8-дорожная-карта), [EXTRACTORS.md](EXTRACTORS.md).
 
 GraphLens использовался как **референс и отправная точка**, а не как цель «сделать то же самое».  
 Целевой охват: **Rust, JavaScript/TypeScript, фреймворки вроде React**. Старт — с **Rust**.

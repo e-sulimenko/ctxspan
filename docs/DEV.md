@@ -11,7 +11,7 @@
 | Что | Где |
 |-----|-----|
 | Текущий статус | [STATUS.md](STATUS.md) |
-| Scope версии | [V0.3.2.md](V0.3.2.md) (закрыты: [V0.3.1.md](V0.3.1.md), [V0.3.md](V0.3.md), [V0.2.md](V0.2.md), [V0.1.md](V0.1.md)) |
+| Scope версии | [V0.4.md](V0.4.md) (закрыты: [V0.3.2.md](V0.3.2.md), [V0.3.1.md](V0.3.1.md), [V0.3.md](V0.3.md), [V0.2.md](V0.2.md), [V0.1.md](V0.1.md)) |
 | Продукт и roadmap | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) |
 | Архитектура | [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) |
 | История изменений кода | git log / PR |
@@ -23,7 +23,7 @@
 ## Workflow сессии
 
 ```
-1. Прочитать AGENTS.md → STATUS.md → V0.3.2.md
+1. Прочитать AGENTS.md → STATUS.md → V0.4.md
 2. Взять одну задачу из STATUS → «Дальше»
 3. Реализовать минимальный diff
 4. cargo test / ctxspan check (когда есть)
@@ -77,17 +77,29 @@
 
 ## Definition of Done
 
-### v0.3.2 (закрыта)
+### v0.4 (закрыта)
 
 Задача считалась выполненной, если:
 
-1. Соответствует scope [V0.3.2.md](V0.3.2.md) (не тянет v0.4+: Kafka, Prisma, Next.js, embeddings, multi-root).
+1. Соответствует scope [V0.4.md](V0.4.md) (не тянет Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, embeddings без явной просьбы).
 2. `cargo build` и `cargo test` проходят; `ctxspan check` v0.1, v0.2 и v0.3-fullstack goldens — без регрессии.
 3. Для extractors / graph — **unit + E2E**; golden обновлён или добавлен.
 4. Id узлов по [NODE_IDS.md](NODE_IDS.md).
 5. [STATUS.md](STATUS.md) обновлён: задача отмечена, «Последняя сессия» и **«Dogfooding ctxspan»** заполнены.
 
-Релиз v0.3.2 — чеклист [V0.3.2.md](V0.3.2.md) #1–#10 закрыт (2026-08-28). **v0.4 не начинать.**
+Релиз v0.4 — чеклист [V0.4.md](V0.4.md) #1–#9 закрыт (2026-08-30).
+
+### v0.3.2 (закрыта)
+
+Задача считалась выполненной, если:
+
+1. Соответствует scope [V0.3.2.md](V0.3.2.md) (не тянула Kafka/Prisma/Next.js как продуктовую линейку).
+2. `cargo build` и `cargo test` проходят; `ctxspan check` v0.1, v0.2 и v0.3-fullstack goldens — без регрессии.
+3. Для extractors / graph — **unit + E2E**; golden обновлён или добавлен.
+4. Id узлов по [NODE_IDS.md](NODE_IDS.md).
+5. [STATUS.md](STATUS.md) обновлён: задача отмечена, «Последняя сессия» и **«Dogfooding ctxspan»** заполнены.
+
+Релиз v0.3.2 — чеклист [V0.3.2.md](V0.3.2.md) #1–#10 закрыт (2026-08-28).
 
 ### v0.3.1 (закрыта)
 
@@ -136,7 +148,7 @@
 | Событие | Документ |
 |---------|----------|
 | Закончили задачу / сессию | **STATUS.md** |
-| Изменился scope версии | **V0.3.2.md** (или V0.3.1.md / V0.3.md / V0.x.md) |
+| Изменился scope версии | **V0.4.md** (или V0.3.2.md / V0.3.1.md / V0.3.md / V0.x.md) |
 | Архитектурное решение | **KNOWLEDGE_BASE.md** (ADR) или `docs/adr/NNN-title.md` |
 | Новый extractor | **EXTRACTORS.md** + код |
 | Новый kind узла | **NODE_IDS.md** |
