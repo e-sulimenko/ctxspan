@@ -273,3 +273,40 @@ fn serve_reloads_petgraph_after_index() {
   drop(serve);
   cleanup_work_dir(&work);
 }
+
+#[test]
+fn serve_coverage_reports_holes() {
+  let work = isolated_work_dir("serve-coverage");
+  let fixture = repo_root().join("fixtures/v0.6-coverage");
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["init", "--force"])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["index", fixture.to_str().unwrap()])
+    .assert()
+    .success();
+
+  let mut serve = ServeProcess::spawn(&work);
+  serve.initialize();
+
+  let json = serve.call_tool("coverage", json!({}));
+  let table_holes = json["summary"]["table_without_reads_writes"]
+    .as_u64()
+    .expect("table_without_reads_writes");
+  assert!(table_holes >= 1, "MCP coverage unused table: {json}");
+  let holes = json["holes"].as_array().expect("holes array");
+  assert!(
+    holes
+      .iter()
+      .any(|h| h["id"] == "table:public.orphans" && h["missing"] == "READS|WRITES"),
+    "MCP coverage must list table:public.orphans: {json}"
+  );
+
+  drop(serve);
+  cleanup_work_dir(&work);
+}

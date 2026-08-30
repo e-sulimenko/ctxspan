@@ -134,6 +134,15 @@ struct StatsParams {
   root: Option<String>,
 }
 
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+struct CoverageParams {
+  #[serde(default)]
+  #[schemars(
+    description = "Optional repo root filter (substring or exact path). Narrows which graph.db to report when several --config are loaded."
+  )]
+  root: Option<String>,
+}
+
 #[tool_router]
 impl CtxspanServer {
   #[tool(
@@ -284,12 +293,25 @@ impl CtxspanServer {
       Ok(serde_json::to_string(&response)?)
     })
   }
+
+  #[tool(
+    description = "Holes in the graph: route without HANDLES, table/ch_table/collection without incoming READS|WRITES, gql without RESOLVES. Prefer this over guessing from empty blast_radius/neighbors — empty impact is not the same as a failed tool. Optional `root` filters which graph when several --config are loaded."
+  )]
+  fn coverage(
+    &self,
+    Parameters(CoverageParams { root }): Parameters<CoverageParams>,
+  ) -> Result<String, String> {
+    self.with_graphs(|graphs| {
+      let response = graphs.coverage(DEFAULT_LIMIT, root.as_deref())?;
+      Ok(serde_json::to_string(&response)?)
+    })
+  }
 }
 
 #[tool_handler(
   name = "ctxspan",
   version = "0.1.0",
-  instructions = "Code and system knowledge graph (CALLS, IMPORTS, READS, WRITES, HANDLES). Prefer these tools over grep for call-graph and impact. Workflow: find → callers/callees for a function; env_usage for which code reads an env var (names only, never values); route_to_data for HTTP route → handler → data; blast_radius for what may be affected by a column/collection/env change (advisory, never 'safe'); neighbors for a local subgraph; stats to check index. One serve can attach several --config (separate graph.db per repo; node ids are not prefixed). Optional `root` filters by repo path when a name exists in more than one graph. Does not return source snippets — use editor read after locating symbols. Graph is static until ctxspan index; petgraph reload after index is automatic. Restart the MCP process (or Cursor Cmd+Q) after rebuilding the ctxspan binary — Reload in Settings often does not pick up a new binary."
+  instructions = "Code and system knowledge graph (CALLS, IMPORTS, READS, WRITES, HANDLES). Prefer these tools over grep for call-graph and impact. Workflow: find → callers/callees for a function; env_usage for which code reads an env var (names only, never values); route_to_data for HTTP route → handler → data; blast_radius for what may be affected by a column/collection/env change (advisory, never 'safe'); neighbors for a local subgraph; coverage for holes (unhandled routes, unread tables, unresolved gql — prefer over guessing from empty blast_radius); stats to check index. One serve can attach several --config (separate graph.db per repo; node ids are not prefixed). Optional `root` filters by repo path when a name exists in more than one graph. Does not return source snippets — use editor read after locating symbols. Graph is static until ctxspan index; petgraph reload after index is automatic. Restart the MCP process (or Cursor Cmd+Q) after rebuilding the ctxspan binary — Reload in Settings often does not pick up a new binary."
 )]
 impl ServerHandler for CtxspanServer {}
 

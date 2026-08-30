@@ -593,6 +593,43 @@ impl GraphStore {
     })
   }
 
+  /// Nodes that exist but lack the expected usage edge (CONTAINS/DEFINES do not count).
+  pub fn coverage_holes(&self) -> Result<Vec<(Node, String)>> {
+    let mut stmt = self.conn.prepare(
+      "SELECT n.id, n.kind, n.name, n.path,
+              CASE
+                WHEN n.kind = 'route' THEN 'HANDLES'
+                WHEN n.kind IN ('table', 'ch_table', 'collection') THEN 'READS|WRITES'
+                WHEN n.kind = 'gql' THEN 'RESOLVES'
+                ELSE ''
+              END
+       FROM nodes n
+       WHERE
+         (n.kind = 'route' AND NOT EXISTS (
+           SELECT 1 FROM edges e
+           WHERE e.kind = 'HANDLES' AND (e.src = n.id OR e.dst = n.id)
+         ))
+         OR
+         (n.kind IN ('table', 'ch_table', 'collection') AND NOT EXISTS (
+           SELECT 1 FROM edges e
+           WHERE e.kind IN ('READS', 'WRITES') AND e.dst = n.id
+         ))
+         OR
+         (n.kind = 'gql' AND NOT EXISTS (
+           SELECT 1 FROM edges e
+           WHERE e.kind = 'RESOLVES' AND e.src = n.id
+         ))
+       ORDER BY n.id",
+    )?;
+    let mut rows = stmt.query([])?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+      let missing: String = row.get(4)?;
+      out.push((row_to_node(row)?, missing));
+    }
+    Ok(out)
+  }
+
   /// MAX(file_hashes.indexed_at), or None if the table is empty.
   pub fn max_indexed_at(&self) -> Result<Option<i64>> {
     let indexed_at: Option<i64> =

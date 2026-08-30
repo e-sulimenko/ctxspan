@@ -86,8 +86,11 @@ cargo build --workspace
 cargo test --workspace
 cargo run -p ctxspan -- init      # .ctxspan/ctxspan.yaml
 cargo run -p ctxspan -- index .
+cargo run -p ctxspan -- coverage  # дыры: route без HANDLES, table без READS/WRITES, gql без RESOLVES
 cargo run -p ctxspan -- serve   # MCP stdio
 ```
+
+MCP (если `ctxspan` ready): `find` / `callers` / `callees` / `references` / `neighbors` / `blast_radius` / `env_usage` / `route_to_data` / **`coverage`** (дыры HANDLES/READS/RESOLVES — не гадать по пустому blast_radius) / `stats`.
 
 ---
 

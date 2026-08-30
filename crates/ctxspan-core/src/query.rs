@@ -137,6 +137,47 @@ pub struct GraphStats {
   pub memory_loaded_at: Option<i64>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+pub struct CoverageSummary {
+  pub route_without_handles: usize,
+  pub table_without_reads_writes: usize,
+  pub ch_table_without_reads_writes: usize,
+  pub collection_without_reads_writes: usize,
+  pub gql_without_resolves: usize,
+  pub total_holes: usize,
+}
+
+impl CoverageSummary {
+  pub fn add(&mut self, other: &CoverageSummary) {
+    self.route_without_handles += other.route_without_handles;
+    self.table_without_reads_writes += other.table_without_reads_writes;
+    self.ch_table_without_reads_writes += other.ch_table_without_reads_writes;
+    self.collection_without_reads_writes += other.collection_without_reads_writes;
+    self.gql_without_resolves += other.gql_without_resolves;
+    self.total_holes += other.total_holes;
+  }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct CoverageHole {
+  pub id: String,
+  pub kind: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub path: Option<String>,
+  pub missing: String,
+  /// Absolute repo root; set when more than one graph is loaded.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub root: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct CoverageResponse {
+  pub summary: CoverageSummary,
+  pub holes: Vec<CoverageHole>,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct SubgraphEdgeRef {
   pub src: String,
@@ -307,6 +348,39 @@ impl GraphQuery {
       serve_started_at: None,
       memory_loaded_at: None,
     })
+  }
+
+  pub fn coverage(&self, limit: usize) -> Result<CoverageResponse> {
+    let rows = self.store.coverage_holes()?;
+    let mut summary = CoverageSummary::default();
+    for (node, _) in &rows {
+      match node.kind.as_str() {
+        "route" => summary.route_without_handles += 1,
+        "table" => summary.table_without_reads_writes += 1,
+        "ch_table" => summary.ch_table_without_reads_writes += 1,
+        "collection" => summary.collection_without_reads_writes += 1,
+        "gql" => summary.gql_without_resolves += 1,
+        _ => {}
+      }
+    }
+    summary.total_holes = summary.route_without_handles
+      + summary.table_without_reads_writes
+      + summary.ch_table_without_reads_writes
+      + summary.collection_without_reads_writes
+      + summary.gql_without_resolves;
+    let holes = rows
+      .into_iter()
+      .take(limit)
+      .map(|(node, missing)| CoverageHole {
+        id: node.id,
+        kind: node.kind,
+        name: node.name,
+        path: node.path,
+        missing,
+        root: None,
+      })
+      .collect();
+    Ok(CoverageResponse { summary, holes })
   }
 
   pub fn neighbors(

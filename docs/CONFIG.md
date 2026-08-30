@@ -118,7 +118,7 @@ ctxspan stats
 
 **Reload в Settings часто недостаточно** для **нового бинарника**. Cursor кэширует список tools (`snapshotEpoch`) на всё время жизни приложения. Если в UI всё ещё 6 tools, а `ctxspan blast-radius --help` уже есть — полностью выйти из Cursor (**Cmd+Q**, не закрытие окна) и открыть снова. Проверка, что бинарник живой: новый чат + в карточке MCP должен быть `blast_radius`.
 
-### Tools (9)
+### Tools (10)
 
 | Tool | Когда использовать |
 |------|-------------------|
@@ -130,6 +130,7 @@ ctxspan stats
 | `blast_radius` | Что может задеть изменение column/collection/env (incoming, advisory) |
 | `env_usage` | Какой код читает env-переменную (имена, не значения) |
 | `route_to_data` | HTTP route или GraphQL operation → handler → READS/WRITES (Axum v0.2; Express/NestJS/gql — v0.3) |
+| `coverage` | Дыры графа: route без HANDLES, table/ch_table/collection без READS\|WRITES, gql без RESOLVES. Предпочитать пустому blast_radius — «дыры нет» ≠ «tool сломался» |
 | `stats` | Размер графа; `indexed_at` / `index_age_seconds` — свежесть **индекса**; `serve_started_at` / `memory_loaded_at` — процесс и petgraph. Несколько `--config`: суммы сверху + массив `graphs` |
 
 Ответы — JSON (как CLI), лимит 50. На рёбрах (`blast_radius`, `route_to_data`, `neighbors`, `references`): `confidence` и `provenance.extractor` (имя extractor). `blast_radius` также отдаёт `advisory` и `partial: true` при обрезке. Не дублирует grep по тексту — только граф вызовов/импортов.

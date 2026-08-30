@@ -10,9 +10,10 @@ use crate::memory::{
   effective_blast_radius_edge_kinds, effective_edge_kinds, effective_route_to_data_edge_kinds,
 };
 use crate::query::{
-  node_ref, BlastRadiusResponse, CalleesResponse, CallersResponse, EnvUsageResponse, FindResponse,
-  GraphStats, NeighborsResponse, NodeRef, ReferencesResponse, ResolveResult, RouteToDataResponse,
-  StatsResponse, SymbolResponse, BLAST_RADIUS_ADVISORY,
+  node_ref, BlastRadiusResponse, CalleesResponse, CallersResponse, CoverageHole, CoverageResponse,
+  CoverageSummary, EnvUsageResponse, FindResponse, GraphStats, NeighborsResponse, NodeRef,
+  ReferencesResponse, ResolveResult, RouteToDataResponse, StatsResponse, SymbolResponse,
+  BLAST_RADIUS_ADVISORY,
 };
 use crate::session::GraphSession;
 
@@ -336,6 +337,25 @@ impl MultiGraph {
     })
   }
 
+  pub fn coverage(&mut self, limit: usize, root: Option<&str>) -> Result<CoverageResponse> {
+    self.refresh_if_stale()?;
+    let mut summary = CoverageSummary::default();
+    let mut holes = Vec::new();
+    for (meta, session) in self.filtered(root) {
+      let resp = session.coverage(limit)?;
+      summary.add(&resp.summary);
+      let stamp = self.multi_root(meta);
+      for mut hole in resp.holes {
+        if holes.len() >= limit {
+          continue;
+        }
+        attach_root_hole(&mut hole, stamp.as_deref());
+        holes.push(hole);
+      }
+    }
+    Ok(CoverageResponse { summary, holes })
+  }
+
   pub fn neighbors(
     &mut self,
     name: &str,
@@ -508,6 +528,10 @@ impl MultiGraph {
 
 fn attach_root(node: &mut NodeRef, root: Option<&str>) {
   node.root = root.map(str::to_owned);
+}
+
+fn attach_root_hole(hole: &mut CoverageHole, root: Option<&str>) {
+  hole.root = root.map(str::to_owned);
 }
 
 fn attach_root_symbol(symbol: &mut SymbolResponse, root: Option<&str>) {

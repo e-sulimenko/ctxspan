@@ -8,8 +8,8 @@ use rusqlite::{Error as SqlError, ErrorCode};
 use crate::memory::MemoryGraph;
 use crate::query::{
   blast_radius_with_memory, neighbors_with_memory, route_to_data_with_memory, BlastRadiusResponse,
-  CalleesResponse, CallersResponse, EnvUsageResponse, FindResponse, GraphQuery, NeighborsResponse,
-  ReferencesResponse, ResolveResult, RouteToDataResponse, StatsResponse,
+  CalleesResponse, CallersResponse, CoverageResponse, EnvUsageResponse, FindResponse, GraphQuery,
+  NeighborsResponse, ReferencesResponse, ResolveResult, RouteToDataResponse, StatsResponse,
 };
 use crate::store::GraphStore;
 
@@ -122,6 +122,10 @@ impl GraphSession {
     stats.serve_started_at = Some(self.serve_started_at);
     stats.memory_loaded_at = Some(self.memory_loaded_at);
     Ok(stats)
+  }
+
+  pub fn coverage(&self, limit: usize) -> Result<CoverageResponse> {
+    self.query.coverage(limit)
   }
 
   pub fn neighbors(

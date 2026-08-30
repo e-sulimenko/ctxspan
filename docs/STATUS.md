@@ -11,6 +11,11 @@
 
 ## Сделано
 
+### v0.6 — задача #3
+
+- [x] `ctxspan coverage` + MCP `coverage`: route без HANDLES, `table`/`ch_table`/`collection` без incoming READS\|WRITES, `gql` без outgoing RESOLVES; summary полный, `holes` до DEFAULT_LIMIT 50
+- [x] Fixture `fixtures/v0.6-coverage/` (`table:public.orphans`, `gql:Query.uncovered`); E2E CLI + MCP `serve_coverage_reports_holes`; data-slice `table:public.users` не дыра
+
 ### v0.6 — задача #2
 
 - [x] `GraphSession::refresh_if_stale`: reopen sqlite + petgraph, если `MAX(file_hashes.indexed_at)` ≠ значение на загрузке; `serve_started_at` сохраняется
@@ -611,7 +616,7 @@ _Ничего._
 |---|--------|--------|
 | 1 | V0.6.md + STATUS | ✅ |
 | 2 | serve reload petgraph + `serve_started_at` | ✅ |
-| 3 | coverage CLI/MCP (дыры HANDLES/READS/RESOLVES) | |
+| 3 | coverage CLI/MCP (дыры HANDLES/READS/RESOLVES) | ✅ |
 | 4 | замер CALLS rust-mini / HANDLES fullstack | |
 | 5 | `route:` не затирать path | |
 | 6 | P1 ClickHouse live или fixture-дыра | |
@@ -685,7 +690,7 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.6 #2:** долгоживущий `serve` перечитывает petgraph, если `MAX(file_hashes.indexed_at)` изменился после `index`. `stats` additive: `serve_started_at` / `memory_loaded_at`. E2E `serve_reloads_petgraph_after_index`. Рестарт MCP нужен для **нового бинарника**, не для re-index. Следующий пункт: #3 coverage.
+**v0.6 #3:** CLI `coverage` + MCP `coverage` — дыры графа (route без HANDLES, table/ch_table/collection без READS\|WRITES, gql без RESOLVES). Fixture `v0.6-coverage`, E2E CLI + `serve_coverage_reports_holes`. Следующий пункт: #4 замер CALLS/HANDLES.
 
 ### Dogfooding ctxspan
 
@@ -693,11 +698,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | graph-ai **2087 / 4121** |
-| **Tools** | `find` GraphSession, `stats` |
+| **Index** | graph-ai **2114 / 4165** |
+| **Tools** | `find` orphans → `table:public.orphans`; `stats` |
 | **Оценка** | частично |
-| **Улучшить** | живой MCP в этой сессии — старый бинарь до Restart; `memory_loaded_at` в карточке tools не видно, пока процесс не пересобран |
-| **Рекомендации** | `stats` пусть явно пишет, устарел ли petgraph относительно `indexed_at` (одно поле `memory_stale`), без сравнения двух unix timestamps агентом |
+| **Улучшить** | живой MCP без Restart — tool `coverage` ещё нет (старый бинарь); READS на `table:` vs только `column:` пришлось сверять по golden, не через coverage |
+| **Рекомендации** | `coverage` пусть ставит `partial: true`, если `holes` обрезаны лимитом 50 (как find), чтобы агент не думал, что дыр ровно столько |
 
 ---
 
@@ -705,6 +710,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.6 #3: coverage CLI/MCP — дыры HANDLES / READS\|WRITES / RESOLVES |
 | 2026-08-30 | v0.6 #2: serve reload petgraph по indexed_at; stats.serve_started_at / memory_loaded_at |
 | 2026-08-30 | v0.6 открыта: P0/P1 продакшен-режим; #1 документ |
 | 2026-08-30 | План до продакшена: P0 свежесть serve + coverage + замер; P1 live CH/Mongo/Apollo; P2 не начинать |

@@ -71,6 +71,8 @@ pub enum Command {
   References { name: String },
   /// Show graph statistics
   Stats,
+  /// Coverage holes: unhandled routes, unread tables, unresolved gql
+  Coverage,
   /// Explore neighbors around a symbol
   Neighbors {
     name: String,
@@ -158,6 +160,7 @@ pub fn run() -> Result<()> {
     Command::Callees { name } => run_callees(&config_paths, name),
     Command::References { name } => run_references(&config_paths, name),
     Command::Stats => run_stats(&config_paths),
+    Command::Coverage => run_coverage(&config_paths),
     Command::Neighbors {
       name,
       depth,
@@ -210,6 +213,11 @@ fn run_references(config_paths: &[PathBuf], name: &str) -> Result<()> {
 fn run_stats(config_paths: &[PathBuf]) -> Result<()> {
   let mut graphs = open_graphs(config_paths)?;
   print_json(&graphs.stats(None)?)
+}
+
+fn run_coverage(config_paths: &[PathBuf]) -> Result<()> {
+  let mut graphs = open_graphs(config_paths)?;
+  print_json(&graphs.coverage(DEFAULT_LIMIT, None)?)
 }
 
 fn run_neighbors(

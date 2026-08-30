@@ -29,6 +29,7 @@ Scope текущей версии: [docs/V0.6.md](../../docs/V0.6.md) P0/P1. Н�
 | Impact от column/collection/env | `blast_radius` |
 | Кто читает env (имена, не значения) | `env_usage` |
 | HTTP route → handler → data | `route_to_data` |
+| Дыры графа (нет HANDLES/READS/RESOLVES) | `coverage` |
 | Размер графа | `stats` |
 
 Предпочитай ctxspan вместо grep для **CALLS** и **IMPORTS**. Не заменяет чтение исходников — дополняет.
