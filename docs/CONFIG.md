@@ -19,7 +19,8 @@ ctxspan index
 ```
 
 Путь к конфигу по умолчанию: **`.ctxspan/ctxspan.yaml`**.  
-Переопределение: `ctxspan --config /path/to/ctxspan.yaml index`.
+Переопределение: `ctxspan --config /path/to/ctxspan.yaml index`.  
+Несколько графов (отдельные `graph.db`, без склейки id): `ctxspan --config a.yaml --config b.yaml find Foo`. `index` / `init` / `check` принимают только один `--config`.
 
 ---
 
@@ -86,7 +87,28 @@ ctxspan stats
 }
 ```
 
-Перед `serve`: `ctxspan init` и `ctxspan index` в том же репо. После переиндексации или смены набора tools — перезапуск MCP.
+Несколько репозиториев — повторить `--config` (каждый SQLite свой; id **не** префиксируются именем репо):
+
+```json
+{
+  "mcpServers": {
+    "ctxspan": {
+      "command": "/path/to/ctxspan",
+      "args": [
+        "serve",
+        "--config",
+        "/abs/graph-ai/.ctxspan/ctxspan.yaml",
+        "--config",
+        "/abs/lola-core/.ctxspan/ctxspan.yaml"
+      ]
+    }
+  }
+}
+```
+
+`find` / `callers` / `route_to_data` ищут по всем графам. Одно имя в нескольких репо → `partial` + `candidates` с полем `root` (абсолютный путь репо). Опциональный параметр MCP `root` — подстрока или точный путь — сужает граф. Один `--config`: JSON как раньше (нет `root` / `graphs`).
+
+Перед `serve`: `ctxspan init` и `ctxspan index` в **каждом** репо. После переиндексации или смены набора tools — перезапуск MCP.
 
 **После `cargo build` ctxspan — Reload MCP**, если `mcp.json` указывает на этот бинарник (часто `target/debug/ctxspan`). Процесс MCP в Cursor держит **старый** бинарь, пока не Restart / toggle сервера (или полный выход, **Cmd+Q**). Пересборка на диске сама `serve` не подхватывает.
 
@@ -106,7 +128,7 @@ ctxspan stats
 | `blast_radius` | Что может задеть изменение column/collection/env (incoming, advisory) |
 | `env_usage` | Какой код читает env-переменную (имена, не значения) |
 | `route_to_data` | HTTP route или GraphQL operation → handler → READS/WRITES (Axum v0.2; Express/NestJS/gql — v0.3) |
-| `stats` | Размер графа; `indexed_at` / `index_age_seconds` — свежесть **индекса**, не версия бинарника |
+| `stats` | Размер графа; `indexed_at` / `index_age_seconds` — свежесть **индекса**, не версия бинарника. Несколько `--config`: суммы сверху + массив `graphs` |
 
 Ответы — JSON (как CLI), лимит 50. На рёбрах (`blast_radius`, `route_to_data`, `neighbors`, `references`): `confidence` и `provenance.extractor` (имя extractor). `blast_radius` также отдаёт `advisory` и `partial: true` при обрезке. Не дублирует grep по тексту — только граф вызовов/импортов.
 
@@ -124,8 +146,8 @@ ctxspan stats
 index:
   incremental: true   # default; skip unchanged files on re-index
 
-# extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars, axum-routes, express-routes, nestjs-routes, graphql, react-components]
-# v0.3: express-routes, nestjs-routes, graphql, react-components, http-client
+# extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars, axum-routes, express-routes, nestjs-routes, graphql, react-components, sequelize, kafkajs]
+# v0.4: sequelize, kafkajs; MCP: несколько --config
 # mcp: { result_limit: 50 }
 ```
 
