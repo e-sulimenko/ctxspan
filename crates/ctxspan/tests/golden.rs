@@ -3,6 +3,7 @@ mod common;
 
 use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
+use serde_json::Value;
 
 use common::{cleanup_work_dir, isolated_work_dir, repo_root};
 
@@ -358,6 +359,77 @@ fn golden_v05_fastify() {
     .assert()
     .success()
     .stdout(predicate::str::contains("listUsers"));
+
+  cleanup_work_dir(&work);
+}
+
+#[test]
+fn golden_v06_mongo() {
+  let workspace = repo_root();
+  let work = isolated_work_dir("golden-v06-mongo");
+  let fixture = workspace.join("fixtures/v0.6-mongo");
+  let golden = workspace.join("fixtures/golden/v0.6-mongo.json");
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["init", "--force"])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["index", fixture.to_str().unwrap()])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["check", golden.to_str().unwrap()])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("OK"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["blast-radius", "collection:orders"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("createOrder"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["blast-radius", "collection:users"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("listUsers"))
+    .stdout(predicate::str::contains("findUserNative"));
+
+  let coverage = cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .arg("coverage")
+    .output()
+    .expect("coverage");
+  assert!(
+    coverage.status.success(),
+    "coverage failed: {}",
+    String::from_utf8_lossy(&coverage.stderr)
+  );
+  let coverage_json: Value =
+    serde_json::from_slice(&coverage.stdout).expect("coverage stdout JSON");
+  let hole_ids: Vec<String> = coverage_json["holes"]
+    .as_array()
+    .expect("holes array")
+    .iter()
+    .filter_map(|h| h["id"].as_str().map(str::to_owned))
+    .collect();
+  assert!(
+    !hole_ids.iter().any(|id| id == "collection:users"),
+    "used collection:users must not be a coverage hole: {coverage_json}"
+  );
+  assert!(
+    !hole_ids.iter().any(|id| id == "collection:orders"),
+    "used collection:orders must not be a coverage hole: {coverage_json}"
+  );
 
   cleanup_work_dir(&work);
 }

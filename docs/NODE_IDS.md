@@ -183,12 +183,25 @@ Relation-поля (`@OneToMany` / `@ManyToOne` без column-декоратор�
 
 Уверенность: schema CONTAINS 0.95; READS 0.80; WRITES 0.85. Extractor `typeorm`.
 
-### MongoDB (v0.2)
+### MongoDB (v0.2 / mongoose v0.6)
 
 | kind | Формат | Пример |
 |------|--------|--------|
 | `collection` | имя коллекции | `collection:users` |
 | `mongo_field` | `collection.field` | `mongo_field:users.email` |
+
+Нового kind нет. Имя — литерал, **не** pluralize.
+
+| Источник | Id |
+|----------|-----|
+| `db.collection('users')` | `collection:users` |
+| `new Schema(..., { collection: 'orders' })` | `collection:orders` |
+| `mongoose.model('User', schema)` / `model('User', schema)` с `{ collection: 'users' }` | `collection:users` |
+| `mongoose.model('User', schema)` без option `collection` | `collection:User` (имя модели как есть) |
+
+Ident / `${}` / `collection(name)` / env — не эмитить. `mongo_field` extractor не создаёт (опциональный kind в таблице — запас).
+
+READS/WRITES: seed `fn` → `collection:`. Native `.collection('lit')` и mongoose `User.find()` при unique binding в файле.
 
 ### ClickHouse (v0.5)
 

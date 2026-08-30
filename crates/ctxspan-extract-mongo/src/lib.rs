@@ -1,7 +1,7 @@
 mod ids;
 mod ts_parse;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use anyhow::{Context, Result};
@@ -58,11 +58,23 @@ impl Extractor for MongoQueriesExtractor {
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
 
+      let root = tree.root_node();
+      let mut schema_cols: HashMap<String, String> = HashMap::new();
+      let mut model_cols: HashMap<String, Option<String>> = HashMap::new();
+      collect_mongoose_bindings(
+        root,
+        &source,
+        &file_path,
+        &mut schema_cols,
+        &mut model_cols,
+        &mut nodes,
+      );
       collect_mongo_edges(
-        tree.root_node(),
+        root,
         &source,
         &file_path,
         &known_fn_ids,
+        &model_cols,
         &mut nodes,
         &mut edges,
       );
@@ -72,19 +84,203 @@ impl Extractor for MongoQueriesExtractor {
   }
 }
 
+fn collect_mongoose_bindings(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  schema_cols: &mut HashMap<String, String>,
+  model_cols: &mut HashMap<String, Option<String>>,
+  nodes: &mut Vec<Node>,
+) {
+  match node.kind() {
+    "new_expression" => {
+      if let Some(collection) = schema_collection_option(node, source) {
+        push_collection_node(nodes, &collection, file_path);
+        if let Some(ident) = assigned_ident(node, source) {
+          schema_cols.insert(ident, collection);
+        }
+      }
+    }
+    "call_expression" => {
+      if let Some(collection) = model_call_collection(node, source, schema_cols) {
+        push_collection_node(nodes, &collection, file_path);
+        if let Some(ident) = assigned_ident(node, source) {
+          record_model_binding(model_cols, ident, collection);
+        }
+      }
+    }
+    _ => {}
+  }
+
+  for i in 0..node.named_child_count() {
+    collect_mongoose_bindings(
+      node.named_child(i).unwrap(),
+      source,
+      file_path,
+      schema_cols,
+      model_cols,
+      nodes,
+    );
+  }
+}
+
+fn record_model_binding(
+  model_cols: &mut HashMap<String, Option<String>>,
+  ident: String,
+  collection: String,
+) {
+  match model_cols.get(&ident) {
+    None => {
+      model_cols.insert(ident, Some(collection));
+    }
+    Some(Some(existing)) if existing == &collection => {}
+    Some(_) => {
+      model_cols.insert(ident, None);
+    }
+  }
+}
+
+fn assigned_ident(mut node: TsNode, source: &str) -> Option<String> {
+  while let Some(parent) = node.parent() {
+    match parent.kind() {
+      "parenthesized_expression" => {
+        node = parent;
+      }
+      "variable_declarator" => {
+        let name = parent.child_by_field_name("name")?;
+        if name.kind() != "identifier" {
+          return None;
+        }
+        let ident = node_text(name, source);
+        return (!ident.is_empty()).then_some(ident);
+      }
+      "assignment_expression" => {
+        let left = parent.child_by_field_name("left")?;
+        if left.kind() != "identifier" {
+          return None;
+        }
+        let ident = node_text(left, source);
+        return (!ident.is_empty()).then_some(ident);
+      }
+      _ => return None,
+    }
+  }
+  None
+}
+
+fn is_schema_ctor(node: TsNode, source: &str) -> bool {
+  match node.kind() {
+    "identifier" => node_text(node, source) == "Schema",
+    "member_expression" => node
+      .child_by_field_name("property")
+      .map(|n| node_text(n, source) == "Schema")
+      .unwrap_or(false),
+    _ => false,
+  }
+}
+
+fn schema_collection_option(node: TsNode, source: &str) -> Option<String> {
+  let ctor = node.child_by_field_name("constructor")?;
+  if !is_schema_ctor(ctor, source) {
+    return None;
+  }
+  let args = node.child_by_field_name("arguments")?;
+  let options = args.named_child(1)?;
+  if options.kind() != "object" {
+    return None;
+  }
+  object_prop_literal(options, source, "collection")
+}
+
+fn is_model_fn(function: TsNode, source: &str) -> bool {
+  match function.kind() {
+    "identifier" => node_text(function, source) == "model",
+    "member_expression" => function
+      .child_by_field_name("property")
+      .map(|n| node_text(n, source) == "model")
+      .unwrap_or(false),
+    _ => false,
+  }
+}
+
+fn model_call_collection(
+  node: TsNode,
+  source: &str,
+  schema_cols: &HashMap<String, String>,
+) -> Option<String> {
+  let function = node.child_by_field_name("function")?;
+  if !is_model_fn(function, source) {
+    return None;
+  }
+  let args = node.child_by_field_name("arguments")?;
+  let model_name = args
+    .named_child(0)
+    .and_then(|n| string_like_text(n, source))
+    .filter(|s| !s.is_empty())?;
+  let collection = args
+    .named_child(1)
+    .and_then(|schema| resolve_schema_collection(schema, source, schema_cols))
+    .unwrap_or(model_name);
+  (!collection.is_empty()).then_some(collection)
+}
+
+fn resolve_schema_collection(
+  node: TsNode,
+  source: &str,
+  schema_cols: &HashMap<String, String>,
+) -> Option<String> {
+  match node.kind() {
+    "identifier" => schema_cols.get(&node_text(node, source)).cloned(),
+    "new_expression" => schema_collection_option(node, source),
+    "object" => object_prop_literal(node, source, "collection"),
+    "parenthesized_expression" => node
+      .named_child(0)
+      .and_then(|inner| resolve_schema_collection(inner, source, schema_cols)),
+    _ => None,
+  }
+}
+
+fn object_prop_literal(object: TsNode, source: &str, key: &str) -> Option<String> {
+  for i in 0..object.named_child_count() {
+    let child = object.named_child(i).unwrap();
+    if child.kind() != "pair" {
+      continue;
+    }
+    let Some(pair_key) = pair_key(child, source) else {
+      continue;
+    };
+    if pair_key != key {
+      continue;
+    }
+    let value = child.child_by_field_name("value")?;
+    return string_like_text(value, source);
+  }
+  None
+}
+
+fn pair_key(pair: TsNode, source: &str) -> Option<String> {
+  let key = pair.child_by_field_name("key")?;
+  match key.kind() {
+    "property_identifier" | "shorthand_property_identifier" => Some(node_text(key, source)),
+    "string" | "template_string" => string_like_text(key, source),
+    _ => None,
+  }
+}
+
 fn collect_mongo_edges(
   node: TsNode,
   source: &str,
   file_path: &str,
   known_fn_ids: &HashSet<String>,
+  model_cols: &HashMap<String, Option<String>>,
   nodes: &mut Vec<Node>,
   edges: &mut Vec<Edge>,
 ) {
   if node.kind() == "call_expression" {
-    if let Some((collection, edge_kind)) = mongo_access(node, source) {
+    if let Some((collection, edge_kind)) = mongo_access(node, source, model_cols) {
       if let Some(caller_id) = enclosing_fn_id(node, source, file_path, known_fn_ids) {
         let collection_node_id = collection_id(&collection);
-        push_collection_node(nodes, &collection, &file_path);
+        push_collection_node(nodes, &collection, file_path);
         push_edge(edges, &caller_id, &collection_node_id, edge_kind);
       }
     }
@@ -96,13 +292,18 @@ fn collect_mongo_edges(
       source,
       file_path,
       known_fn_ids,
+      model_cols,
       nodes,
       edges,
     );
   }
 }
 
-fn mongo_access(node: TsNode, source: &str) -> Option<(String, &'static str)> {
+fn mongo_access(
+  node: TsNode,
+  source: &str,
+  model_cols: &HashMap<String, Option<String>>,
+) -> Option<(String, &'static str)> {
   let function = node.child_by_field_name("function")?;
   if function.kind() != "member_expression" {
     return None;
@@ -122,7 +323,7 @@ fn mongo_access(node: TsNode, source: &str) -> Option<(String, &'static str)> {
   };
 
   let object = function.child_by_field_name("object")?;
-  let collection = collection_name_from_expr(object, source)?;
+  let collection = collection_name_from_expr(object, source, model_cols)?;
   Some((collection, edge_kind))
 }
 
@@ -141,15 +342,23 @@ fn collection_from_collection_call(node: TsNode, source: &str) -> Option<String>
   string_literal_arg(args, source)
 }
 
-fn collection_name_from_expr(node: TsNode, source: &str) -> Option<String> {
-  if node.kind() == "call_expression" {
-    return collection_from_collection_call(node, source);
+fn collection_name_from_expr(
+  node: TsNode,
+  source: &str,
+  model_cols: &HashMap<String, Option<String>>,
+) -> Option<String> {
+  match node.kind() {
+    "call_expression" => collection_from_collection_call(node, source),
+    "member_expression" => {
+      let object = node.child_by_field_name("object")?;
+      collection_name_from_expr(object, source, model_cols)
+    }
+    "identifier" => {
+      let ident = node_text(node, source);
+      model_cols.get(&ident).and_then(|col| col.clone())
+    }
+    _ => None,
   }
-  if node.kind() == "member_expression" {
-    let object = node.child_by_field_name("object")?;
-    return collection_name_from_expr(object, source);
-  }
-  None
 }
 
 fn string_literal_arg(args: TsNode, source: &str) -> Option<String> {
@@ -169,7 +378,7 @@ fn string_like_text(node: TsNode, source: &str) -> Option<String> {
         let mut parts = String::new();
         for i in 0..node.named_child_count() {
           let child = node.named_child(i).unwrap();
-          if child.kind() == "string_fragment" {
+          if child.kind() == "string_fragment" || child.kind() == "escape_sequence" {
             parts.push_str(&node_text(child, source));
           }
         }
@@ -180,17 +389,16 @@ fn string_like_text(node: TsNode, source: &str) -> Option<String> {
       Some(unquote(&node_text(node, source)))
     }
     "template_string" => {
-      let mut parts = String::new();
       for i in 0..node.named_child_count() {
-        let child = node.named_child(i).unwrap();
-        if child.kind() == "string_fragment" {
-          parts.push_str(&node_text(child, source));
+        if node.named_child(i).unwrap().kind() == "template_substitution" {
+          return None;
         }
       }
-      if parts.is_empty() {
+      let text = unquote(&node_text(node, source));
+      if text.is_empty() {
         None
       } else {
-        Some(parts)
+        Some(text)
       }
     }
     _ => None,
@@ -205,14 +413,44 @@ fn enclosing_fn_id(
 ) -> Option<String> {
   while let Some(parent) = node.parent() {
     node = parent;
-    if node.kind() == "function_declaration" || node.kind() == "generator_function_declaration" {
-      let name = node
-        .child_by_field_name("name")
-        .map(|n| node_text(n, source))?;
-      let id = format!("fn:{file_path}#{name}");
-      if known_fn_ids.contains(&id) {
-        return Some(id);
+    match node.kind() {
+      "function_declaration" | "generator_function_declaration" => {
+        let name = node
+          .child_by_field_name("name")
+          .map(|n| node_text(n, source))?;
+        let id = format!("fn:{file_path}#{name}");
+        if known_fn_ids.contains(&id) {
+          return Some(id);
+        }
       }
+      "method_definition" => {
+        let method_name = node
+          .child_by_field_name("name")
+          .map(|n| node_text(n, source))?;
+        if method_name == "constructor" {
+          continue;
+        }
+        if let Some(class_node) = node
+          .parent()
+          .and_then(|p| p.parent())
+          .filter(|p| p.kind() == "class_declaration")
+        {
+          if let Some(class_name) = class_node
+            .child_by_field_name("name")
+            .map(|n| node_text(n, source))
+          {
+            let id = format!("fn:{file_path}#{class_name}.{method_name}");
+            if known_fn_ids.contains(&id) {
+              return Some(id);
+            }
+          }
+        }
+        let id = format!("fn:{file_path}#{method_name}");
+        if known_fn_ids.contains(&id) {
+          return Some(id);
+        }
+      }
+      _ => {}
     }
   }
   None
@@ -249,7 +487,9 @@ fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str) {
 fn unquote(s: &str) -> String {
   let s = s.trim();
   if s.len() >= 2 {
-    if (s.starts_with('"') && s.ends_with('"')) || (s.starts_with('\'') && s.ends_with('\'')) {
+    let bytes = s.as_bytes();
+    let quote = bytes[0];
+    if (quote == b'"' || quote == b'\'' || quote == b'`') && bytes[s.len() - 1] == quote {
       return s[1..s.len() - 1].to_owned();
     }
   }

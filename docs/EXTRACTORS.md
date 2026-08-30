@@ -83,20 +83,21 @@ trait Extractor {
 
 ## Данные — MongoDB
 
-### mongodb-queries (v0.2, P0)
+### mongodb-queries (v0.2, P0; mongoose v0.6)
 
-**Узлы:** MongoCollection, MongoField (опционально)
+**Узлы:** `collection:name` (MongoField не эмитим)
 
-**Рёбра:** READS, WRITES
+**Рёбра:** READS, WRITES (с seed `fn`, в т.ч. `Class.method`)
 
 **Источники:**
-- native driver: `db.collection('users')`, `collection.insertOne`, `findOne`
-- mongoose: `mongoose.model('User')`, `User.find()`, schema `collection` name
-- строковые литералы имён коллекций
+- native driver: `db.collection('users')` литерал; `.find` / `findOne` / `aggregate` → READS; `insertOne` / `insertMany` / `updateOne` / `deleteOne` / `replaceOne` → WRITES
+- mongoose: `mongoose.model('User', schema)` / `model('User', schema)` → `collection:` из явного `{ collection: 'users' }` на Schema (второй аргумент `new Schema`, строковый литерал) **или** из имени модели **как есть** (не pluralize, как Sequelize)
+- `new Schema(..., { collection: 'orders' })` / `new mongoose.Schema(...)` литерал → `collection:orders`
+- `User.find()` / `findOne` / `insertOne` и тот же набор методов, что native, на **уникальном** ident модели, привязанном в том же файле (`const User = mongoose.model(...)`)
 
-**Уверенность:** 0.75–0.9 для литерала `'users'`; 0.6 для переменной
+**Уверенность:** READS 0.80, WRITES 0.85 для литерала.
 
-**Не видит:** collection name только из env/runtime; aggregation pipelines без явного имени.
+**Не видит:** `db.collection(name)` / `collection(process.env.X)` / template с `${}`; ident имя модели `mongoose.model(name)`; неоднозначный ident (два model на одно имя с разными коллекциями); `User.find()` если модель не bound в файле; aggregation pipeline без имени коллекции.
 
 ---
 
@@ -373,4 +374,4 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 | E-1 | Один extractor на crate или группировка? | Lean: отдельный crate на extractor |
 | E-2 | Версионирование rules (`rule_version`) | Да — для CI и regression |
 | E-3 | NestJS GraphQL code-first vs schema-first | Оба паттерна в v0.3, приоритет — декораторы |
-| E-4 | mongoose vs native driver в mongodb-queries | Оба; общий узел `collection:name` |
+| E-4 | mongoose vs native driver в mongodb-queries | Оба; общий узел `collection:name`; mongoose v0.6 (не pluralize) |

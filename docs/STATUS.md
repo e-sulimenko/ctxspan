@@ -11,6 +11,15 @@
 
 ## Сделано
 
+### v0.6 — задача #7
+
+- [x] Live mongoose/mongodb рядом с graph-ai нет — OSS не клонировали
+- [x] mongoose в `mongodb-queries` **не было** (только native `db.collection('lit')`); EXTRACTORS.md врал
+- [x] `mongoose.model` / `model` + `new Schema(..., { collection })` → `collection:`; без option — имя модели as-is, не pluralize
+- [x] `User.find()` / `insertOne` на unique in-file binding; ident / `collection(name)` / `${}` skip
+- [x] Fixture `fixtures/v0.6-mongo/` native + mongoose, `users` + `orders`; data-slice / v0.2 goldens не трогали
+- [x] Golden `v0.6-mongo.json`; E2E `golden_v06_mongo` (check + blast-radius + coverage не дыра)
+
 ### v0.6 — задача #6
 
 - [x] Live `/Users/erik/projects/clickhouse-service` (вне git graph-ai): **45** files → **155 / 213**; `ch_table` **0** (`this._connection.query({ query: 'SELECT 1' })` без FROM; interpol `CREATE TABLE ${table}` skip; нет `.sql` MergeTree)
@@ -641,7 +650,7 @@ _Ничего._
 | 4 | замер CALLS rust-mini / HANDLES fullstack | ✅ |
 | 5 | `route:` не затирать path | ✅ |
 | 6 | P1 ClickHouse live или fixture-дыра | ✅ |
-| 7 | P1 Mongo live или fixture | |
+| 7 | P1 Mongo live или fixture | ✅ |
 | 8 | P1 Apollo codegen Documents | |
 
 ---
@@ -678,6 +687,7 @@ _Ничего._
 | Scope v0.6 | [V0.6.md](V0.6.md): P0 свежесть/coverage/замер/route path; P1 CH/Mongo/Apollo; не embeddings |
 | Serve petgraph reload | SQLite — источник правды; petgraph — кэш; reload если MAX(indexed_at) ≠ на загрузке. ADR-029. Не OQ-22 lazy |
 | Dual `route:` path | `path` узла — первый extractor; HANDLES multi. ADR-030 |
+| Mongo mongoose | `model`/`Schema` `{ collection: 'lit' }` или имя модели as-is (не pluralize); unique in-file `User.find()`; ident / `collection(name)` / `${}` skip |
 | ClickHouse | `ch_table`/`ch_column`/`ch_mv`, не `table:public.`; БД `default`; `this.member.query` + `command` DDL литерал MergeTree; ident/`${}` skip; sql-migrations skip MergeTree |
 | Fastify | `route:` + HANDLES как Express; `register` prefix; ident/anon skip |
 | OpenAPI-only | spike без crate: YAML→route без tsc возможен; dual `route:` с HTTP extractors |
@@ -712,7 +722,7 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.6 #6:** live clickhouse-service — `SELECT 1` / interpol skip, `ch_table` 0 (45 files, 155 / 213). Fixture закрыл `this._connection.query` (READS на `analytics.events`) и `command` DDL MergeTree (`ch_table:analytics.extra`). Следующий пункт: #7 Mongo P1.
+**v0.6 #7:** live mongoose/mongodb рядом нет. mongoose в crate отсутствовал (docs врали). Fixture `v0.6-mongo`: `collection:users` (native + `mongoose.model` + `User.find`) и `collection:orders` (`new Schema` + `model` + `Order.insertOne`). graph-ai после `index .`: **2170 / 4363**, `collection` **2**. Следующий пункт: #8 Apollo codegen.
 
 ### Dogfooding ctxspan
 
@@ -720,11 +730,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | graph-ai **2149 / 4321** (`ch_table` 2: events + extra); live clickhouse-service **155 / 213**, `ch_table` 0 |
-| **Tools** | `find` ClickHouseExtractor / parse_ch_query / extra / events; `callers` callee_method; `blast_radius` ch_table:analytics.extra; `stats` |
-| **Оценка** | удовлетворительно |
-| **Улучшить** | `blast_radius` на DDL-only `ch_table:analytics.extra` — origin есть, `possibly_affected: 0` (CONTAINS не в default kinds) |
-| **Рекомендации** | default `blast_radius` мог бы идти по CONTAINS, чтобы schema-only таблица показывала колонки; в каталоге MCP этой сессии не было `coverage` (нужен Restart бинаря после #3) |
+| **Index** | graph-ai **2170 / 4363** (`collection` 2: users + orders); live mongoose app нет |
+| **Tools** | `find` MongoQueriesExtractor / collection_from_collection_call / createOrder; `stats`; `blast_radius` / `neighbors` collection:orders |
+| **Оценка** | частично |
+| **Улучшить** | MCP `find`/`stats` после incremental index видят `createOrder` и `collection` 2; MCP `blast_radius collection:orders` — origin есть, `possibly_affected: 0`. CLI на том же graph.db видит `createOrder` + WRITES. Нужен Restart MCP, не только reload petgraph |
+| **Рекомендации** | в графе нет «какие паттерны эмитит extractor» — docs писали mongoose, код не эмитил; хотелось бы `coverage` в каталоге MCP и `blast_radius` после index без Restart |
 
 ---
 
@@ -732,6 +742,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.6 #7: mongoose в mongodb-queries; fixture users+orders; live app нет |
 | 2026-08-30 | v0.6 #6: live CH SELECT 1 / interpol skip; fixture this._connection.query + command DDL |
 | 2026-08-30 | v0.6 #5: first-writer `path` на upsert; dual HANDLES Next+Fastify; ADR-030 |
 | 2026-08-30 | v0.6 #4: замер CALLS rust-mini 100% / HANDLES fullstack 100% (9+4 TP, 0 FP) |

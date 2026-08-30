@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "description": "v0.6-mongo: native db.collection + mongoose model/Schema → collection users + orders",
+  "nodes": [
+    {
+      "id": "collection:users",
+      "kind": "collection",
+      "name": "users",
+      "path": "src/queries.ts"
+    },
+    {
+      "id": "collection:orders",
+      "kind": "collection",
+      "name": "orders",
+      "path": "src/queries.ts"
+    },
+    {
+      "id": "fn:src/queries.ts#findUserNative",
+      "kind": "fn",
+      "name": "findUserNative",
+      "path": "src/queries.ts"
+    },
+    {
+      "id": "fn:src/queries.ts#listUsers",
+      "kind": "fn",
+      "name": "listUsers",
+      "path": "src/queries.ts"
+    },
+    {
+      "id": "fn:src/queries.ts#createOrder",
+      "kind": "fn",
+      "name": "createOrder",
+      "path": "src/queries.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "fn:src/queries.ts#findUserNative",
+      "dst": "collection:users",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/queries.ts#listUsers",
+      "dst": "collection:users",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/queries.ts#createOrder",
+      "dst": "collection:orders",
+      "kind": "WRITES",
+      "min_confidence": 0.85
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

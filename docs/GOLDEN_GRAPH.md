@@ -50,6 +50,7 @@ golden/
   v0.5-clickhouse.json          # ClickHouse ch_table/ch_mv + client READS/WRITES
   v0.5-fastify.json             # Fastify get/post/register prefix + HANDLES
   v0.6-precision-calls.json / v0.6-precision-handles.json  # замер precision CALLS (rust-mini) и HANDLES (fullstack-slice)
+  v0.6-mongo.json               # native db.collection + mongoose model/Schema, users + orders
 ```
 
 CI: `graph-ai index . && graph-ai check golden/v0.1-rust.json`  
