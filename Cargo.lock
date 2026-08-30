@@ -317,6 +317,7 @@ dependencies = [
  "ctxspan-extract-nestjs",
  "ctxspan-extract-react",
  "ctxspan-extract-rust",
+ "ctxspan-extract-sequelize",
  "ctxspan-extract-sql",
  "ctxspan-extract-ts",
  "ctxspan-mcp",
@@ -340,6 +341,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "blake3",
+ "ctxspan-config",
  "ignore",
  "petgraph",
  "rusqlite",
@@ -430,6 +432,18 @@ dependencies = [
  "tree-sitter",
  "tree-sitter-language",
  "tree-sitter-rust",
+]
+
+[[package]]
+name = "ctxspan-extract-sequelize"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ctxspan-core",
+ "tree-sitter",
+ "tree-sitter-javascript",
+ "tree-sitter-language",
+ "tree-sitter-typescript",
 ]
 
 [[package]]

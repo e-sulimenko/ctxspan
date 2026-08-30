@@ -24,6 +24,7 @@ ctxspan-extract-express = { path = "../ctxspan-extract-express" }
 ctxspan-extract-nestjs = { path = "../ctxspan-extract-nestjs" }
 ctxspan-extract-graphql = { path = "../ctxspan-extract-graphql" }
 ctxspan-extract-react = { path = "../ctxspan-extract-react" }
+ctxspan-extract-sequelize = { path = "../ctxspan-extract-sequelize" }
 ctxspan-mcp = { path = "../ctxspan-mcp" }
 serde.workspace = true
 serde_json.workspace = true
