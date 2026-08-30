@@ -309,7 +309,7 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 
 ### clickhouse
 
-**Что:** `.sql` `CREATE TABLE … ENGINE = *MergeTree*` → `ch_table:` / `ch_column:` + CONTAINS; `CREATE MATERIALIZED VIEW` → `ch_mv:` + READS source. `@clickhouse/client` `insert({ table })` WRITES; `query`/`command`/`exec`({ query }) READS/WRITES. БД без qualifier — `default`. Unique `Type.member`.
+**Что:** `.sql` `CREATE TABLE … ENGINE = *MergeTree*` → `ch_table:` / `ch_column:` + CONTAINS; `CREATE MATERIALIZED VIEW` → `ch_mv:` + READS source. `@clickhouse/client` `insert({ table })` WRITES; `this.member.query`/`command`/`exec`({ query }) READS/WRITES; `command` `{ query: CREATE TABLE … MergeTree }` литерал → `ch_table`/`ch_column` как `.sql`. БД без qualifier — `default`. Unique `Type.member`.
 
 **Не видит:** PostgreSQL `CREATE TABLE` без ENGINE; `pool.query('SELECT')` (pg-queries); ident / `${}`. sql-migrations не эмитит MergeTree как `table:`.
 

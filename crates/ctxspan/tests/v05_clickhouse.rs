@@ -90,6 +90,30 @@ fn index_v05_clickhouse() {
     .iter()
     .any(|(edge, _)| edge.dst == "ch_table:analytics.events"));
 
+  let member_reads = store
+    .edges_out("fn:src/queries.ts#AnalyticsRepo.listViaMember", "READS")
+    .unwrap();
+  assert!(member_reads
+    .iter()
+    .any(|(edge, _)| edge.dst == "ch_table:analytics.events"));
+
+  assert!(store
+    .get_node("ch_table:analytics.extra")
+    .unwrap()
+    .is_some());
+  assert!(store
+    .get_node("ch_column:analytics.extra.id")
+    .unwrap()
+    .is_some());
+  let extra_contains = store
+    .edges_out("ch_table:analytics.extra", "CONTAINS")
+    .unwrap();
+  assert!(extra_contains
+    .iter()
+    .any(|(edge, _)| edge.dst == "ch_column:analytics.extra.id"));
+  assert!(store.get_node("ch_table:default.users").unwrap().is_none());
+  assert!(store.get_node("table:public.users").unwrap().is_none());
+
   assert!(store.count_edges_by_source_extractor("clickhouse").unwrap() > 0);
 
   cleanup_work_dir(&work);

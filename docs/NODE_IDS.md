@@ -200,7 +200,7 @@ Relation-поля (`@OneToMany` / `@ManyToOne` без column-декоратор�
 | `ch_column` | `db.table.col` | `ch_column:analytics.events.user_id` |
 | `ch_mv` | `db.view_name` | `ch_mv:analytics.events_daily_mv` |
 
-Без qualifier БД → `default` (не `public`). Schema: `CREATE TABLE … ENGINE = *MergeTree*` + колонки + CONTAINS 0.95; `CREATE MATERIALIZED VIEW` → `ch_mv` + READS source table. Client: `insert({ table: '…' })` WRITES; `query`/`command`/`exec`({ query: SQL }) READS/WRITES. Unique `Type.member`. Ident / `${}` / `pool.query('SELECT')` — skip.
+Без qualifier БД → `default` (не `public`). Schema: `CREATE TABLE … ENGINE = *MergeTree*` + колонки + CONTAINS 0.95 (`.sql` **или** `this.member.command`/`query`/`exec` `{ query: литерал }`); `CREATE MATERIALIZED VIEW` → `ch_mv` + READS source table. Client: `insert({ table: '…' })` WRITES; `this.member.query`/`command`/`exec`({ query: SQL }) READS/WRITES. Unique `Type.member`. Ident / `${}` / `pool.query('SELECT')` / PG `CREATE TABLE` без ENGINE — skip.
 
 Уверенность: READS 0.80; WRITES 0.85. Extractor `clickhouse`.
 

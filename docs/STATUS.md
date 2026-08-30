@@ -11,6 +11,13 @@
 
 ## Сделано
 
+### v0.6 — задача #6
+
+- [x] Live `/Users/erik/projects/clickhouse-service` (вне git graph-ai): **45** files → **155 / 213**; `ch_table` **0** (`this._connection.query({ query: 'SELECT 1' })` без FROM; interpol `CREATE TABLE ${table}` skip; нет `.sql` MergeTree)
+- [x] Fixture `v0.5-clickhouse`: `this._connection.query({ query: SELECT … FROM analytics.events })` → READS; `command({ query: CREATE TABLE … MergeTree })` → `ch_table:analytics.extra` + CONTAINS
+- [x] ident / `${}` / PG `CREATE TABLE` без ENGINE — skip (E2E `find users` без `ch_table:`)
+- [x] EXTRACTORS.md / NODE_IDS; golden `v0.5-clickhouse.json`; E2E `golden_v05_clickhouse` + `index_v05_clickhouse`
+
 ### v0.6 — задача #5
 
 - [x] `upsert_graph`: `ON CONFLICT(id)` не затирает первый non-null `path` (`COALESCE(nodes.path, excluded.path)`); kind/name last-write
@@ -633,7 +640,7 @@ _Ничего._
 | 3 | coverage CLI/MCP (дыры HANDLES/READS/RESOLVES) | ✅ |
 | 4 | замер CALLS rust-mini / HANDLES fullstack | ✅ |
 | 5 | `route:` не затирать path | ✅ |
-| 6 | P1 ClickHouse live или fixture-дыра | |
+| 6 | P1 ClickHouse live или fixture-дыра | ✅ |
 | 7 | P1 Mongo live или fixture | |
 | 8 | P1 Apollo codegen Documents | |
 
@@ -671,7 +678,7 @@ _Ничего._
 | Scope v0.6 | [V0.6.md](V0.6.md): P0 свежесть/coverage/замер/route path; P1 CH/Mongo/Apollo; не embeddings |
 | Serve petgraph reload | SQLite — источник правды; petgraph — кэш; reload если MAX(indexed_at) ≠ на загрузке. ADR-029. Не OQ-22 lazy |
 | Dual `route:` path | `path` узла — первый extractor; HANDLES multi. ADR-030 |
-| ClickHouse | `ch_table`/`ch_column`/`ch_mv`, не `table:public.`; БД `default`; object-form client; sql-migrations skip MergeTree |
+| ClickHouse | `ch_table`/`ch_column`/`ch_mv`, не `table:public.`; БД `default`; `this.member.query` + `command` DDL литерал MergeTree; ident/`${}` skip; sql-migrations skip MergeTree |
 | Fastify | `route:` + HANDLES как Express; `register` prefix; ident/anon skip |
 | OpenAPI-only | spike без crate: YAML→route без tsc возможен; dual `route:` с HTTP extractors |
 | Sequelize | `@Table`/`tableName` → `table:public.x`; `Class.method` и `this.fooModel` → `Foo`/`FooEntity`; `@InjectModel(Class)` на param/field; не pluralize |
@@ -705,7 +712,7 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.6 #5:** `upsert_graph` больше не затирает `nodes.path` на конфликте id. Isolated E2E: Next.js + Fastify fixtures в одном root; `route:GET /api/users` path = `app/api/users/route.ts` (Next.js раньше Fastify в CLI), два HANDLES (`nextjs` / `fastify`). Старый graph.db с last-write Fastify path чинится только `--force` (incremental COALESCE оставляет уже записанный path). Следующий пункт: #6 ClickHouse P1.
+**v0.6 #6:** live clickhouse-service — `SELECT 1` / interpol skip, `ch_table` 0 (45 files, 155 / 213). Fixture закрыл `this._connection.query` (READS на `analytics.events`) и `command` DDL MergeTree (`ch_table:analytics.extra`). Следующий пункт: #7 Mongo P1.
 
 ### Dogfooding ctxspan
 
@@ -713,11 +720,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | graph-ai **2141 / 4319** (`index --force`; path `route:GET /api/users` = nextjs `route.ts`) |
-| **Tools** | `find` upsert_graph / route:GET /api/users; `references` route:GET /api/users; `callees` NextJsExtractor |
+| **Index** | graph-ai **2149 / 4321** (`ch_table` 2: events + extra); live clickhouse-service **155 / 213**, `ch_table` 0 |
+| **Tools** | `find` ClickHouseExtractor / parse_ch_query / extra / events; `callers` callee_method; `blast_radius` ch_table:analytics.extra; `stats` |
 | **Оценка** | удовлетворительно |
-| **Улучшить** | live `find route:GET /api/users` до re-index показывал Fastify `path` — баг #5; после index без reload MCP отдаёт старый path |
-| **Рекомендации** | `find` мог бы показывать `path` + число HANDLES в одной строке, чтобы dual-route не требовал отдельный `references` |
+| **Улучшить** | `blast_radius` на DDL-only `ch_table:analytics.extra` — origin есть, `possibly_affected: 0` (CONTAINS не в default kinds) |
+| **Рекомендации** | default `blast_radius` мог бы идти по CONTAINS, чтобы schema-only таблица показывала колонки; в каталоге MCP этой сессии не было `coverage` (нужен Restart бинаря после #3) |
 
 ---
 
@@ -725,6 +732,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.6 #6: live CH SELECT 1 / interpol skip; fixture this._connection.query + command DDL |
 | 2026-08-30 | v0.6 #5: first-writer `path` на upsert; dual HANDLES Next+Fastify; ADR-030 |
 | 2026-08-30 | v0.6 #4: замер CALLS rust-mini 100% / HANDLES fullstack 100% (9+4 TP, 0 FP) |
 | 2026-08-30 | v0.6 #3: coverage CLI/MCP — дыры HANDLES / READS\|WRITES / RESOLVES |

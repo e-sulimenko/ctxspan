@@ -289,10 +289,32 @@ fn golden_v05_clickhouse() {
 
   cargo_bin_cmd!("ctxspan")
     .current_dir(&work)
+    .args(["find", "extra"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("ch_table:analytics.extra"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
     .args(["blast-radius", "ch_table:analytics.events"])
     .assert()
     .success()
-    .stdout(predicate::str::contains("insertEvent"));
+    .stdout(predicate::str::contains("insertEvent"))
+    .stdout(predicate::str::contains("listViaMember"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["blast-radius", "ch_table:analytics.extra"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("ch_table:analytics.extra"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["find", "users"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("ch_table:").not());
 
   cleanup_work_dir(&work);
 }

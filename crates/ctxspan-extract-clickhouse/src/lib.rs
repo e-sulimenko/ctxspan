@@ -305,10 +305,15 @@ fn apply_call(
       let Some(sql) = call_sql(node, source) else {
         return;
       };
+      let accesses = parse_ch_query(&sql);
+      if accesses.is_empty() {
+        emit_sql(&sql, file_path, nodes, edges);
+        return;
+      }
       let Some(caller) = enclosing_fn_id(node, source, file_path, known_fn_ids) else {
         return;
       };
-      for access in parse_ch_query(&sql) {
+      for access in accesses {
         emit_access(
           &access.kind,
           &access.target_id,
