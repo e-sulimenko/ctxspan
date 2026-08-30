@@ -3,9 +3,9 @@
 > **Живой документ.** Обновлять в конце каждой сессии разработки (человеком или агентом).  
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
-**Обновлено:** 2026-08-28  
-**Текущая версия:** v0.3.2  
-**Фаза:** v0.3.2 checklist complete; **v0.4 не начинать**
+**Обновлено:** 2026-08-30  
+**Текущая версия:** v0.4  
+**Фаза:** [V0.4.md](V0.4.md) чеклист #1–#9 закрыт
 
 ---
 
@@ -91,6 +91,51 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] orval: hop identifier `getX`/`useGetX` → `component`/`hook` CALLS route (0.65)
 - [x] клиентский GraphQL: `gql` tagged + `useQuery`/`useMutation` → seed `gql:Query.field`
 - [x] E2E `crates/ctxspan/tests/v032_tails.rs`
+
+### Документация v0.4
+
+- [x] **[V0.4.md](V0.4.md)** — Sequelize, kafkajs, MCP multi-root, incoming `route_to_data` (стек Lola, не Prisma)
+
+### v0.4 — задача #1
+
+- [x] Документ фазы + STATUS (этот пункт)
+
+### v0.4 — задача #2
+
+- [x] NODE_IDS: `topic:` + PUBLISHES/CONSUMES; Sequelize → `table:public.name` (без kind `model`); ADR-019
+- [x] Nest литералы: `kafkaClient.emit('…')`, `@EventPattern('…')`
+
+### v0.4 — задача #3
+
+- [x] `ctxspan --config a.yaml --config b.yaml serve` / find / stats; графы не сливаются; `NodeRef.root` / `stats.graphs` при >1; MCP `root` filter
+- [x] ADR-020; E2E `crates/ctxspan/tests/multi_graph.rs`
+
+### v0.4 — задача #4
+
+- [x] `route_to_data`: outgoing + incoming CALLS; fullstack `RegisterForm`; live Lola `PublicModelProfilePage`
+
+### v0.4 — задача #5
+
+- [x] crate `ctxspan-extract-sequelize`; `@Table` / `define` / `init`; `User.findAll` и `this.fooModel` → `Foo`/`FooEntity`
+- [x] Live realtime-be: **11** `table:`, READS 33 / WRITES 22
+
+### v0.4 — задача #6
+
+- [x] crate `ctxspan-extract-kafka`; send/subscribe + Nest emit/EventPattern
+- [x] Live lola-core: **28** `topic:`, PUBLISHES 25 / CONSUMES 54; `user.created` publishers + mail/telegram/feed consumers
+
+### v0.4 — задача #7
+
+- [x] `fixtures/v0.4-slice/` + `fixtures/golden/v0.4-orm-kafka.json`; E2E `v04_extractors` + `golden_v04_orm_kafka`
+- [x] Регрессия v0.1 / v0.2 / v0.3-fullstack
+
+### v0.4 — задача #8
+
+- [x] Dogfood Lola (цифры в «Последняя сессия»)
+
+### v0.4 — задача #9
+
+- [x] CONFIG.md: второй `--config` в mcp.json; `index`/`init`/`check` — один конфиг
 
 ### Документация v0.3.1
 
@@ -478,22 +523,19 @@ _Ничего._
 
 ## Дальше
 
-Чеклист **v0.3.2** ([V0.3.2.md](V0.3.2.md)). v0.3.1 #1–#22 закрыты (см. «Сделано»).
+Чеклист **v0.4** ([V0.4.md](V0.4.md)) **#1–#9 закрыт.** Prisma / Next / RabbitMQ — не начинать без просьбы.
 
 | # | Задача | Статус |
 |---|--------|--------|
-| 1 | V0.3.2.md + STATUS | ✅ |
-| 2 | OQ-23 A: Nest path не разобран → не эмитить `/` | ✅ |
-| 3 | OQ-23 B: same-file const/template литералы в `@Controller`/`@Get`/`@Post` | ✅ |
-| 4 | OQ-23 C: import `ApiPath` — spike или закрыть без кода | ✅ без кода |
-| 5 | http-client: orval `{ url, method }` + static `` `/api/x` ``; lola-front CALLS→route ≥ 1 | ✅ live **35** |
-| 6 | `init`: `.ctxspan/` в `.gitignore` | ✅ |
-| 7 | Re-dogfood Lola-front + Twenty после #2–#5 | ✅ |
-| 8 | `find SignIn` vs `SignInUp` — contains или закрыть by design | ✅ без кода |
-| 9 | Twenty `route_to_data` на `gql:` | ✅ |
-| 10 | CONFIG: Reload MCP после rebuild | ✅ docs |
-
-Все **#1–#10** закрыты. **v0.4 не начинать.**
+| 1 | V0.4.md + STATUS | ✅ |
+| 2 | NODE_IDS: `topic:` + PUBLISHES/CONSUMES; Sequelize → `table:` | ✅ |
+| 3 | MCP / serve: больше одного графа | ✅ |
+| 4 | `route_to_data`: входящие CALLS | ✅ |
+| 5 | sequelize extractor | ✅ live table **11** |
+| 6 | kafkajs + Nest emit/EventPattern | ✅ live topic **28** |
+| 7 | Fixture + golden v0.4 | ✅ |
+| 8 | Re-dogfood Lola + multi `--config` | ✅ |
+| 9 | CONFIG.md второй граф | ✅ |
 
 ---
 
@@ -522,10 +564,14 @@ _Ничего._
 | http-client | fetch/axios литерал **или** static template; identifier `{ url, method }` (orval); interpolated skip; 0.70 |
 | golden fullstack | `v0.3-fullstack.json` = union слоёв + READS/WRITES; `blast_radius` колонки → RegisterForm (depth 3) |
 | Scope v0.3.1 | [V0.3.1.md](V0.3.1.md): хвост стека; #17–#19 без кода; Prisma/Kafka/Next.js — нет |
-| Scope v0.3.2 | [V0.3.2.md](V0.3.2.md): хвосты Twenty/Lola до v0.4; OQ-23 A+B код; orval http-client; init gitignore |
+| Scope v0.3.2 | [V0.3.2.md](V0.3.2.md): хвосты Twenty/Lola; закрыта 2026-08-28 |
+| Scope v0.4 | [V0.4.md](V0.4.md): Sequelize + kafkajs (Lola), MCP multi-root, incoming `route_to_data`; **не** Prisma/Next; чеклист закрыт 2026-08-30 |
+| Sequelize | `@Table`/`tableName` → `table:public.x`; `Class.method` и `this.fooModel` → `Foo`/`FooEntity`; не pluralize |
+| Kafka | литерал send/subscribe; Nest `*kafka*.emit('…')` PUBLISHES; `@EventPattern('…')` CONSUMES; ident/`KafkaTopics` skip |
+| MCP multi-graph | несколько `--config`; без склейки id; `root` на matches; `stats.graphs` |
 | OQ-23 Nest path | ✅ #2–#4 + follow-up: unique enum/object `ApiPath.x` в индексе; без tsc |
 | OQ-24 http-client | ✅ #5+#7 orval `{url,method}`; hop component→route; `gql` tagged / `useQuery` |
-| Live Nest+React dogfood | Twenty slice: route **0** (A skip templates; было 5), component 203, gql 16; lola-front CALLS→route **35** |
+| Live Nest+React dogfood | Lola-front 2026-08-30: component→route **50**, CALLS→route **225**; Twenty + `twenty-shared`: route **12** (нет `POST /`), gql 16 |
 | OQ-25 find substring | ✅ v0.3.2 #8 без кода: точное имя / `%#Name` / `%.name` / `%::name`; `SignIn` ≠ `SignInUp` by design |
 | find MCP | `%::name` / `%#name` / `%.name` (id и name); лимит 50; без LIKE ESCAPE; description не «только Rust» |
 | env module/class | `process.env` вне fn → `mod:`/`file:` seed; class method → `fn:file#Class.method`; constructor/field — не модуль |
@@ -546,28 +592,32 @@ _Ничего._
 
 ## Последняя сессия
 
-**Дата:** 2026-08-28
+**Дата:** 2026-08-30
 
-- Follow-up после v0.3.2: залатаны дыры live dogfood **без tsc / v0.4**. Коммитов нет.
-  - unique-name: `this.logger.error` ≠ `CommandLogger.error`
-  - Nest: unique `ApiPath.Emailing` в индексе → `route:POST /emailing/unsubscribe`
-  - orval hop: `component`/`hook` CALLS route (0.65)
-  - клиентский `gql`/`useQuery` → `gql:Query.field`
-- E2E `crates/ctxspan/tests/v032_tails.rs`. Golden v0.1 / v0.2 / v0.3-fullstack без регрессии. **v0.4 не начинать.**
+Закрыт чеклист **v0.4 #1–#9**. Код: NODE_IDS/ADR-019/020; MultiGraph (`--config` repeatable); `route_to_data` incoming CALLS; crates `ctxspan-extract-sequelize` + `ctxspan-extract-kafka` (в т.ч. Nest `emit` / `@EventPattern`); golden `v0.4-orm-kafka.json`. По одному коммиту на пункт чеклиста (см. git log).
 
-Осталось вне кода: interpolated `fetch(\`${base}${path}\`)`; `useQuery(FooDocument)` если Document в ignore; Twenty REST без исходника `twenty-shared` в дереве.
+| Граф | files | nodes / edges | суть |
+|------|-------|---------------|------|
+| **lola-realtime-be** | 472 | 2143 / 5870 | **table 11**, READS 33 / WRITES 22 |
+| **lola-core** | 321 | 1759 / 4084 | **topic 28**, PUBLISHES 25 / CONSUMES 54 |
+| **lola-front** | 1871 | 6214 / 9632 | `route-to-data GET /api/broadcasts/active` → **PublicModelProfilePage** |
+| **graph-ai** | incremental | **1603 / 3010** | после index |
+
+`find conversations` → `table:public.conversations`. `find user.created` → publishers `UserService.createUser` / `ModelService.create` / `ManagerService.create`; consumers mail/telegram/feed/recommendations. Multi `--config` graph-ai+lola-core: totals 3359 / 7089, массив `graphs`. Фейковых `topic:` из ident нет. Billing `KafkaTopics.*` / env prefix — skip by design.
+
+**Reload MCP** (новый бинарь + индекс). Чтобы видеть Lola из Cursor на graph-ai: второй `--config` в mcp.json — [CONFIG.md](CONFIG.md).
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
-| **Использован** | да |
+| **Использован** | да (MCP graph-ai после v0.4 index; live Lola — CLI) |
 | **Этап** | оба |
-| **Index** | graph-ai **1422** / **2664** (21 files); Reload MCP |
-| **Tools** | MCP `find` (`http_client`), `stats` |
+| **Index** | graph-ai **1603 / 3010** (`topic` 1, `table` 2 — fixture); Lola CLI как таблица выше |
+| **Tools** | MCP `stats`; CLI `stats`/`find`/`route-to-data` на Lola |
 | **Оценка** | удовлетворительно |
-| **Улучшить** | MCP не видит граф Lola/Twenty; hop CALLS не видны в исходящем `route-to-data` (нужен `callers`) |
-| **Рекомендации** | `callers` на route в `route-to-data`; не игнорить `modules/**` если нужен клиентский gql |
+| **Улучшить** | MCP не видит новый индекс до reload; `this.fooModel` без суффикса Model и без класса Foo/FooEntity — дыра |
+| **Рекомендации** | unique const `KafkaTopics.x` (как ApiPath); injected model без `Model` suffix; reload MCP без Cmd+Q |
 
 ---
 
@@ -575,6 +625,9 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.4 #1–#9: sequelize+kafkajs, multi --config, incoming route_to_data; по коммиту на пункт |
+| 2026-08-30 | Reload MCP: stats indexed_at / find fn_role / callers confidence; live Lola/Twenty цифры те же |
+| 2026-08-30 | Live dogfood: lola component→route 50 / CALLS→route 225; Twenty+shared route 12, нет POST / |
 | 2026-08-28 | Follow-up после v0.3.2: denylist logger.error; unique ApiPath enum; orval hop component→route; gql useQuery |
 | 2026-08-28 | v0.3.2 #7+#9: lola CALLS→route 35; Twenty route 0 / gql 16; чеклист #1–#10 закрыт; v0.4 не начинать |
 | 2026-08-28 | v0.3.2 #4: OQ-23 C закрыт без кода (пакетный ApiPath → v0.4/tsc) |
