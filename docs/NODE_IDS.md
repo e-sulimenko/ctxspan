@@ -116,6 +116,20 @@ Kind типа схемы — **`gql_type`**, не `gql:Type.User`.
 
 Схема по умолчанию `public`, если не указана в SQL.
 
+### Sequelize (v0.4)
+
+Нового kind нет: модель → тот же `table:schema.table`, что и sql-migrations.
+
+| Источник | Id |
+|----------|-----|
+| `@Table({ tableName: 'users' })` / `@Table('users')` | `table:public.users` |
+| `sequelize.define('User', …, { tableName: 'users' })` | `table:public.users` |
+| `Model.init(…, { tableName: 'users' })` | `table:public.users` |
+
+Если литерал уже содержит `.` (`analytics.events`) — qualifier как есть, без префикса `public.`. Ident / template с `${}` — не эмитить. Имя класса без `tableName` **не** угадываем (не pluralize).
+
+READS/WRITES: seed `fn` (в т.ч. `Class.method`) → `table:…`. Не колонки: ORM не даёт литерал column.
+
 ### MongoDB (v0.2)
 
 | kind | Формат | Пример |
@@ -134,11 +148,27 @@ Kind типа схемы — **`gql_type`**, не `gql:Type.User`.
 
 ## Очереди сообщений
 
-### Kafka
+### Kafka (v0.4)
 
 | kind | Формат | Пример |
 |------|--------|--------|
-| `topic` | имя топика | `topic:user.created` |
+| `topic` | имя топика как в литерале | `topic:user.created` |
+
+Только **строковый литерал** (и static template без `${}`) в:
+- kafkajs `send({ topic: '…' })` / `subscribe({ topic: '…' })` / `subscribe({ topics: ['a', 'b'] })`
+- Nest `kafkaClient.emit('user.created', payload)` (в имени объекта есть `kafka`; иначе `emitter.emit` — пропуск)
+- `@EventPattern('user.created')` на методе класса → CONSUMES
+
+Ident / интерполяция / `KafkaTopics.x` / env prefix — пропуск, не фейковый `topic:`.
+
+Рёбра:
+
+| kind | Направление | Когда |
+|------|-------------|--------|
+| `PUBLISHES` | fn → topic | `producer.send({ topic: 'user.created' })` |
+| `CONSUMES` | fn → topic | `consumer.subscribe({ topic: 'user.created' })` |
+
+Уверенность ~0.80. Kind `topic` уже был в спецификации; extractor — v0.4.
 
 ### RabbitMQ
 
@@ -199,6 +229,15 @@ column:public.users.user_id <-[WRITES]- fn:server::save_user
 | `CALLS` | fn/component/hook → route или gql | `fetch` / orval / `gql` tagged / hop от `useGetX` |
 
 `HANDLES` и `CALLS` уже есть в v0.1–v0.2; в v0.3 те же строки, новые концы рёбер.
+
+### Рёбра v0.4 (Kafka)
+
+| kind | Направление | Пример |
+|------|-------------|--------|
+| `PUBLISHES` | fn → topic | `fn:…#publishUser -[PUBLISHES]-> topic:user.created` |
+| `CONSUMES` | fn → topic | `fn:…#Worker.run -[CONSUMES]-> topic:user.created` |
+
+`blast_radius` от `topic:` идёт incoming по этим рёбрам (и CALLS/HANDLES дальше). Sequelize использует существующие READS/WRITES на `table:`.
 
 ### Рёбра v0.3.1 (TS class)
 

@@ -37,7 +37,8 @@
 | P1 | **GraphQL** — schema, resolvers, `@Query` / `@Mutation` | v0.3 |
 | P1 | **React** — компоненты, imports, hooks, дерево UI | v0.3 |
 | P2 | `.env`, blast_radius, route_to_data | v0.2–v0.3 |
-| **v0.4+** | Prisma, TypeORM, Next.js, Kafka, RabbitMQ, ClickHouse, Axum, Fastify, OpenAPI-only, monorepo | когда-нибудь |
+| **v0.4** | Sequelize, kafkajs, MCP multi-root | ← сейчас ([V0.4.md](V0.4.md)) |
+| **v0.4+** | Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Axum, Fastify, OpenAPI-only | позже |
 
 Старт с Rust (v0.1), целевой продуктовый стек — Node/TS full-stack (v0.2–v0.3). Остальное — плагинами или v0.4+.
 
@@ -63,7 +64,7 @@ L4  Runtime         (будущее) traces, metrics — не для MVP
 
 **Данные:** SqlTable, SqlColumn, Migration, MongoCollection, MongoField
 
-**Сообщения (v0.4+):** KafkaTopic, RabbitMQQueue, RabbitMQExchange, EventType
+**Сообщения (v0.4):** KafkaTopic (`topic:`). RabbitMQ — v0.4+.
 
 **Конфиг:** EnvVar, FeatureFlag, ConfigKey
 
@@ -187,11 +188,18 @@ CREATE TABLE edges (
 - Full-stack fixture + golden graph на целевом стеке
 - Подробно: [V0.3.md](V0.3.md)
 
+### v0.4 — текущая фаза
+
+- **sequelize**, **kafkajs** (литералы)
+- MCP multi-root / несколько graph.db
+- `route_to_data` incoming CALLS
+- Подробно: [V0.4.md](V0.4.md)
+
 ### v0.4+ — отложено
 
-- Kafka, RabbitMQ, ClickHouse, embeddings
-- Prisma, TypeORM, Next.js, Fastify, Axum (Rust HTTP demo)
-- OpenAPI как отдельный слой, monorepo multi-root, docker-compose, Terraform
+- RabbitMQ, ClickHouse, embeddings
+- Prisma, TypeORM, Next.js, Fastify, Axum
+- OpenAPI как отдельный слой, docker-compose, Terraform
 
 ## Стек
 
@@ -258,7 +266,7 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 ### ADR-007: Один repo — один graph (OQ-7)
 
-**Решение:** multi-repo откладываем до **v0.4+** (в roadmap: monorepo multi-root). v0.3 — один repo / один graph, как v0.1–v0.2.
+**Решение:** v0.1–v0.3.2 = один repo / один graph. **v0.4 #3** пересматривает: несколько graph.db в одном serve или выбор по workspace root (не склейка Lola+Twenty в один граф без дизайна id). Подробно: [V0.4.md](V0.4.md).
 
 ### ADR-008: Vertical slice (OQ-8)
 
@@ -323,6 +331,22 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 **Не делаем в v0.3.1:** `.ctxspan/graph.snap`, on-demand hop load, incremental petgraph reload.
 
 **Связано:** [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19), ADR-004.
+
+### ADR-019: Sequelize → `table:`; Kafka `topic:` + PUBLISHES/CONSUMES (v0.4 #2)
+
+**Решение:** не вводим kind `model` / `sequelize_model`. `@Table` / `tableName` литерал → `table:public.name` (как sql-migrations). Kafka: уже специфицированный `topic:name`; рёбра `fn -[PUBLISHES|CONSUMES]-> topic`. Не pluralize имя класса. Не эмитить topic/table из ident или template с `${}`.
+
+**Почему:** один `table:` для SQL и ORM — `blast_radius` / `neighbors` без склейки kind. Склейка графов разных репо — не эта ADR (ADR-020).
+
+**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.4.md](V0.4.md).
+
+### ADR-020: несколько graph.db в одном serve, без склейки id (v0.4 #3)
+
+**Решение:** `ctxspan --config a.yaml --config b.yaml serve` (и find/callers/…). Каждый SQLite — отдельный граф. Tools ищут по всем; при неоднозначности — `partial` + кандидаты с полем `root`. Опциональный параметр MCP `root` сужает граф. **Не** префиксируем id именем репо и не мержим Lola+graph-ai в один `graph.db`.
+
+**Почему:** коллизии `fn:src/app.ts#main`. Cursor на graph-ai должен видеть Lola без смены единственного `--config`.
+
+**Связано:** ADR-007, [V0.4.md](V0.4.md) #3, [CONFIG.md](CONFIG.md).
 
 ## Ссылки
 
