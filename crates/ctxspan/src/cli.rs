@@ -14,6 +14,7 @@ use ctxspan_extract_graphql::GraphqlExtractor;
 use ctxspan_extract_kafka::KafkaExtractor;
 use ctxspan_extract_mongo::MongoQueriesExtractor;
 use ctxspan_extract_nestjs::NestJsRoutesExtractor;
+use ctxspan_extract_nextjs::NextJsExtractor;
 use ctxspan_extract_prisma::PrismaExtractor;
 use ctxspan_extract_react::ReactComponentsExtractor;
 use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
@@ -341,6 +342,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &KafkaExtractor,
       &PrismaExtractor,
       &TypeOrmExtractor,
+      &NextJsExtractor,
     ],
     &graph_path,
     options,

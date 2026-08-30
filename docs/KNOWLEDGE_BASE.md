@@ -364,6 +364,14 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 **Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #3.
 
+### ADR-023: Next.js → существующий `route:` + HANDLES (v0.5 #4)
+
+**Решение:** App Router `route.ts` / `page.tsx` и Pages `pages/api` / `pages/*.tsx` → `route:METHOD path` как Express/Nest (ADR не вводит `page` kind). `[id]` → `:id`. HANDLES на seed `fn` (`GET` / default / `Page`). React extractor не трогаем.
+
+**Почему:** `route_to_data` / `find` уже понимают `route:`; UI page — тот же GET, что REST.
+
+**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #4.
+
 ## Ссылки
 
 - [Предыстория и ландшафт](BACKGROUND.md) · [Конкуренты](LANDSCAPE.md)

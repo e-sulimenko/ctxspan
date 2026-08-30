@@ -17,6 +17,7 @@ members = [
     "crates/ctxspan-extract-kafka",
     "crates/ctxspan-extract-prisma",
     "crates/ctxspan-extract-typeorm",
+    "crates/ctxspan-extract-nextjs",
     "crates/ctxspan-mcp",
 ]
 

@@ -28,6 +28,7 @@ ctxspan-extract-sequelize = { path = "../ctxspan-extract-sequelize" }
 ctxspan-extract-kafka = { path = "../ctxspan-extract-kafka" }
 ctxspan-extract-prisma = { path = "../ctxspan-extract-prisma" }
 ctxspan-extract-typeorm = { path = "../ctxspan-extract-typeorm" }
+ctxspan-extract-nextjs = { path = "../ctxspan-extract-nextjs" }
 ctxspan-mcp = { path = "../ctxspan-mcp" }
 serde.workspace = true
 serde_json.workspace = true

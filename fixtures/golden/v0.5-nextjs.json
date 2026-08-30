@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "description": "v0.5-nextjs: App Router route.ts/page.tsx and Pages API → route + HANDLES",
+  "nodes": [
+    {
+      "id": "route:GET /api/users",
+      "kind": "route",
+      "name": "GET /api/users",
+      "path": "app/api/users/route.ts"
+    },
+    {
+      "id": "route:POST /api/users",
+      "kind": "route",
+      "name": "POST /api/users",
+      "path": "app/api/users/route.ts"
+    },
+    {
+      "id": "route:GET /api/users/:id",
+      "kind": "route",
+      "name": "GET /api/users/:id",
+      "path": "app/api/users/[id]/route.ts"
+    },
+    {
+      "id": "route:GET /users",
+      "kind": "route",
+      "name": "GET /users",
+      "path": "app/users/page.tsx"
+    },
+    {
+      "id": "route:GET /api/health",
+      "kind": "route",
+      "name": "GET /api/health",
+      "path": "pages/api/health.ts"
+    },
+    {
+      "id": "fn:app/api/users/route.ts#GET",
+      "kind": "fn",
+      "name": "GET",
+      "path": "app/api/users/route.ts"
+    },
+    {
+      "id": "fn:app/api/users/route.ts#POST",
+      "kind": "fn",
+      "name": "POST",
+      "path": "app/api/users/route.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "route:GET /api/users",
+      "dst": "fn:app/api/users/route.ts#GET",
+      "kind": "HANDLES",
+      "min_confidence": 0.9
+    },
+    {
+      "src": "route:POST /api/users",
+      "dst": "fn:app/api/users/route.ts#POST",
+      "kind": "HANDLES",
+      "min_confidence": 0.9
+    },
+    {
+      "src": "route:GET /api/users/:id",
+      "dst": "fn:app/api/users/[id]/route.ts#GET",
+      "kind": "HANDLES",
+      "min_confidence": 0.9
+    },
+    {
+      "src": "route:GET /users",
+      "dst": "fn:app/users/page.tsx#Page",
+      "kind": "HANDLES",
+      "min_confidence": 0.9
+    },
+    {
+      "src": "route:GET /api/health",
+      "dst": "fn:pages/api/health.ts#handler",
+      "kind": "HANDLES",
+      "min_confidence": 0.9
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

@@ -104,6 +104,21 @@ JSX без отдельного kind: связь `RENDERS` идёт между `
 REST: метод — uppercase. GraphQL (v0.3): `Query`, `Mutation`, `Subscription` + имя поля. OpenAPI-only — v0.4+.  
 Kind типа схемы — **`gql_type`**, не `gql:Type.User`.
 
+### Next.js (v0.5)
+
+Нового kind нет: тот же `route:METHOD path`, что Express/Nest.
+
+| Источник | Id |
+|----------|-----|
+| `app/api/users/route.ts` `export async function GET` | `route:GET /api/users` HANDLES `fn:…#GET` |
+| `app/api/users/[id]/route.ts` | `route:GET /api/users/:id` (`[...slug]` → `:slug*`) |
+| `app/(shop)/users/page.tsx` default export | `route:GET /users` (группы `(name)` и `@slot` не в path) |
+| `pages/api/health.ts` default export | `route:GET /api/health` |
+
+`src/app/…` — тот же URL. `layout.tsx` / `_lib` / intercepting `(.)` — не эмитить. Pages UI `pages/index.tsx` → `GET /`. Pages API без явного method export — только GET. React extractor не дублируем (нет новых `component:`).
+
+Уверенность: HANDLES 0.90. Extractor `nextjs`.
+
 ---
 
 ## База данных

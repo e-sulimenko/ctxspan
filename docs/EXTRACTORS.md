@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-Scope текущей версии: [V0.5.md](V0.5.md) (Prisma ✅ #2, TypeORM ✅ #3; дальше Next.js). **v0.4** / **v0.4.1** закрыты.
+Scope текущей версии: [V0.5.md](V0.5.md) (Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4; дальше RabbitMQ). **v0.4** / **v0.4.1** закрыты.
 
 Общий trait (черновик):
 
@@ -291,6 +291,14 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 
 **Уверенность:** CONTAINS 0.95, READS 0.80, WRITES 0.85.
 
+### nextjs
+
+**Что:** App Router `app/**/route.ts` export `GET`/`POST`/… и `page.tsx` default → `route:METHOD path` + HANDLES. Pages `pages/api/*.ts` default → `GET path`. `[id]` → `:id`; route groups `(shop)` не в URL.
+
+**Не видит:** `layout.tsx` / `_lib` / intercepting `(.)`; Pages API method кроме GET; `middleware.ts`; React RENDERS (уже `react-components`).
+
+**Уверенность:** HANDLES 0.90.
+
 Код остальных extractors — только по пункту чеклиста.
 
 | Extractor | Зачем v0.5 |
@@ -299,7 +307,7 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 | **fastify-routes** | Альтернатива Express |
 | **prisma-schema** | ✅ v0.5 #2 |
 | **typeorm-entities** | ✅ v0.5 #3 |
-| **nextjs-routes** | Meta-framework; достаточно React |
+| **nextjs-routes** | ✅ v0.5 #4 |
 | **rabbitmq** | Очереди не в Lola |
 | **clickhouse-schema** | Другая БД |
 | **openapi** | REST покрывается express/nestjs; GraphQL — отдельно |
@@ -327,6 +335,7 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 | 14 | kafkajs | v0.4 |
 | 15 | prisma | v0.5 |
 | 16 | typeorm | v0.5 |
+| 17 | nextjs | v0.5 |
 
 ---
 

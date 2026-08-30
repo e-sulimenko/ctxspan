@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-30  
 **Текущая версия:** v0.5  
-**Фаза:** [V0.5.md](V0.5.md) #3 TypeORM закрыт; дальше #4 Next.js
+**Фаза:** [V0.5.md](V0.5.md) #4 Next.js закрыт; дальше #5 RabbitMQ
 
 ---
 
@@ -178,6 +178,12 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] crate `ctxspan-extract-typeorm`; `@Entity` / `tableName` → `table:` / `column:` + CONTAINS
 - [x] `getRepository(User).find()` / `save`; `@InjectRepository(User)` + `this.users.find()`; ADR-022
 - [x] Fixture `fixtures/v0.5-typeorm/` + golden `v0.5-typeorm.json`; E2E `v05_typeorm` / `golden_v05_typeorm`
+
+### v0.5 — задача #4
+
+- [x] crate `ctxspan-extract-nextjs`; App `route.ts`/`page.tsx` + Pages `pages/api` → `route:` + HANDLES
+- [x] `[id]` → `:id`; route groups skip; layout/private/intercept skip; ADR-023
+- [x] Fixture `fixtures/v0.5-nextjs/` + golden `v0.5-nextjs.json`; E2E `v05_nextjs` / `golden_v05_nextjs`
 
 ### Документация v0.3.1
 
@@ -565,14 +571,14 @@ _Ничего._
 
 ## Дальше
 
-Чеклист **v0.4.1** закрыт. [V0.5.md](V0.5.md) **#3 TypeORM закрыт.** Дальше — #4 Next.js (не начинать Next+RabbitMQ заодно).
+Чеклист **v0.4.1** закрыт. [V0.5.md](V0.5.md) **#4 Next.js закрыт.** Дальше — #5 RabbitMQ (не начинать RabbitMQ+ClickHouse заодно).
 
 | # | Задача | Статус |
 |---|--------|--------|
 | 1 | V0.5.md + STATUS | ✅ |
 | 2 | Prisma → `table:` / `column:` | ✅ |
 | 3 | TypeORM → `table:` / `column:` | ✅ |
-| 4 | Next.js routes | не начат |
+| 4 | Next.js routes | ✅ |
 | 5 | RabbitMQ exchange/queue | не начат |
 | 6 | ClickHouse | не начат |
 | 7 | Fastify | не начат |
@@ -609,9 +615,10 @@ _Ничего._
 | Scope v0.3.2 | [V0.3.2.md](V0.3.2.md): хвосты Twenty/Lola; закрыта 2026-08-28 |
 | Scope v0.4 | [V0.4.md](V0.4.md): Sequelize + kafkajs (Lola), MCP multi-root, incoming `route_to_data`; **не** Prisma/Next; чеклист закрыт 2026-08-30 |
 | Scope v0.4.1 | [V0.4.1.md](V0.4.1.md): unique `KafkaTopics.x`; `@InjectModel`; чеклист закрыт 2026-08-30 |
-| Scope v0.5 | [V0.5.md](V0.5.md): Prisma ✅ #2, TypeORM ✅ #3; Next/RabbitMQ/ClickHouse/Fastify — код по пункту |
+| Scope v0.5 | [V0.5.md](V0.5.md): Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4; RabbitMQ/ClickHouse/Fastify — код по пункту |
 | Sequelize | `@Table`/`tableName` → `table:public.x`; `Class.method` и `this.fooModel` → `Foo`/`FooEntity`; `@InjectModel(Class)` на param/field; не pluralize |
 | TypeORM | `@Entity`/`name`/`tableName` → `table:` + `@Column` → `column:`; `getRepository(Class)` / `@InjectRepository`; без имени — имя класса; ident skip |
+| Next.js | `app/**/route.ts` export GET/POST + `page.tsx` default → `route:` HANDLES; `[id]` → `:id`; Pages API default → GET; не дублировать React |
 | Kafka | литерал send/subscribe; Nest `*kafka*.emit('…')` PUBLISHES; `@EventPattern('…')` CONSUMES; unique `Type.member` в индексе; ident / env prefix / ambiguous skip |
 | MCP multi-graph | несколько `--config`; без склейки id; `root` на matches; `stats.graphs` |
 | OQ-23 Nest path | ✅ #2–#4 + follow-up: unique enum/object `ApiPath.x` в индексе; без tsc |
@@ -639,9 +646,9 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.5 #3 TypeORM.** Crate `ctxspan-extract-typeorm`: `@Entity` → `table:` / `column:` + CONTAINS; `getRepository(User).find()` / `save` и `@InjectRepository(User)` + `this.users.find()` → READS/WRITES. ADR-022. Fixture `v0.5-typeorm` + golden. `index . --force` → **1782 / 3661** (`table` 4 — `users` общий id с sequelize/Prisma; path last-write `user.entity.ts`). MCP `find listUsers` → typeorm fn; `references` READS `table:public.users` extractor `typeorm`. **Reload MCP** если `mcp.json` на `target/debug` (после `--force` рёбра 3661, процесс может держать 3275).
+**v0.5 #4 Next.js.** Crate `ctxspan-extract-nextjs`: App `route.ts`/`page.tsx` и Pages `pages/api` → `route:` + HANDLES. `[id]` → `:id`. ADR-023. Fixture `v0.5-nextjs` + golden. `index .` → **1845 / 3731** (`route` 8, HANDLES 9). MCP `find GET /api/users` → nextjs `route.ts`; `references` HANDLES `fn:…#GET` extractor `nextjs`. **Reload MCP** если процесс на старом бинаре.
 
-Next.js (#4) не начинали.
+RabbitMQ (#5) не начинали.
 
 ### Dogfooding ctxspan
 
@@ -649,11 +656,11 @@ Next.js (#4) не начинали.
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | graph-ai **1782 / 3661** (`table` 4, `column` 9); MCP до reload: 1782 / 3275 |
-| **Tools** | `stats`, `find` listUsers / `table:public.users`, `references` typeorm listUsers, `neighbors` depth 1 |
-| **Оценка** | удовлетворительно |
-| **Улучшить** | path `table:public.users` last-write (typeorm затёр prisma `schema.prisma`); MCP `neighbors` default без READS — пусто, хотя `references` видит ребро |
-| **Рекомендации** | MCP `find` filter `kind=table`; `neighbors` по умолчанию включать READS/WRITES; на merge path не затирать предыдущие источники |
+| **Index** | graph-ai **1845 / 3731** (`route` 8, HANDLES 9) |
+| **Tools** | `stats`, `find` GET /api/users, `references` route:GET /api/users, `route_to_data` |
+| **Оценка** | частично |
+| **Улучшить** | `route_to_data` пустой, хотя `references` видит HANDLES (handler без CALLS/READS) |
+| **Рекомендации** | `route_to_data` всегда возвращать HANDLES даже без data-hop; `find` filter `kind=route` |
 
 ---
 
@@ -661,6 +668,7 @@ Next.js (#4) не начинали.
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.5 #4 Next.js: App/Pages file path → route + HANDLES |
 | 2026-08-30 | v0.5 #3 TypeORM: @Entity table/column + getRepository/InjectRepository READS/WRITES |
 | 2026-08-30 | v0.5 #2 Prisma: schema.prisma table/column + client READS/WRITES |
 | 2026-08-30 | v0.4.1 unique KafkaTopics + InjectModel; V0.5.md документ Prisma/Next |

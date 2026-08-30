@@ -1,0 +1,14 @@
+[package]
+name = "ctxspan-extract-nextjs"
+description = "Next.js App/Pages route extractor for ctxspan (file path → route + HANDLES)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ctxspan-core = { path = "../ctxspan-core" }
+tree-sitter.workspace = true
+tree-sitter-language.workspace = true
+tree-sitter-typescript.workspace = true
+tree-sitter-javascript.workspace = true
