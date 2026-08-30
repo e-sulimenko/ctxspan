@@ -85,6 +85,21 @@ fn index_v04_sequelize_and_kafkajs() {
     .iter()
     .any(|(edge, _)| edge.dst == "topic:user.created"));
 
+  assert!(store
+    .get_node("fn:src/chat.service.ts#ChatService.list")
+    .unwrap()
+    .is_some());
+  assert!(store
+    .get_node("table:public.conversations")
+    .unwrap()
+    .is_some());
+
+  let inject_reads = store
+    .edges_out("fn:src/chat.service.ts#ChatService.list", "READS")
+    .unwrap();
+  assert!(inject_reads
+    .iter()
+    .any(|(edge, _)| edge.dst == "table:public.conversations"));
   assert!(store.get_node("table:public.SkipModel").unwrap().is_none());
   assert!(store.get_node("table:public.SkipModels").unwrap().is_none());
   assert!(store.get_node("topic:dynamicTopic").unwrap().is_none());

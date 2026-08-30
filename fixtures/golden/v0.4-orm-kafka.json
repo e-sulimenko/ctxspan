@@ -15,6 +15,12 @@
       "path": "src/order.model.ts"
     },
     {
+      "id": "table:public.conversations",
+      "kind": "table",
+      "name": "conversations",
+      "path": "src/conversation.entity.ts"
+    },
+    {
       "id": "topic:user.created",
       "kind": "topic",
       "name": "user.created",
@@ -25,6 +31,12 @@
       "kind": "fn",
       "name": "UserService.create",
       "path": "src/user.service.ts"
+    },
+    {
+      "id": "fn:src/chat.service.ts#ChatService.list",
+      "kind": "fn",
+      "name": "ChatService.list",
+      "path": "src/chat.service.ts"
     },
     {
       "id": "fn:src/publisher.ts#publishUser",
@@ -49,6 +61,12 @@
     {
       "src": "fn:src/user.service.ts#UserService.create",
       "dst": "table:public.users",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/chat.service.ts#ChatService.list",
+      "dst": "table:public.conversations",
       "kind": "READS",
       "min_confidence": 0.8
     },

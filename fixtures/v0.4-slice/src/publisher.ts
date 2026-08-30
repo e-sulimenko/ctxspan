@@ -1,5 +1,7 @@
+import { KafkaTopics } from './topics';
+
 export async function publishUser(producer) {
-  await producer.send({ topic: 'user.created', messages: [] });
+  await producer.send({ topic: KafkaTopics.UserCreated, messages: [] });
 }
 
 export async function skipDynamic(producer, dynamicTopic) {

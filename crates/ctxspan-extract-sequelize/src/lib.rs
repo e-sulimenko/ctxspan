@@ -79,6 +79,11 @@ impl Extractor for SequelizeExtractor {
       );
     }
 
+    let mut injects: HashMap<(String, String), HashMap<String, String>> = HashMap::new();
+    for (file_path, source, tree) in &parsed {
+      collect_inject_models(tree.root_node(), source, file_path, &mut injects);
+    }
+
     let mut edges = Vec::new();
     for (file_path, source, tree) in &parsed {
       collect_accesses(
@@ -86,6 +91,7 @@ impl Extractor for SequelizeExtractor {
         source,
         file_path,
         &class_to_table,
+        &injects,
         &known_fn_ids,
         &mut edges,
       );
@@ -263,19 +269,133 @@ fn is_class_ident(name: &str) -> bool {
     .unwrap_or(false)
 }
 
+fn collect_inject_models(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  injects: &mut HashMap<(String, String), HashMap<String, String>>,
+) {
+  if node.kind() == "class_declaration" {
+    if let Some(class_name) = node
+      .child_by_field_name("name")
+      .map(|n| node_text(n, source))
+      .filter(|s| !s.is_empty())
+    {
+      let mut props = HashMap::new();
+      collect_class_injects(node, source, &mut props);
+      if !props.is_empty() {
+        injects.insert((file_path.to_owned(), class_name), props);
+      }
+    }
+  }
+  for i in 0..node.named_child_count() {
+    collect_inject_models(node.named_child(i).unwrap(), source, file_path, injects);
+  }
+}
+
+fn collect_class_injects(class: TsNode, source: &str, props: &mut HashMap<String, String>) {
+  let Some(body) = class.child_by_field_name("body") else {
+    return;
+  };
+  for i in 0..body.named_child_count() {
+    let member = body.named_child(i).unwrap();
+    match member.kind() {
+      "method_definition" => {
+        let Some(name) = member
+          .child_by_field_name("name")
+          .map(|n| node_text(n, source))
+        else {
+          continue;
+        };
+        if name != "constructor" {
+          continue;
+        }
+        let Some(params) = member.child_by_field_name("parameters").or_else(|| {
+          (0..member.named_child_count()).find_map(|j| {
+            let child = member.named_child(j).unwrap();
+            (child.kind() == "formal_parameters").then_some(child)
+          })
+        }) else {
+          continue;
+        };
+        for j in 0..params.named_child_count() {
+          let param = params.named_child(j).unwrap();
+          if let Some((prop, model)) = inject_from_param_or_field(param, source) {
+            props.insert(prop, model);
+          }
+        }
+      }
+      "public_field_definition" => {
+        if let Some((prop, model)) = inject_from_param_or_field(member, source) {
+          props.insert(prop, model);
+        }
+      }
+      _ => {}
+    }
+  }
+}
+
+fn inject_from_param_or_field(node: TsNode, source: &str) -> Option<(String, String)> {
+  let mut model = None;
+  let mut prop = None;
+  for i in 0..node.named_child_count() {
+    let child = node.named_child(i).unwrap();
+    if child.kind() == "decorator" {
+      if let Some(name) = inject_model_class_arg(child, source) {
+        model = Some(name);
+      }
+    } else if matches!(child.kind(), "identifier" | "property_identifier") {
+      let text = node_text(child, source);
+      if !text.is_empty() {
+        prop = Some(text);
+      }
+    }
+  }
+  Some((prop?, model?))
+}
+
+fn inject_model_class_arg(decorator: TsNode, source: &str) -> Option<String> {
+  let inner = decorator.named_child(0)?;
+  if inner.kind() != "call_expression" {
+    return None;
+  }
+  let function = inner.child_by_field_name("function")?;
+  let name = match function.kind() {
+    "identifier" => node_text(function, source),
+    "member_expression" => node_text(function.child_by_field_name("property")?, source),
+    _ => return None,
+  };
+  if name != "InjectModel" {
+    return None;
+  }
+  let args = inner.child_by_field_name("arguments")?;
+  let first = args.named_child(0)?;
+  if first.kind() != "identifier" {
+    return None;
+  }
+  let class_name = node_text(first, source);
+  if class_name.is_empty() {
+    None
+  } else {
+    Some(class_name)
+  }
+}
+
 fn collect_accesses(
   node: TsNode,
   source: &str,
   file_path: &str,
   class_to_table: &HashMap<String, String>,
+  injects: &HashMap<(String, String), HashMap<String, String>>,
   known_fn_ids: &HashSet<String>,
   edges: &mut Vec<Edge>,
 ) {
   if node.kind() == "call_expression" {
-    if let Some((class_name, edge_kind)) = model_access(node, source) {
-      if let Some(table) = class_to_table.get(&class_name).or_else(|| {
-        class_to_table.get(&format!("{class_name}Entity"))
-      }) {
+    if let Some((class_name, edge_kind)) = model_access(node, source, file_path, injects) {
+      if let Some(table) = class_to_table
+        .get(&class_name)
+        .or_else(|| class_to_table.get(&format!("{class_name}Entity")))
+      {
         if let Some(caller_id) = enclosing_fn_id(node, source, file_path, known_fn_ids) {
           push_edge(edges, &caller_id, table, edge_kind);
         }
@@ -288,13 +408,19 @@ fn collect_accesses(
       source,
       file_path,
       class_to_table,
+      injects,
       known_fn_ids,
       edges,
     );
   }
 }
 
-fn model_access(node: TsNode, source: &str) -> Option<(String, &'static str)> {
+fn model_access(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  injects: &HashMap<(String, String), HashMap<String, String>>,
+) -> Option<(String, &'static str)> {
   let function = node.child_by_field_name("function")?;
   if function.kind() != "member_expression" {
     return None;
@@ -310,11 +436,29 @@ fn model_access(node: TsNode, source: &str) -> Option<(String, &'static str)> {
     return None;
   };
   let object = function.child_by_field_name("object")?;
-  let class_name = receiver_class_name(object, source)?;
+  let class_name = receiver_class_name(object, source, file_path, injects)?;
   Some((class_name, edge_kind))
 }
 
-fn receiver_class_name(object: TsNode, source: &str) -> Option<String> {
+fn enclosing_class_name(mut node: TsNode, source: &str) -> Option<String> {
+  while let Some(parent) = node.parent() {
+    node = parent;
+    if node.kind() == "class_declaration" {
+      return node
+        .child_by_field_name("name")
+        .map(|n| node_text(n, source))
+        .filter(|s| !s.is_empty());
+    }
+  }
+  None
+}
+
+fn receiver_class_name(
+  object: TsNode,
+  source: &str,
+  file_path: &str,
+  injects: &HashMap<(String, String), HashMap<String, String>>,
+) -> Option<String> {
   match object.kind() {
     "identifier" => {
       let name = node_text(object, source);
@@ -330,7 +474,16 @@ fn receiver_class_name(object: TsNode, source: &str) -> Option<String> {
         return None;
       }
       let prop = object.child_by_field_name("property")?;
-      injected_model_class(&node_text(prop, source))
+      let prop_name = node_text(prop, source);
+      if let Some(class_name) = enclosing_class_name(object, source) {
+        if let Some(model) = injects
+          .get(&(file_path.to_owned(), class_name))
+          .and_then(|m| m.get(&prop_name))
+        {
+          return Some(model.clone());
+        }
+      }
+      injected_model_class(&prop_name)
     }
     _ => None,
   }
@@ -666,6 +819,71 @@ mod tests {
         && e.src == "fn:src/conversation.repository.ts#ConversationRepository.list"
         && e.dst == "table:public.conversations"
     }));
+  }
+
+  #[test]
+  fn inject_model_constructor_without_model_suffix() {
+    let result = extract_with_seed(
+      &[
+        (
+          "src/conversation.entity.ts",
+          "@Table({ tableName: 'conversations' })\nexport class ConversationEntity {}",
+        ),
+        (
+          "src/chat.service.ts",
+          "export class ChatService {\n  constructor(\n    @InjectModel(ConversationEntity)\n    private conversation,\n  ) {}\n  async list() { return this.conversation.findAll(); }\n}",
+        ),
+      ],
+      &["fn:src/chat.service.ts#ChatService.list"],
+    );
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "READS"
+        && e.src == "fn:src/chat.service.ts#ChatService.list"
+        && e.dst == "table:public.conversations"
+    }));
+  }
+
+  #[test]
+  fn inject_model_class_field() {
+    let result = extract_with_seed(
+      &[
+        (
+          "src/user.model.ts",
+          "@Table({ tableName: 'users' })\nexport class UserEntity {}",
+        ),
+        (
+          "src/user.service.ts",
+          "export class UserService {\n  @InjectModel(UserEntity)\n  private users;\n  async list() { return this.users.findAll(); }\n}",
+        ),
+      ],
+      &["fn:src/user.service.ts#UserService.list"],
+    );
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "READS"
+        && e.src == "fn:src/user.service.ts#UserService.list"
+        && e.dst == "table:public.users"
+    }));
+  }
+
+  #[test]
+  fn skips_this_without_inject_or_model_suffix() {
+    let result = extract_with_seed(
+      &[
+        (
+          "src/user.model.ts",
+          "@Table({ tableName: 'users' })\nexport class User {}",
+        ),
+        (
+          "src/user.service.ts",
+          "export class UserService {\n  async list() { return this.users.findAll(); }\n}",
+        ),
+      ],
+      &["fn:src/user.service.ts#UserService.list"],
+    );
+    assert!(!result
+      .edges
+      .iter()
+      .any(|e| e.kind == "READS" && e.dst == "table:public.users"));
   }
 
   #[test]
