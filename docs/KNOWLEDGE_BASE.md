@@ -388,6 +388,14 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 **Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #6.
 
+### ADR-026: Fastify → существующий `route:` + HANDLES (v0.5 #7)
+
+**Решение:** не вводим `fastify_route`. `fastify.get/post` и `route({ method, url, handler })` → `route:METHOD path` как Express. `register(..., { prefix })` — join path. Ident / anonymous skip.
+
+**Почему:** `route_to_data` / `find` уже понимают `route:`; отдельный kind ломает URL-matching http-client.
+
+**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #7.
+
 ## Ссылки
 
 - [Предыстория и ландшафт](BACKGROUND.md) · [Конкуренты](LANDSCAPE.md)

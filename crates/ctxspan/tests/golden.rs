@@ -294,3 +294,46 @@ fn golden_v05_clickhouse() {
 
   cleanup_work_dir(&work);
 }
+
+#[test]
+fn golden_v05_fastify() {
+  let workspace = repo_root();
+  let work = isolated_work_dir("golden-v05-fastify");
+  let fixture = workspace.join("fixtures/v0.5-fastify");
+  let golden = workspace.join("fixtures/golden/v0.5-fastify.json");
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["init", "--force"])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["index", fixture.to_str().unwrap()])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["check", golden.to_str().unwrap()])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("OK"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["find", "GET /api/users"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("route:GET /api/users"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["route-to-data", "GET /api/users"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("listUsers"));
+
+  cleanup_work_dir(&work);
+}

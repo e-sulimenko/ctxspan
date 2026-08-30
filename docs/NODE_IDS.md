@@ -119,6 +119,14 @@ Kind типа схемы — **`gql_type`**, не `gql:Type.User`.
 
 Уверенность: HANDLES 0.90. Extractor `nextjs`.
 
+### Fastify (v0.5)
+
+Нового kind нет: тот же `route:METHOD path` + HANDLES, что Express/Nest (ADR-026).
+
+`fastify.get/post/…('/path', handler)` — литерал path, последний identifier. `fastify.route({ method, url, handler })`. `register(plugin, { prefix: '/api' })` — prefix на routes внутри plugin (inline function или same-file ident). Ident path / anonymous handler — skip.
+
+Уверенность: HANDLES 0.90. Extractor `fastify`.
+
 ---
 
 ## База данных

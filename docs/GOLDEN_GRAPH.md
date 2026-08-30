@@ -48,6 +48,7 @@ golden/
   v0.5-nextjs.json              # Next.js App/Pages route + HANDLES
   v0.5-rabbitmq.json            # amqplib exchange/queue/binding + PUBLISHES/CONSUMES
   v0.5-clickhouse.json          # ClickHouse ch_table/ch_mv + client READS/WRITES
+  v0.5-fastify.json             # Fastify get/post/register prefix + HANDLES
 ```
 
 CI: `graph-ai index . && graph-ai check golden/v0.1-rust.json`  

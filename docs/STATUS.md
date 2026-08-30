@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-30  
 **Текущая версия:** v0.5  
-**Фаза:** [V0.5.md](V0.5.md) #6 ClickHouse закрыт; дальше #7 Fastify
+**Фаза:** [V0.5.md](V0.5.md) #7 Fastify закрыт; дальше #8 OpenAPI-only spike
 
 ---
 
@@ -196,6 +196,12 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] crate `ctxspan-extract-clickhouse`; MergeTree DDL → `ch_table:` / `ch_column:` + CONTAINS; MV → `ch_mv:` + READS
 - [x] `@clickhouse/client` `insert({ table })` / `query({ query })` → READS/WRITES; ADR-025 (не `table:` PG)
 - [x] Fixture `fixtures/v0.5-clickhouse/` + golden `v0.5-clickhouse.json`; E2E `v05_clickhouse` / `golden_v05_clickhouse`
+
+### v0.5 — задача #7
+
+- [x] crate `ctxspan-extract-fastify`; `get/post` + `route({ method, url })` → `route:` + HANDLES
+- [x] `register(plugin, { prefix })`; ADR-026
+- [x] Fixture `fixtures/v0.5-fastify/` + golden `v0.5-fastify.json`; E2E `v05_fastify` / `golden_v05_fastify`
 
 ### Документация v0.3.1
 
@@ -583,7 +589,7 @@ _Ничего._
 
 ## Дальше
 
-Чеклист **v0.4.1** закрыт. [V0.5.md](V0.5.md) **#6 ClickHouse закрыт.** Дальше — #7 Fastify (не начинать Fastify+OpenAPI заодно).
+Чеклист **v0.4.1** закрыт. [V0.5.md](V0.5.md) **#7 Fastify закрыт.** Дальше — #8 OpenAPI-only spike.
 
 | # | Задача | Статус |
 |---|--------|--------|
@@ -593,7 +599,7 @@ _Ничего._
 | 4 | Next.js routes | ✅ |
 | 5 | RabbitMQ exchange/queue | ✅ |
 | 6 | ClickHouse | ✅ |
-| 7 | Fastify | не начат |
+| 7 | Fastify | ✅ |
 | 8 | OpenAPI-only spike | не начат |
 | 9 | embeddings / HTTP MCP | не начат |
 
@@ -627,8 +633,9 @@ _Ничего._
 | Scope v0.3.2 | [V0.3.2.md](V0.3.2.md): хвосты Twenty/Lola; закрыта 2026-08-28 |
 | Scope v0.4 | [V0.4.md](V0.4.md): Sequelize + kafkajs (Lola), MCP multi-root, incoming `route_to_data`; **не** Prisma/Next; чеклист закрыт 2026-08-30 |
 | Scope v0.4.1 | [V0.4.1.md](V0.4.1.md): unique `KafkaTopics.x`; `@InjectModel`; чеклист закрыт 2026-08-30 |
-| Scope v0.5 | [V0.5.md](V0.5.md): Prisma ✅ #2 … ClickHouse ✅ #6; Fastify — код по пункту |
+| Scope v0.5 | [V0.5.md](V0.5.md): Prisma ✅ #2 … Fastify ✅ #7; OpenAPI spike — по пункту |
 | ClickHouse | `ch_table`/`ch_column`/`ch_mv`, не `table:public.`; БД `default`; object-form client; sql-migrations skip MergeTree |
+| Fastify | `route:` + HANDLES как Express; `register` prefix; ident/anon skip |
 | Sequelize | `@Table`/`tableName` → `table:public.x`; `Class.method` и `this.fooModel` → `Foo`/`FooEntity`; `@InjectModel(Class)` на param/field; не pluralize |
 | TypeORM | `@Entity`/`name`/`tableName` → `table:` + `@Column` → `column:`; `getRepository(Class)` / `@InjectRepository`; без имени — имя класса; ident skip |
 | Next.js | `app/**/route.ts` export GET/POST + `page.tsx` default → `route:` HANDLES; `[id]` → `:id`; Pages API default → GET; не дублировать React |
@@ -660,9 +667,9 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.5 #6 ClickHouse.** Crate `ctxspan-extract-clickhouse`: MergeTree DDL → `ch_table:` / `ch_column:` + CONTAINS; MV → `ch_mv:` + READS source; `@clickhouse/client` object-form insert/query. ADR-025: не `table:public.` (БД `default`). sql-migrations skip MergeTree. Fixture `v0.5-clickhouse` + golden. `index .` → **2016 / 3970** (`ch_table` 1, `ch_column` 3, `ch_mv` 1; PG `table` 4 без смешения). CLI `blast-radius ch_table:analytics.events` → MV + insertEvent + listEvents. MCP `find`/`references` ок; MCP `blast_radius` пустой (процесс без Reload). **Reload MCP.**
+**v0.5 #7 Fastify.** Crate `ctxspan-extract-fastify`: `get/post` + `route({ method, url, handler })` → `route:` + HANDLES; `register(..., { prefix })`. ADR-026. Fixture `v0.5-fastify` + golden. `index .` → **2070 / 4071** (`route` 10, HANDLES 15). CLI `route-to-data GET /api/users` → listUsers provenance `fastify` (тот же id, что Next.js `GET` — last-write path). MCP `find` ок; MCP `route_to_data` пустой до Reload. **Reload MCP.**
 
-Fastify (#7) — следующий пункт.
+OpenAPI-only (#8) — следующий пункт.
 
 ### Dogfooding ctxspan
 
@@ -670,11 +677,11 @@ Fastify (#7) — следующий пункт.
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | graph-ai **2016 / 3970** (`ch_table` 1, `ch_column` 3, `ch_mv` 1) |
-| **Tools** | `stats`, `find` events, `references` / `blast_radius` ch_table:analytics.events |
+| **Index** | graph-ai **2070 / 4071** (`route` 10, HANDLES 15) |
+| **Tools** | `stats`, `find` GET /api/users, `route_to_data` |
 | **Оценка** | частично |
-| **Улучшить** | `find analytics.events` пусто (ищет name `events`, не qualifier); MCP blast_radius 0 при живых READS/WRITES в `references` — нужен Reload |
-| **Рекомендации** | `find` по id-substring `db.table`; blast_radius после index без reload petgraph |
+| **Улучшить** | один `route:GET /api/users` на Next.js + Fastify fixtures — last-write path, два HANDLES; MCP route_to_data пустой при живом CLI |
+| **Рекомендации** | multi-path / multi-HANDLES в ответе `find`; Reload после index |
 
 ---
 
@@ -682,6 +689,7 @@ Fastify (#7) — следующий пункт.
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.5 #7 Fastify: get/post/route + register prefix → route HANDLES |
 | 2026-08-30 | v0.5 #6 ClickHouse: ch_table/ch_mv/ch_column, не table: PG; client insert/query |
 | 2026-08-30 | v0.5 #4 Next.js: App/Pages file path → route + HANDLES |
 | 2026-08-30 | v0.5 #3 TypeORM: @Entity table/column + getRepository/InjectRepository READS/WRITES |

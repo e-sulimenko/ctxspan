@@ -313,6 +313,7 @@ dependencies = [
  "ctxspan-extract-clickhouse",
  "ctxspan-extract-env",
  "ctxspan-extract-express",
+ "ctxspan-extract-fastify",
  "ctxspan-extract-graphql",
  "ctxspan-extract-kafka",
  "ctxspan-extract-mongo",
@@ -383,6 +384,18 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-express"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ctxspan-core",
+ "tree-sitter",
+ "tree-sitter-javascript",
+ "tree-sitter-language",
+ "tree-sitter-typescript",
+]
+
+[[package]]
+name = "ctxspan-extract-fastify"
 version = "0.1.0"
 dependencies = [
  "anyhow",

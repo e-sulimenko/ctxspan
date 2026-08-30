@@ -20,6 +20,7 @@ resolver = "2"
     "crates/ctxspan-extract-nextjs",
     "crates/ctxspan-extract-rabbitmq",
     "crates/ctxspan-extract-clickhouse",
+    "crates/ctxspan-extract-fastify",
     "crates/ctxspan-mcp",
 ]
 

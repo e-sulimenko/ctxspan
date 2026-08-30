@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-Scope текущей версии: [V0.5.md](V0.5.md) (Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4, RabbitMQ ✅ #5, ClickHouse ✅ #6; дальше Fastify). **v0.4** / **v0.4.1** закрыты.
+Scope текущей версии: [V0.5.md](V0.5.md) (Prisma ✅ #2 … Fastify ✅ #7; дальше OpenAPI-only spike). **v0.4** / **v0.4.1** закрыты.
 
 Общий trait (черновик):
 
@@ -315,12 +315,20 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 
 **Уверенность:** CONTAINS 0.95, READS 0.80, WRITES 0.85.
 
+### fastify
+
+**Что:** `fastify.get/post/put/delete/patch` литерал path + последний identifier → `route:` + HANDLES. `route({ method, url, handler })`. `register(plugin, { prefix: '/api' })` join. Same-file named plugin.
+
+**Не видит:** ident path; anonymous handler; `fastify.all`; prefix из другого файла / env.
+
+**Уверенность:** HANDLES 0.90.
+
 Код остальных extractors — только по пункту чеклиста.
 
 | Extractor | Зачем v0.5 |
 |-----------|----------|
 | **tsc / language service** | не нужен после #8–#10; опционально, если unique-name мало на живом репо |
-| **fastify-routes** | Альтернатива Express |
+| **fastify-routes** | ✅ v0.5 #7 |
 | **prisma-schema** | ✅ v0.5 #2 |
 | **typeorm-entities** | ✅ v0.5 #3 |
 | **nextjs-routes** | ✅ v0.5 #4 |
@@ -354,6 +362,7 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 | 17 | nextjs | v0.5 |
 | 18 | rabbitmq | v0.5 |
 | 19 | clickhouse | v0.5 |
+| 20 | fastify | v0.5 |
 
 ---
 

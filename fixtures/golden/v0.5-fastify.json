@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "description": "v0.5-fastify: fastify.get/post + register prefix + route() → route HANDLES",
+  "nodes": [
+    {
+      "id": "route:GET /health",
+      "kind": "route",
+      "name": "GET /health",
+      "path": "src/app.ts"
+    },
+    {
+      "id": "route:GET /ready",
+      "kind": "route",
+      "name": "GET /ready",
+      "path": "src/app.ts"
+    },
+    {
+      "id": "route:GET /api/users",
+      "kind": "route",
+      "name": "GET /api/users",
+      "path": "src/app.ts"
+    },
+    {
+      "id": "route:POST /api/users",
+      "kind": "route",
+      "name": "POST /api/users",
+      "path": "src/app.ts"
+    },
+    {
+      "id": "fn:src/app.ts#health",
+      "kind": "fn",
+      "name": "health",
+      "path": "src/app.ts"
+    },
+    {
+      "id": "fn:src/app.ts#listUsers",
+      "kind": "fn",
+      "name": "listUsers",
+      "path": "src/app.ts"
+    },
+    {
+      "id": "fn:src/app.ts#createUser",
+      "kind": "fn",
+      "name": "createUser",
+      "path": "src/app.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "route:GET /health",
+      "dst": "fn:src/app.ts#health",
+      "kind": "HANDLES",
+      "min_confidence": 0.9
+    },
+    {
+      "src": "route:GET /ready",
+      "dst": "fn:src/app.ts#health",
+      "kind": "HANDLES",
+      "min_confidence": 0.9
+    },
+    {
+      "src": "route:GET /api/users",
+      "dst": "fn:src/app.ts#listUsers",
+      "kind": "HANDLES",
+      "min_confidence": 0.9
+    },
+    {
+      "src": "route:POST /api/users",
+      "dst": "fn:src/app.ts#createUser",
+      "kind": "HANDLES",
+      "min_confidence": 0.9
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

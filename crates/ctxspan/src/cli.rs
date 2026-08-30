@@ -11,6 +11,7 @@ use ctxspan_core::{
 use ctxspan_extract_clickhouse::ClickHouseExtractor;
 use ctxspan_extract_env::EnvVarsExtractor;
 use ctxspan_extract_express::ExpressRoutesExtractor;
+use ctxspan_extract_fastify::FastifyExtractor;
 use ctxspan_extract_graphql::GraphqlExtractor;
 use ctxspan_extract_kafka::KafkaExtractor;
 use ctxspan_extract_mongo::MongoQueriesExtractor;
@@ -347,6 +348,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &NextJsExtractor,
       &RabbitMqExtractor,
       &ClickHouseExtractor,
+      &FastifyExtractor,
     ],
     &graph_path,
     options,
