@@ -227,6 +227,10 @@ Bare ident / интерполяция / env prefix / неоднозначный 
 Формат binding: `binding:<exchange>→<queue>@<routing_key>`  
 Если routing key пустой: `binding:events→email.send@`.
 
+amqplib (литерал или unique `Type.member`): `assertExchange` / `assertQueue` / `bindQueue` → узлы; `publish` → PUBLISHES fn→exchange; `sendToQueue` → PUBLISHES fn→queue; `consume` → CONSUMES fn→queue. `bindQueue` → BINDS exchange→queue (0.90). Ident / `${}` — skip.
+
+Уверенность PUBLISHES/CONSUMES 0.80. Extractor `rabbitmq`.
+
 ---
 
 ## Конфигурация
@@ -282,6 +286,16 @@ column:public.users.user_id <-[WRITES]- fn:server::save_user
 | `CONSUMES` | fn → topic | `fn:…#Worker.run -[CONSUMES]-> topic:user.created` |
 
 `blast_radius` от `topic:` идёт incoming по этим рёбрам (и CALLS/HANDLES дальше). Sequelize использует существующие READS/WRITES на `table:`.
+
+### Рёбра v0.5 (RabbitMQ)
+
+| kind | Направление | Пример |
+|------|-------------|--------|
+| `BINDS` | exchange → queue | `exchange:events -[BINDS]-> queue:email.send` |
+| `PUBLISHES` | fn → exchange или queue | `publish` / `sendToQueue` |
+| `CONSUMES` | fn → queue | `consume('email.send', …)` |
+
+`blast_radius` от `queue:` / `exchange:` включает BINDS.
 
 ### Рёбра v0.3.1 (TS class)
 

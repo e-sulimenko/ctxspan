@@ -16,6 +16,7 @@ use ctxspan_extract_mongo::MongoQueriesExtractor;
 use ctxspan_extract_nestjs::NestJsRoutesExtractor;
 use ctxspan_extract_nextjs::NextJsExtractor;
 use ctxspan_extract_prisma::PrismaExtractor;
+use ctxspan_extract_rabbitmq::RabbitMqExtractor;
 use ctxspan_extract_react::ReactComponentsExtractor;
 use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
 use ctxspan_extract_sequelize::SequelizeExtractor;
@@ -84,7 +85,7 @@ pub enum Command {
     /// Traversal depth in hops (default 3, max 5)
     #[arg(long, default_value_t = DEFAULT_BLAST_RADIUS_DEPTH)]
     depth: usize,
-    /// Edge kind filter (repeatable; default: READS, WRITES, CALLS, HANDLES, RENDERS, USES_HOOK, RESOLVES, PUBLISHES, CONSUMES)
+    /// Edge kind filter (repeatable; default: READS, WRITES, CALLS, HANDLES, RENDERS, USES_HOOK, RESOLVES, PUBLISHES, CONSUMES, BINDS)
     #[arg(long = "edge-kind")]
     edge_kinds: Vec<String>,
   },
@@ -343,6 +344,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &PrismaExtractor,
       &TypeOrmExtractor,
       &NextJsExtractor,
+      &RabbitMqExtractor,
     ],
     &graph_path,
     options,

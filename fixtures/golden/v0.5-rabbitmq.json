@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "description": "v0.5-rabbitmq: amqplib exchange/queue/binding + PUBLISHES/CONSUMES/BINDS",
+  "nodes": [
+    {
+      "id": "exchange:events",
+      "kind": "exchange",
+      "name": "events",
+      "path": "src/topology.ts"
+    },
+    {
+      "id": "queue:email.send",
+      "kind": "queue",
+      "name": "email.send",
+      "path": "src/topology.ts"
+    },
+    {
+      "id": "binding:events→email.send@email.send",
+      "kind": "binding",
+      "name": "events→email.send@email.send",
+      "path": "src/topology.ts"
+    },
+    {
+      "id": "fn:src/publisher.ts#publishEmail",
+      "kind": "fn",
+      "name": "publishEmail",
+      "path": "src/publisher.ts"
+    },
+    {
+      "id": "fn:src/consumer.ts#listenEmail",
+      "kind": "fn",
+      "name": "listenEmail",
+      "path": "src/consumer.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "exchange:events",
+      "dst": "queue:email.send",
+      "kind": "BINDS",
+      "min_confidence": 0.9
+    },
+    {
+      "src": "fn:src/publisher.ts#publishEmail",
+      "dst": "exchange:events",
+      "kind": "PUBLISHES",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/consumer.ts#listenEmail",
+      "dst": "queue:email.send",
+      "kind": "CONSUMES",
+      "min_confidence": 0.8
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

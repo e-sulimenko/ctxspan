@@ -5,7 +5,7 @@
 
 **Обновлено:** 2026-08-30  
 **Текущая версия:** v0.5  
-**Фаза:** [V0.5.md](V0.5.md) #4 Next.js закрыт; дальше #5 RabbitMQ
+**Фаза:** [V0.5.md](V0.5.md) #5 RabbitMQ закрыт; дальше #6 ClickHouse
 
 ---
 
@@ -184,6 +184,12 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 - [x] crate `ctxspan-extract-nextjs`; App `route.ts`/`page.tsx` + Pages `pages/api` → `route:` + HANDLES
 - [x] `[id]` → `:id`; route groups skip; layout/private/intercept skip; ADR-023
 - [x] Fixture `fixtures/v0.5-nextjs/` + golden `v0.5-nextjs.json`; E2E `v05_nextjs` / `golden_v05_nextjs`
+
+### v0.5 — задача #5
+
+- [x] crate `ctxspan-extract-rabbitmq`; amqplib `assertExchange`/`assertQueue`/`bindQueue` → exchange/queue/binding
+- [x] `publish` / `sendToQueue` / `consume` → PUBLISHES/CONSUMES; BINDS; ADR-024
+- [x] Fixture `fixtures/v0.5-rabbitmq/` + golden `v0.5-rabbitmq.json`; E2E `v05_rabbitmq` / `golden_v05_rabbitmq`
 
 ### Документация v0.3.1
 
@@ -571,7 +577,7 @@ _Ничего._
 
 ## Дальше
 
-Чеклист **v0.4.1** закрыт. [V0.5.md](V0.5.md) **#4 Next.js закрыт.** Дальше — #5 RabbitMQ (не начинать RabbitMQ+ClickHouse заодно).
+Чеклист **v0.4.1** закрыт. [V0.5.md](V0.5.md) **#5 RabbitMQ закрыт.** Дальше — #6 ClickHouse (не начинать ClickHouse+Fastify заодно).
 
 | # | Задача | Статус |
 |---|--------|--------|
@@ -579,7 +585,7 @@ _Ничего._
 | 2 | Prisma → `table:` / `column:` | ✅ |
 | 3 | TypeORM → `table:` / `column:` | ✅ |
 | 4 | Next.js routes | ✅ |
-| 5 | RabbitMQ exchange/queue | не начат |
+| 5 | RabbitMQ exchange/queue | ✅ |
 | 6 | ClickHouse | не начат |
 | 7 | Fastify | не начат |
 | 8 | OpenAPI-only spike | не начат |
@@ -615,10 +621,11 @@ _Ничего._
 | Scope v0.3.2 | [V0.3.2.md](V0.3.2.md): хвосты Twenty/Lola; закрыта 2026-08-28 |
 | Scope v0.4 | [V0.4.md](V0.4.md): Sequelize + kafkajs (Lola), MCP multi-root, incoming `route_to_data`; **не** Prisma/Next; чеклист закрыт 2026-08-30 |
 | Scope v0.4.1 | [V0.4.1.md](V0.4.1.md): unique `KafkaTopics.x`; `@InjectModel`; чеклист закрыт 2026-08-30 |
-| Scope v0.5 | [V0.5.md](V0.5.md): Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4; RabbitMQ/ClickHouse/Fastify — код по пункту |
+| Scope v0.5 | [V0.5.md](V0.5.md): Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4, RabbitMQ ✅ #5; ClickHouse/Fastify — код по пункту |
 | Sequelize | `@Table`/`tableName` → `table:public.x`; `Class.method` и `this.fooModel` → `Foo`/`FooEntity`; `@InjectModel(Class)` на param/field; не pluralize |
 | TypeORM | `@Entity`/`name`/`tableName` → `table:` + `@Column` → `column:`; `getRepository(Class)` / `@InjectRepository`; без имени — имя класса; ident skip |
 | Next.js | `app/**/route.ts` export GET/POST + `page.tsx` default → `route:` HANDLES; `[id]` → `:id`; Pages API default → GET; не дублировать React |
+| RabbitMQ | amqplib литерал/`Type.member` → exchange/queue/binding; BINDS; publish/consume |
 | Kafka | литерал send/subscribe; Nest `*kafka*.emit('…')` PUBLISHES; `@EventPattern('…')` CONSUMES; unique `Type.member` в индексе; ident / env prefix / ambiguous skip |
 | MCP multi-graph | несколько `--config`; без склейки id; `root` на matches; `stats.graphs` |
 | OQ-23 Nest path | ✅ #2–#4 + follow-up: unique enum/object `ApiPath.x` в индексе; без tsc |
@@ -646,9 +653,9 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.5 #4 Next.js.** Crate `ctxspan-extract-nextjs`: App `route.ts`/`page.tsx` и Pages `pages/api` → `route:` + HANDLES. `[id]` → `:id`. ADR-023. Fixture `v0.5-nextjs` + golden. `index .` → **1845 / 3731** (`route` 8, HANDLES 9). MCP `find GET /api/users` → nextjs `route.ts`; `references` HANDLES `fn:…#GET` extractor `nextjs`. **Reload MCP** если процесс на старом бинаре.
+**v0.5 #5 RabbitMQ.** Crate `ctxspan-extract-rabbitmq`: amqplib `assertExchange`/`assertQueue`/`bindQueue` → `exchange:`/`queue:`/`binding:`; BINDS; `publish`/`consume`. ADR-024. Fixture `v0.5-rabbitmq` + golden. `index .` → **1908 / 3794** (`exchange` 1, `queue` 1, `binding` 1, BINDS 1). CLI `blast-radius queue:email.send` → publisher + consumer через BINDS. MCP `references` видит BINDS/CONSUMES; MCP `blast_radius` без BINDS пока не Reload (старый default kinds). **Reload MCP.**
 
-RabbitMQ (#5) не начинали.
+ClickHouse (#6) не начинали.
 
 ### Dogfooding ctxspan
 
@@ -656,11 +663,11 @@ RabbitMQ (#5) не начинали.
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | graph-ai **1845 / 3731** (`route` 8, HANDLES 9) |
-| **Tools** | `stats`, `find` GET /api/users, `references` route:GET /api/users, `route_to_data` |
+| **Index** | graph-ai **1908 / 3794** (`queue` 1, `exchange` 1, `binding` 1, BINDS 1) |
+| **Tools** | `stats`, `find` email.send, `references` queue:email.send, `blast_radius` |
 | **Оценка** | частично |
-| **Улучшить** | `route_to_data` пустой, хотя `references` видит HANDLES (handler без CALLS/READS) |
-| **Рекомендации** | `route_to_data` всегда возвращать HANDLES даже без data-hop; `find` filter `kind=route` |
+| **Улучшить** | MCP blast_radius default без BINDS до reload бинаря; path queue last-write `consumer.ts` (не topology) |
+| **Рекомендации** | `find` filter `kind=queue`; multi-path на узле; после смены default edge kinds — обязательный Reload |
 
 ---
 
@@ -668,6 +675,7 @@ RabbitMQ (#5) не начинали.
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.5 #5 RabbitMQ: amqplib exchange/queue/binding + BINDS/PUBLISHES/CONSUMES |
 | 2026-08-30 | v0.5 #4 Next.js: App/Pages file path → route + HANDLES |
 | 2026-08-30 | v0.5 #3 TypeORM: @Entity table/column + getRepository/InjectRepository READS/WRITES |
 | 2026-08-30 | v0.5 #2 Prisma: schema.prisma table/column + client READS/WRITES |

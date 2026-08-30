@@ -122,7 +122,7 @@ impl MemoryGraph {
   }
 
   /// Incoming-only BFS toward dependents
-  /// (READS/WRITES/CALLS/HANDLES/RENDERS/USES_HOOK/RESOLVES/PUBLISHES/CONSUMES by default).
+  /// (READS/WRITES/CALLS/HANDLES/RENDERS/USES_HOOK/RESOLVES/PUBLISHES/CONSUMES/BINDS by default).
   pub fn blast_radius(
     &self,
     start_id: &str,
@@ -347,6 +347,7 @@ pub fn default_blast_radius_kinds() -> Vec<String> {
     "RESOLVES".to_owned(),
     "PUBLISHES".to_owned(),
     "CONSUMES".to_owned(),
+    "BINDS".to_owned(),
   ]
 }
 

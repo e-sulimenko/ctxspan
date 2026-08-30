@@ -57,6 +57,7 @@ graph-ai/
     ctxspan-extract-prisma   # v0.5 prisma ✅
     ctxspan-extract-typeorm  # v0.5 typeorm ✅
     ctxspan-extract-nextjs   # v0.5 nextjs ✅
+    ctxspan-extract-rabbitmq # v0.5 rabbitmq ✅
     # http-client — в ctxspan-extract-ts (не отдельный crate)
   fixtures/
   docs/
@@ -86,6 +87,7 @@ Crates v0.3 **не добавлять в workspace**, пока не начата
 | **ctxspan-extract-prisma** | lib | prisma: schema.prisma → table/column; client findMany/create → READS/WRITES |
 | **ctxspan-extract-typeorm** | lib | typeorm: @Entity → table/column; getRepository / InjectRepository → READS/WRITES |
 | **ctxspan-extract-nextjs** | lib | nextjs: App/Pages file path → route + HANDLES |
+| **ctxspan-extract-rabbitmq** | lib | rabbitmq: amqplib exchange/queue/binding + PUBLISHES/CONSUMES/BINDS |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
 
@@ -116,6 +118,7 @@ flowchart BT
   CLI --> PRISMA[ctxspan-extract-prisma]
   CLI --> TYPEORM[ctxspan-extract-typeorm]
   CLI --> NEXT[ctxspan-extract-nextjs]
+  CLI --> RMQ[ctxspan-extract-rabbitmq]
   CLI --> CFG
   CLI --> CORE
   MCP --> CORE
@@ -133,6 +136,7 @@ flowchart BT
   PRISMA --> CORE
   TYPEORM --> CORE
   NEXT --> CORE
+  RMQ --> CORE
   CFG --> CORE
 ```
 

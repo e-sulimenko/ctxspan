@@ -9,7 +9,7 @@ alwaysApply: true
 1. [AGENTS.md](../../AGENTS.md)
 2. [docs/STATUS.md](../../docs/STATUS.md)
 
-Scope текущей версии: [docs/V0.5.md](../../docs/V0.5.md) #5 RabbitMQ (Prisma #2, TypeORM #3, Next.js #4 закрыты). v0.4.1 закрыта.
+Scope текущей версии: [docs/V0.5.md](../../docs/V0.5.md) #6 ClickHouse (Prisma #2–#5 закрыты). v0.4.1 закрыта.
 
 После сессии обнови `docs/STATUS.md`. Коммиты — только по запросу пользователя. Общение — на русском, если пользователь пишет по-русски.
 

@@ -2,7 +2,7 @@
 
 > Полное описание проекта для людей, которые не знакомы с деталями разработки, но должны понять: что это, зачем нужно, какие преимущества даёт и как будет работать.
 >
-> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1–v0.4.1 закрыты; текущий фокус — [v0.5](V0.5.md) (Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4).
+> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1–v0.4.1 закрыты; текущий фокус — [v0.5](V0.5.md) (Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4, RabbitMQ ✅ #5).
 
 ---
 
@@ -1101,7 +1101,7 @@ topic:user.created
 | **v0.3.2** | тот же стек | хвосты живых репо (Nest path, orval CALLS) | ✅ закрыта |
 | **v0.4** | TS/JS | Sequelize, kafkajs | MCP multi-root; `route_to_data` incoming; `topic:` | ✅ закрыта |
 | **v0.4.1** | тот же стек | unique `KafkaTopics.x`; `@InjectModel` | ✅ закрыта |
-| **v0.5** | плагины | Next.js ✅ #4, Fastify, … | Prisma ✅ #2; TypeORM ✅ #3; RabbitMQ, ClickHouse, OpenAPI-only | в работе |
+| **v0.5** | плагины | Next.js ✅ #4, Fastify, … | Prisma ✅ #2; TypeORM ✅ #3; RabbitMQ ✅ #5; ClickHouse, OpenAPI-only | в работе |
 
 #### Целевой стек — что даёт каждый extractor
 
@@ -1117,6 +1117,7 @@ topic:user.created
 | **Prisma** | `prisma` | v0.5 | `schema.prisma` → `table:` / `column:`; `prisma.user.findMany` READS/WRITES |
 | **TypeORM** | `typeorm` | v0.5 | `@Entity` → `table:` / `column:`; `getRepository` / `InjectRepository` READS/WRITES |
 | **Next.js** | `nextjs` | v0.5 | App/Pages file → `route:` + HANDLES |
+| **RabbitMQ** | `rabbitmq` | v0.5 | `exchange`/`queue`/`binding`; PUBLISHES/CONSUMES/BINDS |
 | **Kafka (kafkajs)** | `kafkajs` | v0.4 | `topic:` литерал; PUBLISHES / CONSUMES |
 
 Примеры связей:
@@ -1153,7 +1154,7 @@ MongoDB:
 |------------|------------------|
 | **Prisma / TypeORM** | Prisma ✅ #2; TypeORM ✅ #3 |
 | **Next.js** | Next.js ✅ #4 |
-| **RabbitMQ** | нет в Lola package.json; V0.5 #5 |
+| **RabbitMQ** | RabbitMQ ✅ #5 |
 | **ClickHouse** | Аналитическая БД; V0.5 #6 |
 | **Fastify** | есть Express + NestJS; Axum HANDLES уже v0.2; V0.5 #7 |
 | **OpenAPI-only** | REST покрывается express/nestjs + generated orval (v0.3.2); V0.5 #8 |
@@ -1241,11 +1242,11 @@ MongoDB:
 
 ### v0.5 — Prisma, Next.js и прочий стек вне Lola
 
-**Статус:** в работе — [V0.5.md](V0.5.md). Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4. RabbitMQ/… — по пункту.
+**Статус:** в работе — [V0.5.md](V0.5.md). Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4, RabbitMQ ✅ #5. ClickHouse/… — по пункту.
 
 - **ORM:** Prisma ✅, TypeORM ✅
 - **Frontend meta:** Next.js ✅
-- **Очереди:** RabbitMQ
+- **Очереди:** RabbitMQ ✅
 - **Другие БД:** ClickHouse
 - **Другие HTTP:** Fastify (Axum HANDLES уже v0.2)
 - **Прочее:** OpenAPI-only слой, embeddings, docker-compose, Terraform

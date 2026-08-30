@@ -372,6 +372,14 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 **Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #4.
 
+### ADR-024: RabbitMQ → `exchange` / `queue` / `binding` + BINDS (v0.5 #5)
+
+**Решение:** не сводить к `topic:`. amqplib `assertExchange`/`assertQueue`/`bindQueue` → kinds из NODE_IDS; `bindQueue` → BINDS exchange→queue. `publish` PUBLISHES→exchange; `sendToQueue`/`consume` → queue. Unique `Type.member` как Kafka; ident skip.
+
+**Почему:** SCENARIOS §8 «кто слушает email.send» требует binding, не один queue-узел.
+
+**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #5.
+
 ## Ссылки
 
 - [Предыстория и ландшафт](BACKGROUND.md) · [Конкуренты](LANDSCAPE.md)

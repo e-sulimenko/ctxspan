@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-Scope текущей версии: [V0.5.md](V0.5.md) (Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4; дальше RabbitMQ). **v0.4** / **v0.4.1** закрыты.
+Scope текущей версии: [V0.5.md](V0.5.md) (Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4, RabbitMQ ✅ #5; дальше ClickHouse). **v0.4** / **v0.4.1** закрыты.
 
 Общий trait (черновик):
 
@@ -299,6 +299,14 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 
 **Уверенность:** HANDLES 0.90.
 
+### rabbitmq
+
+**Что:** amqplib `assertExchange` / `assertQueue` / `bindQueue` → `exchange:` / `queue:` / `binding:`; BINDS exchange→queue. `publish` PUBLISHES→exchange; `sendToQueue` PUBLISHES→queue; `consume` CONSUMES→queue. Unique `Type.member`.
+
+**Не видит:** ident / `${}`; Nest `ClientProxy.emit` без amqplib; definitions JSON / docker-compose.
+
+**Уверенность:** PUBLISHES/CONSUMES 0.80; BINDS 0.90.
+
 Код остальных extractors — только по пункту чеклиста.
 
 | Extractor | Зачем v0.5 |
@@ -308,7 +316,7 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 | **prisma-schema** | ✅ v0.5 #2 |
 | **typeorm-entities** | ✅ v0.5 #3 |
 | **nextjs-routes** | ✅ v0.5 #4 |
-| **rabbitmq** | Очереди не в Lola |
+| **rabbitmq** | ✅ v0.5 #5 |
 | **clickhouse-schema** | Другая БД |
 | **openapi** | REST покрывается express/nestjs; GraphQL — отдельно |
 | **docker-compose** | Инфра, не core |
@@ -336,6 +344,7 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 | 15 | prisma | v0.5 |
 | 16 | typeorm | v0.5 |
 | 17 | nextjs | v0.5 |
+| 18 | rabbitmq | v0.5 |
 
 ---
 

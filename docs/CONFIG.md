@@ -146,8 +146,8 @@ ctxspan stats
 index:
   incremental: true   # default; skip unchanged files on re-index
 
-# extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars, axum-routes, express-routes, nestjs-routes, graphql, react-components, sequelize, kafkajs, prisma, typeorm, nextjs]
-# v0.5: prisma, typeorm, nextjs; MCP: несколько --config
+# extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars, axum-routes, express-routes, nestjs-routes, graphql, react-components, sequelize, kafkajs, prisma, typeorm, nextjs, rabbitmq]
+# v0.5: prisma, typeorm, nextjs, rabbitmq; MCP: несколько --config
 # mcp: { result_limit: 50 }
 ```
 

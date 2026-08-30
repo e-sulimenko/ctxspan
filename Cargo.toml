@@ -18,6 +18,7 @@ members = [
     "crates/ctxspan-extract-prisma",
     "crates/ctxspan-extract-typeorm",
     "crates/ctxspan-extract-nextjs",
+    "crates/ctxspan-extract-rabbitmq",
     "crates/ctxspan-mcp",
 ]
 

@@ -46,6 +46,7 @@ golden/
   v0.5-prisma.json              # Prisma schema table/column + client READS/WRITES
   v0.5-typeorm.json             # TypeORM @Entity table/column + repo READS/WRITES
   v0.5-nextjs.json              # Next.js App/Pages route + HANDLES
+  v0.5-rabbitmq.json            # amqplib exchange/queue/binding + PUBLISHES/CONSUMES
 ```
 
 CI: `graph-ai index . && graph-ai check golden/v0.1-rust.json`  

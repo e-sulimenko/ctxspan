@@ -72,7 +72,7 @@ struct BlastRadiusParams {
   depth: usize,
   #[serde(default)]
   #[schemars(
-    description = "Edge kind filter (default: READS, WRITES, CALLS, HANDLES, RENDERS, USES_HOOK, RESOLVES, PUBLISHES, CONSUMES)"
+    description = "Edge kind filter (default: READS, WRITES, CALLS, HANDLES, RENDERS, USES_HOOK, RESOLVES, PUBLISHES, CONSUMES, BINDS)"
   )]
   edge_kinds: Option<Vec<String>>,
   #[serde(default)]
@@ -211,7 +211,7 @@ impl CtxspanServer {
   }
 
   #[tool(
-    description = "Incoming impact subgraph: what may be affected if this node changes (column, collection, env, component, topic). Follows HANDLES/RESOLVES/RENDERS/USES_HOOK/PUBLISHES/CONSUMES as well as READS/WRITES/CALLS. Advisory only — never reports safe. Optional `root` filters which graph when several --config are loaded."
+    description = "Incoming impact subgraph: what may be affected if this node changes (column, collection, env, component, topic, queue). Follows HANDLES/RESOLVES/RENDERS/USES_HOOK/PUBLISHES/CONSUMES/BINDS as well as READS/WRITES/CALLS. Advisory only — never reports safe. Optional `root` filters which graph when several --config are loaded."
   )]
   fn blast_radius(
     &self,

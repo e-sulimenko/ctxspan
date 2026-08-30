@@ -215,3 +215,39 @@ fn golden_v05_nextjs() {
 
   cleanup_work_dir(&work);
 }
+
+#[test]
+fn golden_v05_rabbitmq() {
+  let workspace = repo_root();
+  let work = isolated_work_dir("golden-v05-rabbitmq");
+  let fixture = workspace.join("fixtures/v0.5-rabbitmq");
+  let golden = workspace.join("fixtures/golden/v0.5-rabbitmq.json");
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["init", "--force"])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["index", fixture.to_str().unwrap()])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["check", golden.to_str().unwrap()])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("OK"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["find", "email.send"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("queue:email.send"));
+
+  cleanup_work_dir(&work);
+}
