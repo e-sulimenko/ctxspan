@@ -196,7 +196,7 @@ column:public.users.user_id <-[WRITES]- fn:server::save_user
 | `RESOLVES` | gql operation → fn | `gql:Query.users --RESOLVES--> fn:…#UsersResolver.users` |
 | `RENDERS` | component → component | `<UserCard />` в JSX родителя |
 | `USES_HOOK` | component → hook | `useAuth()` в компоненте |
-| `CALLS` | fn/component → route или gql | `fetch('/api/users')` / `axios.post` при совпадении с seed |
+| `CALLS` | fn/component/hook → route или gql | `fetch` / orval / `gql` tagged / hop от `useGetX` |
 
 `HANDLES` и `CALLS` уже есть в v0.1–v0.2; в v0.3 те же строки, новые концы рёбер.
 
@@ -212,9 +212,11 @@ column:public.users.user_id <-[WRITES]- fn:server::save_user
 ## Поиск и MCP
 
 **`find("create_user")`** — ищет по:
-- последнему сегменту qualifier (`create_user`);
-- полному id;
+- точному `name` / полному `id`;
+- суффиксу сегмента: `%#Name` / `%.name` / `%::name` (id и name; v0.3.1 #2);
 - kind + name (опционально).
+
+**Не substring.** `find SignIn` не матчит `SignInUp` — by design (OQ-25, v0.3.2 #8): precision; `LIKE %name%` взорвал бы выдачу на коротких именах.
 
 **`blast_radius("column:public.users.user_id")`** — принимает полный id или unambiguous short name.
 

@@ -110,6 +110,7 @@ impl Config {
     }
 
     Self::template().write(&config_path)?;
+    ensure_gitignore(&repo_root)?;
     Ok(config_path)
   }
 
@@ -126,6 +127,38 @@ impl Config {
     let _ = self;
     graph_db_path(config_path)
   }
+}
+
+const GITIGNORE_CTXSPAN: &str = ".ctxspan/";
+
+fn gitignore_has_ctxspan(content: &str) -> bool {
+  content.lines().any(|line| {
+    let trimmed = line.trim();
+    trimmed == paths::CTXSPAN_DIR || trimmed == GITIGNORE_CTXSPAN
+  })
+}
+
+/// Append `.ctxspan/` to the repo `.gitignore` if missing. Creates the file when absent.
+fn ensure_gitignore(repo_root: &Path) -> Result<()> {
+  let path = repo_root.join(".gitignore");
+  let existing = if path.exists() {
+    fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?
+  } else {
+    String::new()
+  };
+
+  if gitignore_has_ctxspan(&existing) {
+    return Ok(());
+  }
+
+  let mut out = existing;
+  if !out.is_empty() && !out.ends_with('\n') {
+    out.push('\n');
+  }
+  out.push_str(GITIGNORE_CTXSPAN);
+  out.push('\n');
+  fs::write(&path, out).with_context(|| format!("write {}", path.display()))?;
+  Ok(())
 }
 
 #[cfg(test)]
@@ -163,7 +196,66 @@ mod tests {
       fs::canonicalize(config_path.parent().unwrap()).unwrap()
     );
 
+    let gitignore = fs::read_to_string(tmp.join(".gitignore")).unwrap();
+    assert_eq!(gitignore, ".ctxspan/\n");
+
     assert!(Config::init_at(&tmp, false).is_err());
+    let gitignore_after_refused = fs::read_to_string(tmp.join(".gitignore")).unwrap();
+    assert_eq!(gitignore_after_refused, ".ctxspan/\n");
+
+    let _ = fs::remove_dir_all(&tmp);
+  }
+
+  fn unique_tmp(name: &str) -> PathBuf {
+    let tmp = env::temp_dir().join(format!(
+      "ctxspan-{name}-{}-{}",
+      std::process::id(),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+    tmp
+  }
+
+  #[test]
+  fn init_appends_ctxspan_to_existing_gitignore() {
+    let tmp = unique_tmp("init-gitignore-append");
+    fs::write(tmp.join(".gitignore"), "target/\n*.log").unwrap();
+
+    Config::init_at(&tmp, false).unwrap();
+
+    let gitignore = fs::read_to_string(tmp.join(".gitignore")).unwrap();
+    assert_eq!(gitignore, "target/\n*.log\n.ctxspan/\n");
+
+    let _ = fs::remove_dir_all(&tmp);
+  }
+
+  #[test]
+  fn init_skips_gitignore_if_ctxspan_already_present() {
+    let tmp = unique_tmp("init-gitignore-present");
+    fs::write(tmp.join(".gitignore"), "target/\n.ctxspan/\nCargo.lock\n").unwrap();
+
+    Config::init_at(&tmp, false).unwrap();
+
+    let gitignore = fs::read_to_string(tmp.join(".gitignore")).unwrap();
+    assert_eq!(gitignore, "target/\n.ctxspan/\nCargo.lock\n");
+
+    let _ = fs::remove_dir_all(&tmp);
+  }
+
+  #[test]
+  fn init_skips_gitignore_if_ctxspan_without_slash() {
+    let tmp = unique_tmp("init-gitignore-no-slash");
+    fs::write(tmp.join(".gitignore"), ".ctxspan\n").unwrap();
+
+    Config::init_at(&tmp, false).unwrap();
+
+    let gitignore = fs::read_to_string(tmp.join(".gitignore")).unwrap();
+    assert_eq!(gitignore, ".ctxspan\n");
+
     let _ = fs::remove_dir_all(&tmp);
   }
 

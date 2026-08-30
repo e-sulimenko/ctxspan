@@ -13,7 +13,7 @@ my-repo/
 Инициализация:
 
 ```bash
-ctxspan init          # создать .ctxspan/ctxspan.yaml
+ctxspan init          # создать .ctxspan/ctxspan.yaml; дописать .ctxspan/ в .gitignore
 ctxspan init --force  # перезаписать конфиг
 ctxspan index
 ```
@@ -46,7 +46,7 @@ languages:
 |------|---------|-------------|
 | `version` | `1` | Обязательно |
 | `root` | `..` | Repo root относительно `.ctxspan/` |
-| `ignore` | см. init | Плюс `.gitignore` при index |
+| `ignore` | см. init | Плюс `.gitignore` при index. Не игнорьте `**/graphql/**` / `modules/**`, если нужен клиентский `gql` / `useQuery` |
 | `languages` | `[rust]` | v0.1 — только rust |
 
 **Граф:** всегда `.ctxspan/graph.db` (рядом с конфигом). Отдельного поля `output` нет.
@@ -63,7 +63,7 @@ ctxspan index
 ctxspan stats
 ```
 
-`.ctxspan/` — добавить в `.gitignore` проекта (или `ctxspan init` напомнит).
+`ctxspan init` дописывает `.ctxspan/` в `.gitignore` репозитория, если этого паттерна ещё нет (`.ctxspan` без слэша тоже считается уже заданным). Существующий ignore не затирается; если файла нет — создаётся с одной строкой.
 
 ---
 
@@ -88,6 +88,10 @@ ctxspan stats
 
 Перед `serve`: `ctxspan init` и `ctxspan index` в том же репо. После переиндексации или смены набора tools — перезапуск MCP.
 
+**После `cargo build` ctxspan — Reload MCP**, если `mcp.json` указывает на этот бинарник (часто `target/debug/ctxspan`). Процесс MCP в Cursor держит **старый** бинарь, пока не Restart / toggle сервера (или полный выход, **Cmd+Q**). Пересборка на диске сама `serve` не подхватывает.
+
+`stats.indexed_at` / `index_age_seconds` — свежесть **индекса** (когда писали `graph.db`), **не** версия бинарника. Новый extractor в коде не появится в MCP, пока процесс не перезапущен.
+
 **Reload в Settings часто недостаточно.** Cursor кэширует список tools (`snapshotEpoch`) на всё время жизни приложения. Если в UI всё ещё 6 tools, а `ctxspan blast-radius --help` уже есть — полностью выйти из Cursor (**Cmd+Q**, не закрытие окна) и открыть снова. Проверка, что бинарник живой: новый чат + в карточке MCP должен быть `blast_radius`.
 
 ### Tools (9)
@@ -102,7 +106,7 @@ ctxspan stats
 | `blast_radius` | Что может задеть изменение column/collection/env (incoming, advisory) |
 | `env_usage` | Какой код читает env-переменную (имена, не значения) |
 | `route_to_data` | HTTP route или GraphQL operation → handler → READS/WRITES (Axum v0.2; Express/NestJS/gql — v0.3) |
-| `stats` | Размер графа; `indexed_at` / `index_age_seconds` — свежесть индекса (не угадывать, устарел ли граф) |
+| `stats` | Размер графа; `indexed_at` / `index_age_seconds` — свежесть **индекса**, не версия бинарника |
 
 Ответы — JSON (как CLI), лимит 50. На рёбрах (`blast_radius`, `route_to_data`, `neighbors`, `references`): `confidence` и `provenance.extractor` (имя extractor). `blast_radius` также отдаёт `advisory` и `partial: true` при обрезке. Не дублирует grep по тексту — только граф вызовов/импортов.
 

@@ -8,7 +8,7 @@
 ## Что это за проект
 
 **ctxspan** — CLI на Rust + MCP-сервер. Индексирует репозиторий и строит **граф знаний** (код → API → БД → …) для AI-агентов.  
-Сейчас: фокус **v0.3.1** — закрыть долг стека до v0.4. v0.1–v0.3 закрыты как фазы.
+Сейчас: **v0.3.2** чеклист закрыт ([V0.3.2.md](docs/V0.3.2.md)). **v0.4 не начинать.** v0.1–v0.3.1 закрыты как фазы.
 
 Краткий обзор: [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
 
@@ -19,7 +19,8 @@
 | Порядок | Файл | Зачем |
 |---------|------|-------|
 | 1 | **[docs/STATUS.md](docs/STATUS.md)** | Что сделано, что дальше, блокеры |
-| 2 | **[docs/V0.3.1.md](docs/V0.3.1.md)** | Scope и критерии «готово» для текущей фазы |
+| 2 | **[docs/V0.3.2.md](docs/V0.3.2.md)** | Scope и критерии «готово» для текущей фазы |
+| — | [docs/V0.3.1.md](docs/V0.3.1.md) | Закрытая фаза (долг стека #1–#22) |
 | — | [docs/V0.3.md](docs/V0.3.md) | Закрытая фаза (full-stack Express/Nest/GQL/React) |
 | — | [docs/V0.2.md](docs/V0.2.md) | Закрытая фаза (регрессии data-slice / blast_radius) |
 | — | [docs/V0.1.md](docs/V0.1.md) | Закрытая версия (регрессии rust-mini) |
@@ -91,7 +92,7 @@ cargo run -p ctxspan -- serve   # MCP stdio
 ## Правила для агента
 
 1. **Scope** — только текущая задача из `STATUS.md` → «Дальше». Без «заодно» рефакторинга.
-2. **v0.3.1** — scope в [V0.3.1.md](docs/V0.3.1.md). Не добавлять Kafka, Prisma, Next.js, embeddings без явной просьбы.
+2. **v0.3.2 закрыта** — чеклист в [V0.3.2.md](docs/V0.3.2.md). **v0.4 не начинать.** Не добавлять Kafka, Prisma, Next.js, embeddings без явной просьбы.
 3. **Минимальный diff** — простое решение, конвенции существующего кода.
 4. **Коммиты** — только если пользователь явно попросил.
 5. **Документация** — после сессии **обязательно** обновить [docs/STATUS.md](docs/STATUS.md).
@@ -111,8 +112,9 @@ cargo run -p ctxspan -- serve   # MCP stdio
 | **v0.1** | Rust, граф кода, MCP, CLI ✅ |
 | **v0.2** | JS/TS, PostgreSQL, MongoDB, env, blast_radius ✅ |
 | **v0.3** | React, Express, NestJS, GraphQL, UI → API ✅ |
-| **v0.3.1** | Долг стека до v0.4 ← **сейчас** |
-| **v0.4+** | Kafka, Prisma, Next.js, Axum, … |
+| **v0.3.1** | Долг стека до v0.4 | ✅ |
+| **v0.3.2** | Хвосты живого стека (Twenty, Lola) | ✅ |
+| **v0.4+** | Kafka, Prisma, Next.js, Axum, … | |
 
 Подробно: [docs/PROJECT_OVERVIEW.md §8](docs/PROJECT_OVERVIEW.md#8-дорожная-карта).
 
@@ -121,6 +123,6 @@ cargo run -p ctxspan -- serve   # MCP stdio
 ## После каждой сессии
 
 1. Обновить **docs/STATUS.md** (сделано / в работе / дальше / блокеры / последняя сессия / **dogfooding ctxspan**).
-2. Если менялся scope — **docs/V0.3.1.md** (или V0.3.md / V0.2.md / V0.1.md для регрессий) или roadmap.
+2. Если менялся scope — **docs/V0.3.2.md** (или V0.3.1.md / V0.3.md / V0.2.md / V0.1.md для регрессий) или roadmap.
 3. Если менялся граф — `ctxspan index .` и напомнить пользователю reload MCP (правило 11).
 4. Не полагаться на историю чата — только git и markdown.

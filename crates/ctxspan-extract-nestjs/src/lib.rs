@@ -21,6 +21,56 @@ const HTTP_DECORATORS: &[(&str, &str)] = &[
 
 const SKIP_DECORATORS: &[&str] = &["Query", "Mutation", "Resolver", "Subscription"];
 
+/// Path argument of `@Controller` / `@Get` / `@Post` / …
+///
+/// `Missing` is valid Nest (`@Post()`, `@Controller()` → `/`). `Unresolved` means
+/// an argument was present but not a string we can resolve — do not emit `route:METHOD /`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum PathArg {
+  Missing,
+  Literal(String),
+  Unresolved,
+}
+
+impl PathArg {
+  fn as_joined_part(&self) -> Option<&str> {
+    match self {
+      PathArg::Missing => Some(""),
+      PathArg::Literal(s) => Some(s),
+      PathArg::Unresolved => None,
+    }
+  }
+}
+
+/// Unique `(Type, member)` string values from `enum` / const objects in the indexed tree.
+/// Ambiguous keys (two different literals) stay unresolved — no fake `route:METHOD /`.
+#[derive(Debug, Default)]
+struct PathSymbols {
+  members: HashMap<(String, String), Option<String>>,
+}
+
+impl PathSymbols {
+  fn insert(&mut self, ty: String, member: String, value: String) {
+    let key = (ty, member);
+    match self.members.get(&key) {
+      None => {
+        self.members.insert(key, Some(value));
+      }
+      Some(Some(old)) if old == &value => {}
+      Some(_) => {
+        self.members.insert(key, None);
+      }
+    }
+  }
+
+  fn get(&self, ty: &str, member: &str) -> Option<&str> {
+    self
+      .members
+      .get(&(ty.to_owned(), member.to_owned()))
+      .and_then(|v| v.as_deref())
+  }
+}
+
 #[derive(Debug, Default, Clone, Copy)]
 pub struct NestJsRoutesExtractor;
 
@@ -61,15 +111,23 @@ impl Extractor for NestJsRoutesExtractor {
       find_global_prefix(root, source, root)
     });
 
+    let mut symbols = PathSymbols::default();
+    for (_file_path, source, tree) in &parsed {
+      collect_path_symbols(tree.root_node(), source, &mut symbols);
+    }
+
     let mut nodes = Vec::new();
     let mut edges = Vec::new();
     for (file_path, source, tree) in &parsed {
+      let root = tree.root_node();
       collect_controllers(
-        tree.root_node(),
+        root,
         source,
         file_path,
+        root,
         global_prefix.as_deref(),
         &resolver,
+        &symbols,
         &mut nodes,
         &mut edges,
       );
@@ -182,12 +240,118 @@ fn lookup_same_file_string(node: TsNode, source: &str, name: &str) -> Option<Str
   None
 }
 
+fn collect_path_symbols(node: TsNode, source: &str, symbols: &mut PathSymbols) {
+  match node.kind() {
+    "enum_declaration" => collect_enum_members(node, source, symbols),
+    "variable_declarator" => collect_const_object_members(node, source, symbols),
+    _ => {}
+  }
+  for i in 0..node.named_child_count() {
+    collect_path_symbols(node.named_child(i).unwrap(), source, symbols);
+  }
+}
+
+fn collect_enum_members(node: TsNode, source: &str, symbols: &mut PathSymbols) {
+  let Some(name) = node
+    .child_by_field_name("name")
+    .map(|n| node_text(n, source))
+    .filter(|s| !s.is_empty())
+  else {
+    return;
+  };
+  let Some(body) = node.child_by_field_name("body") else {
+    return;
+  };
+  for i in 0..body.named_child_count() {
+    let member = body.named_child(i).unwrap();
+    if let Some((member_name, value)) = enum_member_string(member, source) {
+      symbols.insert(name.clone(), member_name, value);
+    }
+  }
+}
+
+fn enum_member_string(member: TsNode, source: &str) -> Option<(String, String)> {
+  if !matches!(member.kind(), "enum_assignment" | "enum_member") {
+    return None;
+  }
+  let member_name = member
+    .child_by_field_name("name")
+    .map(|n| node_text(n, source))
+    .filter(|s| !s.is_empty())?;
+  let value = member
+    .child_by_field_name("value")
+    .and_then(|v| string_literal_text(v, source))?;
+  Some((member_name, value))
+}
+
+fn collect_const_object_members(node: TsNode, source: &str, symbols: &mut PathSymbols) {
+  let Some(binding) = node.child_by_field_name("name") else {
+    return;
+  };
+  if binding.kind() != "identifier" {
+    return;
+  }
+  let name = node_text(binding, source);
+  if name.is_empty() {
+    return;
+  }
+  let Some(value) = node.child_by_field_name("value") else {
+    return;
+  };
+  let value = unwrap_ts_value(value);
+  if value.kind() != "object" {
+    return;
+  }
+  for i in 0..value.named_child_count() {
+    let pair = value.named_child(i).unwrap();
+    if pair.kind() != "pair" {
+      continue;
+    }
+    let Some(key) = pair.child_by_field_name("key") else {
+      continue;
+    };
+    let key_text = node_text(key, source);
+    let key_text = key_text.trim_matches(|c| c == '"' || c == '\'').to_owned();
+    if key_text.is_empty() {
+      continue;
+    }
+    let Some(val) = pair.child_by_field_name("value") else {
+      continue;
+    };
+    let Some(literal) = string_literal_text(unwrap_ts_value(val), source) else {
+      continue;
+    };
+    symbols.insert(name.clone(), key_text, literal);
+  }
+}
+
+fn unwrap_ts_value(mut node: TsNode) -> TsNode {
+  loop {
+    match node.kind() {
+      "as_expression" | "type_assertion" | "parenthesized_expression" | "satisfies_expression" => {
+        if let Some(inner) = node
+          .child_by_field_name("value")
+          .or_else(|| node.named_child(0))
+        {
+          node = inner;
+          continue;
+        }
+      }
+      _ => {}
+    }
+    break;
+  }
+  node
+}
+
 fn collect_controllers(
   node: TsNode,
   source: &str,
   file_path: &str,
+  file_root: TsNode,
   global_prefix: Option<&str>,
   resolver: &HandlerResolver,
+  symbols: &PathSymbols,
   nodes: &mut Vec<Node>,
   edges: &mut Vec<Edge>,
 ) {
@@ -196,8 +360,10 @@ fn collect_controllers(
       node,
       source,
       file_path,
+      file_root,
       global_prefix,
       resolver,
+      symbols,
       nodes,
       edges,
     );
@@ -207,8 +373,10 @@ fn collect_controllers(
       node.named_child(i).unwrap(),
       source,
       file_path,
+      file_root,
       global_prefix,
       resolver,
+      symbols,
       nodes,
       edges,
     );
@@ -219,12 +387,17 @@ fn extract_controller_class(
   class: TsNode,
   source: &str,
   file_path: &str,
+  file_root: TsNode,
   global_prefix: Option<&str>,
   resolver: &HandlerResolver,
+  symbols: &PathSymbols,
   nodes: &mut Vec<Node>,
   edges: &mut Vec<Edge>,
 ) {
-  let Some(controller_path) = class_controller_path(class, source) else {
+  let Some(controller_arg) = class_controller_path(class, source, file_root, symbols) else {
+    return;
+  };
+  let Some(controller_path) = controller_arg.as_joined_part() else {
     return;
   };
   let Some(class_name) = class
@@ -259,12 +432,15 @@ fn extract_controller_class(
       pending_decorators.clear();
       continue;
     }
-    let http_route = method_http_route_from(&pending_decorators, source);
+    let http_route = method_http_route_from(&pending_decorators, source, file_root, symbols);
     pending_decorators.clear();
-    let Some((http_method, method_path)) = http_route else {
+    let Some((http_method, method_arg)) = http_route else {
       continue;
     };
-    let path = join_http_path(&[global_prefix.unwrap_or(""), &controller_path, &method_path]);
+    let Some(method_path) = method_arg.as_joined_part() else {
+      continue;
+    };
+    let path = join_http_path(&[global_prefix.unwrap_or(""), controller_path, method_path]);
     let class_method = format!("{class_name}.{method_name}");
     let Some(fn_id) = resolver.resolve(file_path, &class_method) else {
       continue;
@@ -273,39 +449,54 @@ fn extract_controller_class(
   }
 }
 
-fn class_controller_path(class: TsNode, source: &str) -> Option<String> {
-  if let Some(path) = controller_path_on(class, source) {
+fn class_controller_path(
+  class: TsNode,
+  source: &str,
+  file_root: TsNode,
+  symbols: &PathSymbols,
+) -> Option<PathArg> {
+  if let Some(path) = controller_path_on(class, source, file_root, symbols) {
     return Some(path);
   }
   let parent = class.parent()?;
   if parent.kind() == "export_statement" {
-    return controller_path_on(parent, source);
+    return controller_path_on(parent, source, file_root, symbols);
   }
   None
 }
 
-fn controller_path_on(node: TsNode, source: &str) -> Option<String> {
+fn controller_path_on(
+  node: TsNode,
+  source: &str,
+  file_root: TsNode,
+  symbols: &PathSymbols,
+) -> Option<PathArg> {
   for decorator in iter_decorators(node) {
-    let Some((name, arg)) = decorator_call(decorator, source) else {
+    let Some((name, arg)) = decorator_call(decorator, source, file_root, symbols) else {
       continue;
     };
     if name == "Controller" {
-      return Some(arg.unwrap_or_default());
+      return Some(arg);
     }
   }
   None
 }
 
-fn method_http_route_from(decorators: &[TsNode], source: &str) -> Option<(String, String)> {
+fn method_http_route_from(
+  decorators: &[TsNode],
+  source: &str,
+  file_root: TsNode,
+  symbols: &PathSymbols,
+) -> Option<(String, PathArg)> {
   for decorator in decorators {
-    let Some((name, arg)) = decorator_call(*decorator, source) else {
+    let Some((name, arg)) = decorator_call(*decorator, source, file_root, symbols) else {
       continue;
     };
     if SKIP_DECORATORS.contains(&name.as_str()) {
       return None;
     }
     if let Some(http) = http_method(&name) {
-      return Some((http, arg.unwrap_or_default()));
+      return Some((http, arg));
     }
   }
   None
@@ -322,10 +513,15 @@ fn iter_decorators(node: TsNode) -> impl Iterator<Item = TsNode> {
   })
 }
 
-fn decorator_call(decorator: TsNode, source: &str) -> Option<(String, Option<String>)> {
+fn decorator_call(
+  decorator: TsNode,
+  source: &str,
+  file_root: TsNode,
+  symbols: &PathSymbols,
+) -> Option<(String, PathArg)> {
   let inner = decorator.named_child(0)?;
   match inner.kind() {
-    "identifier" => Some((node_text(inner, source), None)),
+    "identifier" => Some((node_text(inner, source), PathArg::Missing)),
     "call_expression" => {
       let function = inner.child_by_field_name("function")?;
       let name = match function.kind() {
@@ -333,14 +529,83 @@ fn decorator_call(decorator: TsNode, source: &str) -> Option<(String, Option<Str
         "member_expression" => node_text(function.child_by_field_name("property")?, source),
         _ => return None,
       };
-      let arg = inner
+      let arg = match inner
         .child_by_field_name("arguments")
         .and_then(|args| args.named_child(0))
-        .and_then(|first| string_literal_text(first, source));
+      {
+        Some(first) => resolve_path_arg(first, source, file_root, symbols),
+        None => PathArg::Missing,
+      };
       Some((name, arg))
     }
     _ => None,
   }
+}
+
+fn resolve_path_arg(
+  node: TsNode,
+  source: &str,
+  file_root: TsNode,
+  symbols: &PathSymbols,
+) -> PathArg {
+  if let Some(literal) = string_literal_text(node, source) {
+    return PathArg::Literal(literal);
+  }
+  match node.kind() {
+    "identifier" => match lookup_same_file_string(file_root, source, &node_text(node, source)) {
+      Some(literal) => PathArg::Literal(literal),
+      None => PathArg::Unresolved,
+    },
+    "template_string" => resolve_template_string(node, source, file_root, symbols),
+    "member_expression" => resolve_member_path(node, source, symbols),
+    _ => PathArg::Unresolved,
+  }
+}
+
+fn resolve_member_path(node: TsNode, source: &str, symbols: &PathSymbols) -> PathArg {
+  let Some(object) = node.child_by_field_name("object") else {
+    return PathArg::Unresolved;
+  };
+  let Some(property) = node.child_by_field_name("property") else {
+    return PathArg::Unresolved;
+  };
+  if object.kind() != "identifier" {
+    return PathArg::Unresolved;
+  }
+  let ty = node_text(object, source);
+  let member = node_text(property, source);
+  match symbols.get(&ty, &member) {
+    Some(literal) => PathArg::Literal(literal.to_owned()),
+    None => PathArg::Unresolved,
+  }
+}
+
+fn resolve_template_string(
+  node: TsNode,
+  source: &str,
+  file_root: TsNode,
+  symbols: &PathSymbols,
+) -> PathArg {
+  let mut out = String::new();
+  for i in 0..node.named_child_count() {
+    let child = node.named_child(i).unwrap();
+    match child.kind() {
+      "string_fragment" | "escape_sequence" => {
+        out.push_str(&node_text(child, source));
+      }
+      "template_substitution" => {
+        let Some(expr) = child.named_child(0) else {
+          return PathArg::Unresolved;
+        };
+        match resolve_path_arg(expr, source, file_root, symbols) {
+          PathArg::Literal(part) => out.push_str(&part),
+          PathArg::Missing | PathArg::Unresolved => return PathArg::Unresolved,
+        }
+      }
+      _ => return PathArg::Unresolved,
+    }
+  }
+  PathArg::Literal(out)
 }
 
 fn http_method(name: &str) -> Option<String> {
@@ -421,11 +686,14 @@ fn node_text(node: TsNode, source: &str) -> String {
 mod tests {
   use super::*;
   use std::path::PathBuf;
+  use std::sync::atomic::{AtomicU64, Ordering};
 
   fn extract_with_seed(files: &[(&str, &str)], seed: &[Node]) -> ExtractResult {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
     let tmp = std::env::temp_dir().join(format!(
-      "ctxspan-nestjs-extract-{}-{}",
+      "ctxspan-nestjs-extract-{}-{}-{}",
       std::process::id(),
+      COUNTER.fetch_add(1, Ordering::Relaxed),
       std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -465,6 +733,10 @@ mod tests {
       .edges
       .iter()
       .any(|e| e.kind == "HANDLES" && e.src == route && e.dst == fn_id && e.confidence >= 0.85)
+  }
+
+  fn has_route(result: &ExtractResult, route: &str) -> bool {
+    result.nodes.iter().any(|n| n.id == route)
   }
 
   #[test]
@@ -670,5 +942,346 @@ export class UsersController {
       "route:POST /users",
       "fn:src/users.controller.ts#UsersController.create"
     ));
+  }
+
+  #[test]
+  fn empty_controller_and_get_emits_slash() {
+    let seed = vec![seed_fn(
+      "fn:src/app.controller.ts#AppController.health",
+      "AppController.health",
+      "src/app.controller.ts",
+    )];
+    let source = r#"
+@Controller()
+export class AppController {
+  @Get()
+  health() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/app.controller.ts", source)], &seed);
+    assert!(handles(
+      &result,
+      "route:GET /",
+      "fn:src/app.controller.ts#AppController.health"
+    ));
+  }
+
+  #[test]
+  fn bare_controller_and_post_emits_slash() {
+    let seed = vec![seed_fn(
+      "fn:src/app.controller.ts#AppController.create",
+      "AppController.create",
+      "src/app.controller.ts",
+    )];
+    let source = r#"
+@Controller
+export class AppController {
+  @Post()
+  create() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/app.controller.ts", source)], &seed);
+    assert!(handles(
+      &result,
+      "route:POST /",
+      "fn:src/app.controller.ts#AppController.create"
+    ));
+  }
+
+  #[test]
+  fn unresolved_template_does_not_emit_slash() {
+    let seed = vec![
+      seed_fn(
+        "fn:src/webhooks.controller.ts#WebhooksController.google",
+        "WebhooksController.google",
+        "src/webhooks.controller.ts",
+      ),
+      seed_fn(
+        "fn:src/webhooks.controller.ts#WebhooksController.microsoft",
+        "WebhooksController.microsoft",
+        "src/webhooks.controller.ts",
+      ),
+    ];
+    let source = r#"
+@Controller()
+export class WebhooksController {
+  @Post(`${ApiPath.Webhooks}/google/messaging`)
+  google() {}
+
+  @Post(`${ApiPath.Webhooks}/microsoft/messaging`)
+  microsoft() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/webhooks.controller.ts", source)], &seed);
+    assert!(!has_route(&result, "route:POST /"));
+    assert!(result.edges.is_empty());
+    assert!(result.nodes.is_empty());
+  }
+
+  #[test]
+  fn unresolved_ident_does_not_emit_slash() {
+    let seed = vec![seed_fn(
+      "fn:src/webhooks.controller.ts#WebhooksController.create",
+      "WebhooksController.create",
+      "src/webhooks.controller.ts",
+    )];
+    let source = r#"
+import { PATH } from './paths';
+@Controller()
+export class WebhooksController {
+  @Post(PATH)
+  create() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/webhooks.controller.ts", source)], &seed);
+    assert!(!has_route(&result, "route:POST /"));
+    assert!(result.edges.is_empty());
+  }
+
+  #[test]
+  fn unresolved_controller_skips_class() {
+    let seed = vec![seed_fn(
+      "fn:src/webhooks.controller.ts#WebhooksController.create",
+      "WebhooksController.create",
+      "src/webhooks.controller.ts",
+    )];
+    let source = r#"
+@Controller(`${ApiPath.Emailing}/unsubscribe`)
+export class WebhooksController {
+  @Post()
+  create() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/webhooks.controller.ts", source)], &seed);
+    assert!(!has_route(&result, "route:POST /"));
+    assert!(result.edges.is_empty());
+  }
+
+  #[test]
+  fn unresolved_method_skips_only_that_method() {
+    let seed = vec![
+      seed_fn(
+        "fn:src/hooks.controller.ts#HooksController.health",
+        "HooksController.health",
+        "src/hooks.controller.ts",
+      ),
+      seed_fn(
+        "fn:src/hooks.controller.ts#HooksController.google",
+        "HooksController.google",
+        "src/hooks.controller.ts",
+      ),
+    ];
+    let source = r#"
+@Controller('hooks')
+export class HooksController {
+  @Get('health')
+  health() {}
+
+  @Post(`${ApiPath.Webhooks}/google`)
+  google() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/hooks.controller.ts", source)], &seed);
+    assert!(handles(
+      &result,
+      "route:GET /hooks/health",
+      "fn:src/hooks.controller.ts#HooksController.health"
+    ));
+    assert!(!has_route(&result, "route:POST /"));
+    assert!(!has_route(&result, "route:POST /hooks"));
+    assert!(!result.edges.iter().any(|e| e.src.starts_with("route:POST")));
+  }
+
+  #[test]
+  fn same_file_const_ident_path() {
+    let seed = vec![seed_fn(
+      "fn:src/users.controller.ts#UsersController.create",
+      "UsersController.create",
+      "src/users.controller.ts",
+    )];
+    let source = r#"
+const PATH = '/foo';
+@Controller()
+export class UsersController {
+  @Post(PATH)
+  create() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/users.controller.ts", source)], &seed);
+    assert!(handles(
+      &result,
+      "route:POST /foo",
+      "fn:src/users.controller.ts#UsersController.create"
+    ));
+    assert!(!has_route(&result, "route:POST /"));
+  }
+
+  #[test]
+  fn same_file_controller_const_and_empty_post() {
+    let seed = vec![seed_fn(
+      "fn:src/users.controller.ts#UsersController.create",
+      "UsersController.create",
+      "src/users.controller.ts",
+    )];
+    let source = r#"
+const BASE = 'users';
+@Controller(BASE)
+export class UsersController {
+  @Post()
+  create() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/users.controller.ts", source)], &seed);
+    assert!(handles(
+      &result,
+      "route:POST /users",
+      "fn:src/users.controller.ts#UsersController.create"
+    ));
+  }
+
+  #[test]
+  fn same_file_template_of_literals() {
+    let seed = vec![seed_fn(
+      "fn:src/users.controller.ts#UsersController.create",
+      "UsersController.create",
+      "src/users.controller.ts",
+    )];
+    let source = r#"
+const prefix = 'api';
+@Controller()
+export class UsersController {
+  @Post(`${prefix}/x`)
+  create() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/users.controller.ts", source)], &seed);
+    assert!(handles(
+      &result,
+      "route:POST /api/x",
+      "fn:src/users.controller.ts#UsersController.create"
+    ));
+    assert!(!has_route(&result, "route:POST /"));
+  }
+
+  #[test]
+  fn static_template_without_substitution() {
+    let seed = vec![seed_fn(
+      "fn:src/webhooks.controller.ts#WebhooksController.create",
+      "WebhooksController.create",
+      "src/webhooks.controller.ts",
+    )];
+    let source = r#"
+@Controller()
+export class WebhooksController {
+  @Post(`/webhooks/google`)
+  create() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/webhooks.controller.ts", source)], &seed);
+    assert!(handles(
+      &result,
+      "route:POST /webhooks/google",
+      "fn:src/webhooks.controller.ts#WebhooksController.create"
+    ));
+    assert!(!has_route(&result, "route:POST /"));
+  }
+
+  #[test]
+  fn workspace_enum_member_in_template() {
+    let seed = vec![
+      seed_fn(
+        "fn:src/webhooks.controller.ts#WebhooksController.google",
+        "WebhooksController.google",
+        "src/webhooks.controller.ts",
+      ),
+      seed_fn(
+        "fn:src/unsubscribe.controller.ts#UnsubscribeController.handle",
+        "UnsubscribeController.handle",
+        "src/unsubscribe.controller.ts",
+      ),
+    ];
+    let result = extract_with_seed(
+      &[
+        (
+          "packages/shared/src/ApiPath.ts",
+          "export enum ApiPath {\n  Webhooks = 'webhooks',\n  Emailing = 'emailing',\n}\n",
+        ),
+        (
+          "src/webhooks.controller.ts",
+          "import { ApiPath } from 'twenty-shared/types';\n@Controller()\nexport class WebhooksController {\n  @Post(`${ApiPath.Webhooks}/google/messaging`)\n  google() {}\n}\n",
+        ),
+        (
+          "src/unsubscribe.controller.ts",
+          "import { ApiPath } from 'twenty-shared/types';\n@Controller(`${ApiPath.Emailing}/unsubscribe`)\nexport class UnsubscribeController {\n  @Post()\n  handle() {}\n}\n",
+        ),
+      ],
+      &seed,
+    );
+    assert!(handles(
+      &result,
+      "route:POST /webhooks/google/messaging",
+      "fn:src/webhooks.controller.ts#WebhooksController.google"
+    ));
+    assert!(handles(
+      &result,
+      "route:POST /emailing/unsubscribe",
+      "fn:src/unsubscribe.controller.ts#UnsubscribeController.handle"
+    ));
+    assert!(!has_route(&result, "route:POST /"));
+  }
+
+  #[test]
+  fn workspace_const_object_member() {
+    let seed = vec![seed_fn(
+      "fn:src/hooks.controller.ts#HooksController.create",
+      "HooksController.create",
+      "src/hooks.controller.ts",
+    )];
+    let result = extract_with_seed(
+      &[
+        (
+          "src/paths.ts",
+          "export const ApiPath = { Webhooks: 'webhooks' } as const;\n",
+        ),
+        (
+          "src/hooks.controller.ts",
+          "import { ApiPath } from './paths';\n@Controller('hooks')\nexport class HooksController {\n  @Post(`${ApiPath.Webhooks}/google`)\n  create() {}\n}\n",
+        ),
+      ],
+      &seed,
+    );
+    assert!(handles(
+      &result,
+      "route:POST /hooks/webhooks/google",
+      "fn:src/hooks.controller.ts#HooksController.create"
+    ));
+  }
+
+  #[test]
+  fn ambiguous_enum_member_stays_unresolved() {
+    let seed = vec![seed_fn(
+      "fn:src/webhooks.controller.ts#WebhooksController.google",
+      "WebhooksController.google",
+      "src/webhooks.controller.ts",
+    )];
+    let result = extract_with_seed(
+      &[
+        (
+          "a.ts",
+          "export enum ApiPath { Webhooks = 'webhooks' }\n",
+        ),
+        (
+          "b.ts",
+          "export enum ApiPath { Webhooks = 'other' }\n",
+        ),
+        (
+          "src/webhooks.controller.ts",
+          "@Controller()\nexport class WebhooksController {\n  @Post(`${ApiPath.Webhooks}/google`)\n  google() {}\n}\n",
+        ),
+      ],
+      &seed,
+    );
+    assert!(!has_route(&result, "route:POST /"));
+    assert!(result.edges.is_empty());
   }
 }

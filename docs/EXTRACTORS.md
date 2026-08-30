@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-Scope текущей версии: [V0.3.md](V0.3.md). **v0.4+** — Prisma, TypeORM, Next.js, Kafka, Fastify, ClickHouse, …
+Scope текущей версии: [V0.3.2.md](V0.3.2.md). **v0.4+** — Prisma, TypeORM, Next.js, Kafka, Fastify, ClickHouse, …
 
 Общий trait (черновик):
 
@@ -44,7 +44,7 @@ trait Extractor {
 
 **Уверенность:** ниже Rust из‑за dynamic import, `require()`, barrel exports.
 
-**Ограничения:** relative IMPORTS, `tsconfig` `paths` (+ `baseUrl`, JSONC, relative `extends`), bare IMPORTS → `pkg:name` (без `node_modules` / version / `fn` из пакета). Method CALLS: unique-name на `fn:file#Class.method` (`obj.foo()` / `obj?.foo()` / `User.save()`, confidence 0.85); неоднозначно → нет ребра; free `fn:file#foo` в unique `.foo` не участвует. Subscript / computed — пропуск. EXTENDS/IMPLEMENTS: unique `class:` в seed (same-file, иначе ровно один `#Name`), confidence 0.90; `interface` не kind; `React.Component` / member / qualified — пропуск. `tsconfig.app.json` без `extends` из `tsconfig.json` — пропуск. `require()` / dynamic `import()` — пропуск.
+**Ограничения:** relative IMPORTS, `tsconfig` `paths` (+ `baseUrl`, JSONC, relative `extends`), bare IMPORTS → `pkg:name` (без `node_modules` / version / `fn` из пакета). Method CALLS: unique-name на `fn:file#Class.method` (`obj.foo()` / `obj?.foo()` / `User.save()`, confidence 0.85); неоднозначно → нет ребра; free `fn:file#foo` в unique `.foo` не участвует. Bare `obj.error()` / `this.logger.warn()` без type hint **не** биндятся на единственный `.error`/`.warn`/`.log`/… в графе (`CommandLogger.error`); typed `CommandLogger.error()` остаётся. Subscript / computed — пропуск. EXTENDS/IMPLEMENTS: unique `class:` в seed (same-file, иначе ровно один `#Name`), confidence 0.90; `interface` не kind; `React.Component` / member / qualified — пропуск. `tsconfig.app.json` без `extends` из `tsconfig.json` — пропуск. `require()` / dynamic `import()` — пропуск.
 
 **tsc / language service:** не нужен после #8–#10 (unique method CALLS, tsconfig `paths`, bare IMPORTS `pkg:name`). Fixtures и goldens закрыты без tsc. Опциональный backlog **v0.4**, если unique-name окажется мало на живом репо.
 
@@ -148,11 +148,13 @@ trait Extractor {
 
 **Источники:**
 - `@Controller('users')` + `@Get()`, `@Post(':id')`
+- same-file `const PATH = '/foo'` и template из литералов / same-file const (`` `${prefix}/x` ``, `` `/static` ``)
+- unique `enum ApiPath { Webhooks = 'webhooks' }` / `const ApiPath = { Webhooks: 'webhooks' }` **в индексируемых файлах** → `` `${ApiPath.Webhooks}/google` `` (без tsc / `node_modules`)
 - глобальный prefix: `setGlobalPrefix('api')` или same-file `const p = 'api'; setGlobalPrefix(p)`
 
 **Уверенность:** 0.9+ (реализация 0.90) для статических декораторов; handler seed `fn:file#Class.method`
 
-**Не видит:** `setGlobalPrefix` из другого файла / member (`config.api`) / `process.env`; динамическая регистрация модулей без AST-паттерна; `@Query` / `@Mutation` / `@Resolver` (extractor graphql).
+**Не видит:** `setGlobalPrefix` из другого файла / member (`config.api`) / `process.env`; path `@Controller`/`@Get`/`@Post` — bare ident из import без unique enum/object в дереве; неоднозначный `ApiPath.x` (два разных литерала); package только в `node_modules` / `dist` — **пропуск**, без ложного `route:METHOD /` ([OQ-23](OPEN_QUESTIONS.md#oq-23-nest-controller--get--post--path-не-строковый-литерал)); динамическая регистрация модулей без AST-паттерна; `@Query` / `@Mutation` / `@Resolver` (extractor graphql).
 
 Живёт в `ctxspan-extract-nestjs` (`NestJsRoutesExtractor`), после typescript-core и express-routes.
 
@@ -217,12 +219,16 @@ trait Extractor {
 **Источники:**
 - `fetch('/api/users')`, `fetch('/api/users', { method: 'POST' })`
 - `axios.get/post/put/delete/patch('/api/users')`
+- identifier `{ url, method }` (orval `apiClient({ url, method })`; method default GET)
+- static template `` `/api/x` `` (без `${}`)
+- 1–5 hop: identifier-вызов unique `getX` / `useGetX`, который уже CALLS `route`/`gql` → CALLS с caller (`component` / `hook` / `fn`), confidence 0.65
+- `gql`/`graphql` tagged template и `useQuery`/`useMutation`/`useSubscription`/`useLazyQuery`/`useSuspenseQuery` (inline или same-file const) → seed `gql:Query.field` по первому полю в `{ … }`
 
-**Уверенность:** 0.70 если path литерал совпал с существующим `route` или именем операции `gql`.
+**Уверенность:** 0.70 если path литерал совпал с существующим `route` или именем операции `gql`; 0.65 для hop `useGetX` → route.
 
-**Не видит:** шаблонные URL, клиенты из OpenAPI codegen, graphql-tag без seed-операции.
+**Не видит:** шаблонные URL с интерполяцией (`fetch(\`${base}${path}\`)`); `gql` с `${fragment}` / без seed-операции; `useQuery(FooDocument)` если Document только в ignored `generated/`. OpenAPI **без** сгенерированных файлов в репо — v0.4.
 
-Живёт в `ctxspan-extract-ts` (`HttpClientExtractor`), **после** react-components в пайплайне (нужны seed `route` / `gql` / `component`). `fetch(литерал)` — GET, если нет `{ method: 'POST' }`; `axios.get/post/…`; path точное совпадение; caller — `component:file#Name`, если есть в seed. Precision fullstack-slice (#21): RENDERS **100%** (1 TP, 0 FP на `div`), URL-matching **100%** (1 TP `fetch POST /api/users`, 0 FP на чужие route/gql).
+Живёт в `ctxspan-extract-ts` (`HttpClientExtractor`), **после** react-components в пайплайне (нужны seed `route` / `gql` / `component` / `hook`). `fetch(литерал или static template)` — GET, если нет `{ method: 'POST' }`; `axios.get/post/…`; identifier `{ url, method }` (method default GET); path точное совпадение; caller — `component:file#Name`, иначе `hook:`, иначе `fn:`. Precision fullstack-slice (#21): RENDERS **100%** (1 TP, 0 FP на `div`), URL-matching **100%** (1 TP `fetch POST /api/users`, 0 FP на чужие route/gql).
 
 ---
 

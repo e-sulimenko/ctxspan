@@ -493,6 +493,30 @@ mod tests {
   }
 
   #[test]
+  fn logger_error_does_not_call_unique_command_logger() {
+    let result = extract_repo(&[(
+      "src/a.ts",
+      "export class CommandLogger { error() {} warn() {} }\nexport class Mutation {\n  sendEmail() { this.logger.error(); this.logger.warn(); }\n}\n",
+    )]);
+    assert!(!result.edges.iter().any(|e| {
+      e.kind == "CALLS"
+        && e.src == "fn:src/a.ts#Mutation.sendEmail"
+        && (e.dst == "fn:src/a.ts#CommandLogger.error" || e.dst == "fn:src/a.ts#CommandLogger.warn")
+    }));
+  }
+
+  #[test]
+  fn typed_command_logger_error_still_resolves() {
+    let result = extract_repo(&[(
+      "src/a.ts",
+      "export class CommandLogger { error() {} }\nfunction a() { CommandLogger.error(); }\n",
+    )]);
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "CALLS" && e.src == "fn:src/a.ts#a" && e.dst == "fn:src/a.ts#CommandLogger.error"
+    }));
+  }
+
+  #[test]
   fn free_fn_calls_still_resolve_with_class_method() {
     let result = extract_repo(&[(
       "src/a.ts",

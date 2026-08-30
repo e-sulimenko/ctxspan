@@ -1,6 +1,6 @@
 # Открытые вопросы — graph-ai
 
-> **Статус:** OQ-1…OQ-22 закрыты (OQ-22 — 2026-08-28, отложен до порогов A/B/C).  
+> **Статус:** OQ-1…OQ-25 закрыты (OQ-22 — отложен до порогов A/B/C). Чеклист [V0.3.2.md](V0.3.2.md) #1–#10 закрыт. **v0.4 не начинать.**  
 > **Обновление roadmap (2026-07):** целевой стек — React, Express, NestJS, GraphQL, PostgreSQL, MongoDB. Prisma, TypeORM, Next.js, Kafka — **v0.4+**. Актуальная таблица версий — [PROJECT_OVERVIEW.md §8](PROJECT_OVERVIEW.md#8-дорожная-карта), [EXTRACTORS.md](EXTRACTORS.md).
 
 GraphLens использовался как **референс и отправная точка**, а не как цель «сделать то же самое».  
@@ -387,6 +387,9 @@ Open core не планируем без traction.
 | N-9 | MCP agent UX post-v0.1 (prompts, resources, …) | 2026-07-29 | Отложено; см. раздел N-9 |
 | N-10 | CALLS: `drop()` → ложный `Drop::drop` | 2026-07-29 | ✅ v0.3.1 #5; simple-name не на `impl` fn |
 | N-11 | Semantic invalidation без compiler не делаем | 2026-08-28 | ✅ v0.3.1 #18; hash + #15; v0.4+ с rust-analyzer/tsc |
+| OQ-23 | Nest path: A skip `/` + B same-file const; C unique enum/object в индексе | 2026-08-28 | ✅ v0.3.2 #2–#4 + follow-up unique `ApiPath.x` |
+| OQ-24 | http-client orval `{url,method}` + static template; lola CALLS→route 35 | 2026-08-28 | ✅ v0.3.2 #5+#7 |
+| OQ-25 | `find`: точное имя / `%#Name` / `%.name` / `%::name`; `SignIn` ≠ `SignInUp` by design | 2026-08-28 | ✅ v0.3.2 #8 без кода; substring взорвал бы короткие имена |
 
 ---
 
@@ -465,3 +468,80 @@ Id impl-метода: `Type.method` (#6). Method / UFCS CALLS — unique-name (#
 **Не делали:** rust-analyzer, tsc, хранение сигнатур в SQLite.
 
 **Связано:** [ADR-017](KNOWLEDGE_BASE.md#adr-017-semantic-invalidation-отложена-v031-18), [OQ-5](#oq-5-как-разрешать-ссылки-и-вызовы-в-коде-), [V0.3.1.md](V0.3.1.md) #18.
+
+---
+
+### OQ-23: Nest `@Controller` / `@Get` / `@Post` — path не строковый литерал ✅ v0.3.2 #2–#4
+
+**Контекст:** dogfood [twentyhq/twenty](https://github.com/twentyhq/twenty) (2026-08-28). `route-to-data GET /` и один `route:POST /` с кучей HANDLES (unsubscribe + google/microsoft webhooks + SES). Это **не** «пустой `@Controller()` в runtime склеивает разные URL».
+
+В коде Twenty path — template / импорт, extractor брал только string literal (`decorator_call` → `string_literal_text`); иначе `arg = None` → `unwrap_or_default()` → `join_http_path` даёт `/`:
+
+```ts
+import { ApiPath } from 'twenty-shared/types';
+@Controller(`${ApiPath.Emailing}/unsubscribe`)
+@Post(`${ApiPath.Webhooks}/google/messaging`)
+@Controller(ApiPath.Webhooks)
+```
+
+Реальные URL вида `/emailing/unsubscribe` и `/webhooks/google/messaging` в граф не попадали. Несколько таких handler становились одним узлом `route:POST /` — `route_to_data` врал.
+
+**engine/ и GraphQL на Twenty — не этот OQ.** Мало HTTP `route` на срезе: вырезали `engine/` (там REST metadata) и продукт GraphQL-first. Killer на таком репо — `route_to_data gql:Query.*` ([V0.3.2.md](V0.3.2.md) #9), не `GET /`.
+
+**Решение:**
+
+| Вариант | Суть | Итог |
+|---------|------|------|
+| **A** | Не эмитить `route`, если path не разобран (нет fallback на `/`) | ✅ v0.3.2 #2 код: `PathArg::Unresolved` → пропуск; `@Post()` без arg → `/` |
+| **B** | same-file `const` / template из литералов (как #12) | ✅ v0.3.2 #3 код: `const PATH = '/foo'`, `` `${prefix}/x` ``, `` `/static` `` |
+| **C** | импорт `ApiPath.Webhooks` + конкат | ✅ unique `enum` / const object **в индексируемых файлах** (follow-up после #4); без tsc |
+
+#### C — spike 2026-08-28 (`/tmp/ctxspan-oss-twenty`)
+
+Twenty **не** same-file const (#3). Это **пакетный** enum:
+
+- spec: `import { ApiPath } from 'twenty-shared/types'` (`workspace:*`, не `./`);
+- AST: `member_expression` `ApiPath.Webhooks` в template / как arg / в `@Controller([…, …])`;
+- определение: `packages/twenty-shared/src/types/ApiPath.ts` — `export enum ApiPath { Webhooks = 'webhooks', Emailing = 'emailing', … }`;
+- `package.json` `exports["./types"]` → **`dist/`**, не source;
+- sparse dogfood (`twenty-server` + `twenty-front`) **не** содержит `packages/twenty-shared`.
+
+#3 `lookup_same_file_string` видит только same-file ident со **строковым литералом**. Follow-up: unique `(Type, member)` из `export enum ApiPath { Webhooks = 'webhooks' }` и `const ApiPath = { Webhooks: 'webhooks' }` по **всему индексу** — `` `${ApiPath.Webhooks}/google` `` эмитится. Два разных литерала на тот же ключ → Unresolved (нет `/`). Sparse Twenty без `packages/twenty-shared` по-прежнему 0 REST: исходника enum нет в дереве.
+
+**Не делали:** tsc, `node_modules` / `exports` → `dist/`, разбор import specifier.
+
+**Не в OQ-23:** MCP multi-root, полный Twenty `engine/`, Prisma/Kafka.
+
+**Связано:** [V0.3.2.md](V0.3.2.md) #2–#4, [EXTRACTORS.md](EXTRACTORS.md) nestjs-routes, v0.3.1 #12 / #17, Twenty в [STATUS.md](STATUS.md).
+
+---
+
+### OQ-24: http-client — orval / `{ url, method }` + статический template ✅ v0.3.2 #5+#7
+
+**Контекст:** dogfood **lola-front** (2026-08-28). `route` 66, `component` 244, **CALLS → route = 0**. UI ходит в API через orval (react-query + mutator `apiClient`), не через `fetch('/path')` / `axios.get('/path')`.
+
+В сгенерированном коде path **уже литерал** (иногда template без интерполяции):
+
+```ts
+apiClient<Dto>({ url: `/api/broadcasts/active`, method: 'GET', params, signal });
+```
+
+http-client видит только `fetch(литерал)` и `axios.get/post/…(литерал)`. Object-form и `` `/api/…` `` без `${}` — пропуск. Это не «OpenAPI-only без исходников» (v0.4): файлы лежат в репо.
+
+Lola `fetch(\`\${baseUrl}\${PATH}\`)` (telemetry) — по-прежнему вне scope (два ident).
+
+**Решение:** ✅ v0.3.2 #5+#7. Код: object `{ url, method }` + static template. Live lola-front: **CALLS→route = 35** (было 0). Interpolated template по-прежнему skip.
+
+**Связано:** [V0.3.2.md](V0.3.2.md) #5/#7, v0.3 http-client.
+
+---
+
+### OQ-25: `find` — подстрока (`SignIn` vs `SignInUp`) ✅ v0.3.2 #8
+
+**Контекст:** Twenty `find SignIn` → 0, узел `SignInUp`. Сейчас: точное имя / `%#Name` / `%.name` / `%::name` (v0.3.1 #2).
+
+**Решение:** закрыт без кода (by design). `find` остаётся: точное имя / `%#Name` / `%.name` / `%::name` (v0.3.1 #2). `SignIn` не матчит `SignInUp` — намеренно: precision; substring взорвал бы выдачу на коротких именах (`id`, `User`, `get`).
+
+**Не делали:** `LIKE %name%` / contains.
+
+**Связано:** [V0.3.2.md](V0.3.2.md) #8, v0.3.1 #2, [NODE_IDS.md](NODE_IDS.md) § Поиск и MCP.

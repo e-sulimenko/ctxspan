@@ -1095,6 +1095,8 @@ topic:user.created
 | **v0.1** | Rust | — | — |
 | **v0.2** | JavaScript / TypeScript | — | **PostgreSQL**, **MongoDB**, env-vars, blast_radius |
 | **v0.3** | TS/JS (доработки) | **React**, **Express**, **NestJS**, **GraphQL** | UI → API; REST + GraphQL → код → PG/Mongo |
+| **v0.3.1** | тот же стек | долг эвристик (mount, env, method CALLS, …) | ✅ закрыта |
+| **v0.3.2** | тот же стек | хвосты живых репо (Nest path, orval CALLS) | ✅ закрыта; **v0.4 не начинать** |
 | **v0.4+** | плагины | Next.js, Fastify, Axum, … | Prisma, TypeORM, Kafka, RabbitMQ, ClickHouse, OpenAPI-only, monorepo |
 
 #### Целевой стек — что даёт каждый extractor

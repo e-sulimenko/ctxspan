@@ -9,6 +9,7 @@ use crate::ids::fn_id;
 use crate::parse::{is_ts_file, parse_source};
 
 pub const CONFIDENCE: f32 = 0.70;
+pub const CONFIDENCE_PROPAGATED: f32 = 0.65;
 
 const AXIOS_METHODS: &[(&str, &str)] = &[
   ("get", "GET"),
@@ -16,6 +17,15 @@ const AXIOS_METHODS: &[(&str, &str)] = &[
   ("put", "PUT"),
   ("delete", "DELETE"),
   ("patch", "PATCH"),
+];
+
+const GQL_TAGS: &[&str] = &["gql", "graphql"];
+const GQL_HOOKS: &[&str] = &[
+  "useQuery",
+  "useMutation",
+  "useSubscription",
+  "useLazyQuery",
+  "useSuspenseQuery",
 ];
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -36,7 +46,7 @@ impl Extractor for HttpClientExtractor {
     let routes = RouteIndex::from_seed(&ctx.seed_nodes);
     let gql = GqlIndex::from_seed(&ctx.seed_nodes);
 
-    let mut edges = Vec::new();
+    let mut parsed = Vec::new();
     for relative in &ctx.files {
       if !is_ts_file(relative) {
         continue;
@@ -46,15 +56,42 @@ impl Extractor for HttpClientExtractor {
         fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
+      parsed.push((file_path, source, tree));
+    }
+
+    let mut edges = Vec::new();
+    for (file_path, source, tree) in &parsed {
       collect_calls(
         tree.root_node(),
-        &source,
-        &file_path,
+        source,
+        file_path,
+        tree.root_node(),
         &seed_ids,
         &routes,
         &gql,
         &mut edges,
       );
+    }
+
+    for _ in 0..5 {
+      let mut added = 0;
+      let targets = name_to_http_targets(&ctx.seed_nodes, &edges);
+      if targets.is_empty() {
+        break;
+      }
+      for (file_path, source, tree) in &parsed {
+        added += collect_propagated_calls(
+          tree.root_node(),
+          source,
+          file_path,
+          &seed_ids,
+          &targets,
+          &mut edges,
+        );
+      }
+      if added == 0 {
+        break;
+      }
     }
 
     Ok(ExtractResult {
@@ -144,19 +181,281 @@ fn parse_route_id(id: &str) -> Option<(String, String)> {
   Some((method.to_owned(), path.to_owned()))
 }
 
+fn node_short_name(node: &Node) -> Option<String> {
+  if let Some(name) = node.name.clone() {
+    if let Some((_, method)) = name.rsplit_once('.') {
+      return Some(method.to_owned());
+    }
+    return Some(name);
+  }
+  let id = node.id.as_str();
+  let after = id.rsplit('#').next()?;
+  if let Some((_, method)) = after.rsplit_once('.') {
+    Some(method.to_owned())
+  } else {
+    Some(after.to_owned())
+  }
+}
+
+fn name_to_http_targets(nodes: &[Node], edges: &[Edge]) -> HashMap<String, Vec<String>> {
+  let mut id_to_dsts: HashMap<String, Vec<String>> = HashMap::new();
+  for edge in edges {
+    if edge.kind != "CALLS" {
+      continue;
+    }
+    if !(edge.dst.starts_with("route:") || edge.dst.starts_with("gql:")) {
+      continue;
+    }
+    let entry = id_to_dsts.entry(edge.src.clone()).or_default();
+    if !entry.contains(&edge.dst) {
+      entry.push(edge.dst.clone());
+    }
+  }
+  let mut by_name: HashMap<String, Vec<String>> = HashMap::new();
+  for node in nodes {
+    if !matches!(node.kind.as_str(), "fn" | "hook" | "component") {
+      continue;
+    }
+    let Some(name) = node_short_name(node) else {
+      continue;
+    };
+    by_name.entry(name).or_default().push(node.id.clone());
+  }
+  let mut targets = HashMap::new();
+  for (name, ids) in by_name {
+    let sets: Vec<&Vec<String>> = ids.iter().filter_map(|id| id_to_dsts.get(id)).collect();
+    if sets.is_empty() {
+      continue;
+    }
+    let first = sets[0];
+    if sets.iter().all(|s| *s == first) {
+      targets.insert(name, first.clone());
+    }
+  }
+  targets
+}
+
+fn collect_propagated_calls(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  seed_ids: &HashSet<String>,
+  targets: &HashMap<String, Vec<String>>,
+  edges: &mut Vec<Edge>,
+) -> usize {
+  let mut added = 0;
+  if node.kind() == "call_expression" {
+    if let Some(function) = node.child_by_field_name("function") {
+      if let Some(name) = callee_identifier(function, source) {
+        if let Some(dsts) = targets.get(&name) {
+          if let Some(src) = enclosing_caller_id(node, source, file_path, seed_ids) {
+            for dst in dsts {
+              if src == *dst {
+                continue;
+              }
+              let before = edges.len();
+              push_edge(
+                edges,
+                Edge::new(src.clone(), dst.clone(), "CALLS", CONFIDENCE_PROPAGATED),
+              );
+              if edges.len() > before {
+                added += 1;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  for i in 0..node.named_child_count() {
+    added += collect_propagated_calls(
+      node.named_child(i).unwrap(),
+      source,
+      file_path,
+      seed_ids,
+      targets,
+      edges,
+    );
+  }
+  added
+}
+
+fn callee_identifier(function: TsNode, source: &str) -> Option<String> {
+  match function.kind() {
+    "identifier" => Some(node_text(function, source)).filter(|s| !s.is_empty()),
+    "instantiation_expression" => function
+      .named_child(0)
+      .filter(|n| n.kind() == "identifier")
+      .map(|n| node_text(n, source))
+      .filter(|s| !s.is_empty()),
+    _ => None,
+  }
+}
+
+fn parse_gql_call(node: TsNode, source: &str, file_root: TsNode) -> Option<String> {
+  let function = node.child_by_field_name("function")?;
+  let name = callee_identifier(function, source)?;
+  if GQL_TAGS.contains(&name.as_str()) {
+    let lit = gql_template_from_call(node, source)?;
+    return parse_gql_op_id(&lit);
+  }
+  if GQL_HOOKS.contains(&name.as_str()) {
+    let first = node.child_by_field_name("arguments")?.named_child(0)?;
+    return gql_from_arg(first, source, file_root);
+  }
+  None
+}
+
+fn gql_from_arg(node: TsNode, source: &str, file_root: TsNode) -> Option<String> {
+  if node.kind() == "call_expression" {
+    return parse_gql_call(node, source, file_root);
+  }
+  if let Some(lit) =
+    gql_template_from_call(node, source).or_else(|| string_literal_text(node, source))
+  {
+    if let Some(op) = parse_gql_op_id(&lit) {
+      return Some(op);
+    }
+  }
+  if node.kind() == "identifier" {
+    return lookup_same_file_gql(file_root, source, &node_text(node, source));
+  }
+  None
+}
+
+fn gql_template_from_call(node: TsNode, source: &str) -> Option<String> {
+  if let Some(args) = node.child_by_field_name("arguments") {
+    if let Some(first) = args.named_child(0) {
+      if let Some(lit) = string_literal_text(first, source) {
+        return Some(lit);
+      }
+    }
+  }
+  for i in 0..node.named_child_count() {
+    let child = node.named_child(i).unwrap();
+    if child.kind() == "template_string" {
+      return string_literal_text(child, source);
+    }
+  }
+  None
+}
+
+fn lookup_same_file_gql(node: TsNode, source: &str, name: &str) -> Option<String> {
+  if node.kind() == "variable_declarator" {
+    if let Some(binding) = node.child_by_field_name("name") {
+      if binding.kind() == "identifier" && node_text(binding, source) == name {
+        if let Some(value) = node.child_by_field_name("value") {
+          if let Some(op) = gql_from_value(value, source) {
+            return Some(op);
+          }
+        }
+      }
+    }
+  }
+  for i in 0..node.named_child_count() {
+    if let Some(op) = lookup_same_file_gql(node.named_child(i).unwrap(), source, name) {
+      return Some(op);
+    }
+  }
+  None
+}
+
+fn gql_from_value(node: TsNode, source: &str) -> Option<String> {
+  if node.kind() == "call_expression" {
+    let function = node.child_by_field_name("function")?;
+    let name = callee_identifier(function, source)?;
+    if GQL_TAGS.contains(&name.as_str()) {
+      let lit = gql_template_from_call(node, source)?;
+      return parse_gql_op_id(&lit);
+    }
+  }
+  if let Some(lit) = string_literal_text(node, source) {
+    return parse_gql_op_id(&lit);
+  }
+  for i in 0..node.named_child_count() {
+    let child = node.named_child(i).unwrap();
+    if child.kind() == "template_string" {
+      if let Some(lit) = string_literal_text(child, source) {
+        return parse_gql_op_id(&lit);
+      }
+    }
+  }
+  None
+}
+
+fn parse_gql_op_id(text: &str) -> Option<String> {
+  let trimmed = text.trim();
+  let (ty, after) = if let Some(rest) = strip_gql_keyword(trimmed, "query") {
+    ("Query", rest)
+  } else if let Some(rest) = strip_gql_keyword(trimmed, "mutation") {
+    ("Mutation", rest)
+  } else if let Some(rest) = strip_gql_keyword(trimmed, "subscription") {
+    ("Subscription", rest)
+  } else {
+    return None;
+  };
+  let brace = after.find('{')?;
+  let body = after[brace + 1..].trim_start();
+  let field = first_gql_ident(body)?;
+  Some(format!("{ty}.{field}"))
+}
+
+fn strip_gql_keyword<'a>(s: &'a str, kw: &str) -> Option<&'a str> {
+  let t = s.trim_start();
+  if t.len() < kw.len() || !t[..kw.len()].eq_ignore_ascii_case(kw) {
+    return None;
+  }
+  let rest = &t[kw.len()..];
+  if rest.is_empty() || rest.starts_with(|c: char| c.is_whitespace() || c == '{' || c == '(') {
+    Some(rest)
+  } else {
+    None
+  }
+}
+
+fn first_gql_ident(s: &str) -> Option<&str> {
+  let s = s.trim_start();
+  if s.starts_with("...") {
+    return None;
+  }
+  let mut end = 0;
+  for (i, ch) in s.char_indices() {
+    let ok = if i == 0 {
+      ch.is_ascii_alphabetic() || ch == '_'
+    } else {
+      ch.is_ascii_alphanumeric() || ch == '_'
+    };
+    if !ok {
+      break;
+    }
+    end = i + ch.len_utf8();
+  }
+  if end == 0 {
+    None
+  } else {
+    Some(&s[..end])
+  }
+}
+
 fn collect_calls(
   node: TsNode,
   source: &str,
   file_path: &str,
+  file_root: TsNode,
   seed_ids: &HashSet<String>,
   routes: &RouteIndex,
   gql: &GqlIndex,
   edges: &mut Vec<Edge>,
 ) {
   if node.kind() == "call_expression" {
-    if let Some(call) = parse_http_call(node, source) {
-      if let Some(src) = enclosing_caller_id(node, source, file_path, seed_ids) {
+    if let Some(src) = enclosing_caller_id(node, source, file_path, seed_ids) {
+      if let Some(call) = parse_http_call(node, source) {
         if let Some(dst) = resolve_target(&call, routes, gql) {
+          push_edge(edges, Edge::new(src.clone(), dst, "CALLS", CONFIDENCE));
+        }
+      }
+      if let Some(op) = parse_gql_call(node, source, file_root) {
+        if let Some(dst) = gql.resolve(&op) {
           push_edge(edges, Edge::new(src, dst, "CALLS", CONFIDENCE));
         }
       }
@@ -167,6 +466,7 @@ fn collect_calls(
       node.named_child(i).unwrap(),
       source,
       file_path,
+      file_root,
       seed_ids,
       routes,
       gql,
@@ -184,6 +484,11 @@ fn parse_http_call(node: TsNode, source: &str) -> Option<HttpCall> {
   let function = node.child_by_field_name("function")?;
   let args = node.child_by_field_name("arguments")?;
   let first = args.named_child(0)?;
+
+  if first.kind() == "object" {
+    return object_url_call(function, first, source);
+  }
+
   let literal = string_literal_text(first, source)?;
 
   if function.kind() == "identifier" && node_text(function, source) == "fetch" {
@@ -211,6 +516,25 @@ fn parse_http_call(node: TsNode, source: &str) -> Option<HttpCall> {
   None
 }
 
+fn object_url_call(function: TsNode, obj: TsNode, source: &str) -> Option<HttpCall> {
+  if !is_identifier_callee(function) {
+    return None;
+  }
+  let literal = object_prop_literal(obj, source, "url")?;
+  let method = object_method(obj, source).unwrap_or_else(|| "GET".to_owned());
+  Some(HttpCall { method, literal })
+}
+
+fn is_identifier_callee(function: TsNode) -> bool {
+  match function.kind() {
+    "identifier" => true,
+    "instantiation_expression" => function
+      .named_child(0)
+      .is_some_and(|n| n.kind() == "identifier"),
+    _ => false,
+  }
+}
+
 fn resolve_target(call: &HttpCall, routes: &RouteIndex, gql: &GqlIndex) -> Option<String> {
   if let Some(path) = path_from_url(&call.literal) {
     return routes.get(&call.method, &path).cloned();
@@ -231,6 +555,10 @@ fn path_from_url(raw: &str) -> Option<String> {
 }
 
 fn object_method(node: TsNode, source: &str) -> Option<String> {
+  object_prop_literal(node, source, "method").map(|s| s.to_ascii_uppercase())
+}
+
+fn object_prop_literal(node: TsNode, source: &str, key_name: &str) -> Option<String> {
   if node.kind() != "object" {
     return None;
   }
@@ -242,11 +570,11 @@ fn object_method(node: TsNode, source: &str) -> Option<String> {
     let key = pair.child_by_field_name("key")?;
     let key_text = node_text(key, source);
     let key_text = key_text.trim_matches(|c| c == '"' || c == '\'');
-    if key_text != "method" {
+    if key_text != key_name {
       continue;
     }
     let value = pair.child_by_field_name("value")?;
-    return string_literal_text(value, source).map(|s| s.to_ascii_uppercase());
+    return string_literal_text(value, source);
   }
   None
 }
@@ -317,6 +645,10 @@ fn pick_caller(file_path: &str, name: &str, seed_ids: &HashSet<String>) -> Optio
   if seed_ids.contains(&component) {
     return Some(component);
   }
+  let hook = format!("hook:{file_path}#{name}");
+  if seed_ids.contains(&hook) {
+    return Some(hook);
+  }
   let function = fn_id(file_path, name);
   if seed_ids.contains(&function) {
     return Some(function);
@@ -343,8 +675,18 @@ fn field_name(node: TsNode, source: &str, field: &str) -> Option<String> {
 }
 
 fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
-  if node.kind() != "string" {
-    return None;
+  match node.kind() {
+    "string" => Some(unquote(&node_text(node, source))),
+    "template_string" => static_template_text(node, source),
+    _ => None,
+  }
+}
+
+fn static_template_text(node: TsNode, source: &str) -> Option<String> {
+  for i in 0..node.named_child_count() {
+    if node.named_child(i).unwrap().kind() == "template_substitution" {
+      return None;
+    }
   }
   Some(unquote(&node_text(node, source)))
 }
@@ -353,9 +695,8 @@ fn unquote(s: &str) -> String {
   let s = s.trim();
   if s.len() >= 2 {
     let bytes = s.as_bytes();
-    if (bytes[0] == b'"' && bytes[s.len() - 1] == b'"')
-      || (bytes[0] == b'\'' && bytes[s.len() - 1] == b'\'')
-    {
+    let quote = bytes[0];
+    if (quote == b'"' || quote == b'\'' || quote == b'`') && bytes[s.len() - 1] == quote {
       return s[1..s.len() - 1].to_owned();
     }
   }
@@ -506,12 +847,86 @@ mod tests {
   }
 
   #[test]
+  fn api_client_object_url_and_method() {
+    let seed = vec![
+      seed_node(
+        "fn:src/api.ts#getBroadcastsActive",
+        "fn",
+        "getBroadcastsActive",
+        "src/api.ts",
+      ),
+      seed_node(
+        "route:GET /api/broadcasts/active",
+        "route",
+        "GET /api/broadcasts/active",
+        "src/app.ts",
+      ),
+    ];
+    let result = extract_with_seed(
+      &[(
+        "src/api.ts",
+        "export function getBroadcastsActive(params, signal) {\n  return apiClient<Dto>({ url: `/api/broadcasts/active`, method: 'GET', params, signal });\n}\n",
+      )],
+      &seed,
+    );
+    assert!(calls(
+      &result,
+      "fn:src/api.ts#getBroadcastsActive",
+      "route:GET /api/broadcasts/active"
+    ));
+    assert!(result.edges.iter().any(|e| {
+      e.src == "fn:src/api.ts#getBroadcastsActive"
+        && e.dst == "route:GET /api/broadcasts/active"
+        && e.kind == "CALLS"
+        && (e.confidence - CONFIDENCE).abs() < f32::EPSILON
+    }));
+  }
+
+  #[test]
+  fn fetch_static_template_url() {
+    let seed = vec![fn_register(), route_get_users()];
+    let result = extract_with_seed(
+      &[(
+        "src/RegisterForm.ts",
+        "export function RegisterForm() { fetch(`/api/users`) }\n",
+      )],
+      &seed,
+    );
+    assert!(calls(
+      &result,
+      "fn:src/RegisterForm.ts#RegisterForm",
+      "route:GET /api/users"
+    ));
+  }
+
+  #[test]
   fn skips_template_string() {
     let seed = vec![fn_register(), route_get_users()];
     let result = extract_with_seed(
       &[(
         "src/RegisterForm.ts",
         "export function RegisterForm(id) { fetch(`/api/users/${id}`) }\n",
+      )],
+      &seed,
+    );
+    assert!(result.edges.is_empty());
+  }
+
+  #[test]
+  fn skips_interpolated_template_in_object_url() {
+    let seed = vec![
+      fn_register(),
+      seed_node(
+        "route:GET /api/broadcasts/active",
+        "route",
+        "GET /api/broadcasts/active",
+        "src/app.ts",
+      ),
+    ];
+    let result = extract_with_seed(
+      &[(
+        "src/RegisterForm.ts",
+        "export function RegisterForm(baseUrl, PATH) { apiClient({ url: `${baseUrl}${PATH}`, method: 'GET' }) }\n",
       )],
       &seed,
     );
@@ -579,6 +994,161 @@ mod tests {
       &result,
       "fn:src/RegisterForm.ts#RegisterForm",
       "gql:Query.users"
+    ));
+  }
+
+  #[test]
+  fn orval_hook_and_component_call_route() {
+    let seed = vec![
+      seed_node(
+        "fn:src/api.ts#getBroadcastsActive",
+        "fn",
+        "getBroadcastsActive",
+        "src/api.ts",
+      ),
+      seed_node(
+        "fn:src/api.ts#getGetBroadcastsActiveQueryOptions",
+        "fn",
+        "getGetBroadcastsActiveQueryOptions",
+        "src/api.ts",
+      ),
+      seed_node(
+        "fn:src/api.ts#useGetBroadcastsActive",
+        "fn",
+        "useGetBroadcastsActive",
+        "src/api.ts",
+      ),
+      seed_node(
+        "hook:src/api.ts#useGetBroadcastsActive",
+        "hook",
+        "useGetBroadcastsActive",
+        "src/api.ts",
+      ),
+      seed_node(
+        "component:src/Page.tsx#Page",
+        "component",
+        "Page",
+        "src/Page.tsx",
+      ),
+      seed_node("fn:src/Page.tsx#Page", "fn", "Page", "src/Page.tsx"),
+      seed_node(
+        "route:GET /api/broadcasts/active",
+        "route",
+        "GET /api/broadcasts/active",
+        "src/app.ts",
+      ),
+    ];
+    let result = extract_with_seed(
+      &[
+        (
+          "src/api.ts",
+          r#"
+export function getBroadcastsActive(params, signal) {
+  return apiClient({ url: `/api/broadcasts/active`, method: 'GET', params, signal });
+}
+export function getGetBroadcastsActiveQueryOptions(params) {
+  const queryFn = ({ signal }) => getBroadcastsActive(params, signal);
+  return { queryFn };
+}
+export function useGetBroadcastsActive(params) {
+  const queryOptions = getGetBroadcastsActiveQueryOptions(params);
+  return useQuery(queryOptions);
+}
+"#,
+        ),
+        (
+          "src/Page.tsx",
+          "export function Page() { useGetBroadcastsActive({ id: '1' }); return <div/>; }\n",
+        ),
+      ],
+      &seed,
+    );
+    assert!(calls(
+      &result,
+      "fn:src/api.ts#getBroadcastsActive",
+      "route:GET /api/broadcasts/active"
+    ));
+    assert!(calls(
+      &result,
+      "hook:src/api.ts#useGetBroadcastsActive",
+      "route:GET /api/broadcasts/active"
+    ));
+    assert!(calls(
+      &result,
+      "component:src/Page.tsx#Page",
+      "route:GET /api/broadcasts/active"
+    ));
+  }
+
+  #[test]
+  fn gql_tagged_template_use_query() {
+    let seed = vec![
+      seed_node(
+        "component:src/User.tsx#UserBadge",
+        "component",
+        "UserBadge",
+        "src/User.tsx",
+      ),
+      seed_node(
+        "fn:src/User.tsx#UserBadge",
+        "fn",
+        "UserBadge",
+        "src/User.tsx",
+      ),
+      seed_node(
+        "gql:Query.currentUser",
+        "gql",
+        "Query.currentUser",
+        "schema.graphql",
+      ),
+    ];
+    let result = extract_with_seed(
+      &[(
+        "src/User.tsx",
+        r#"
+import { gql, useQuery } from '@apollo/client';
+const GET = gql`
+  query GetCurrentUser {
+    currentUser { id }
+  }
+`;
+export function UserBadge() {
+  useQuery(GET);
+  return <span/>;
+}
+"#,
+      )],
+      &seed,
+    );
+    assert!(calls(
+      &result,
+      "component:src/User.tsx#UserBadge",
+      "gql:Query.currentUser"
+    ));
+  }
+
+  #[test]
+  fn gql_inline_tagged_template() {
+    let seed = vec![
+      fn_register(),
+      seed_node(
+        "gql:Mutation.sendEmail",
+        "gql",
+        "Mutation.sendEmail",
+        "schema.graphql",
+      ),
+    ];
+    let result = extract_with_seed(
+      &[(
+        "src/RegisterForm.ts",
+        "export function RegisterForm() { useMutation(gql`mutation Send { sendEmail { ok } }`) }\n",
+      )],
+      &seed,
+    );
+    assert!(calls(
+      &result,
+      "fn:src/RegisterForm.ts#RegisterForm",
+      "gql:Mutation.sendEmail"
     ));
   }
 }

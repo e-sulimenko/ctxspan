@@ -268,7 +268,16 @@ fn unique_class_type_method(index: &CallIndex, ty: &str, method: &str) -> Option
   }
 }
 
+/// Bare `obj.error()` without a type hint must not bind the only `.error` in the graph
+/// (`this.logger.error` → `CommandLogger.error`). Typed `CommandLogger.error()` still resolves.
+const AMBIGUOUS_METHOD_NAMES: &[&str] = &[
+  "error", "warn", "log", "debug", "info", "trace", "verbose", "silly", "fatal", "assert",
+];
+
 fn unique_class_method(index: &CallIndex, method: &str) -> Option<(String, f32)> {
+  if AMBIGUOUS_METHOD_NAMES.contains(&method) {
+    return None;
+  }
   let hits: Vec<&String> = index
     .known_fn_ids
     .iter()
