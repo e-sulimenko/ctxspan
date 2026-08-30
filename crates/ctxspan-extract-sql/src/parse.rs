@@ -19,6 +19,10 @@ pub fn parse_sql_file(content: &str) -> ParsedSql {
   for statement in split_statements(&normalized) {
     let upper = statement.to_uppercase();
     if upper.contains("CREATE TABLE") {
+      // ClickHouse ENGINE = *MergeTree* is not PostgreSQL (ADR-025).
+      if is_clickhouse_table_ddl(&upper) {
+        continue;
+      }
       if let Some(table) = parse_create_table(&statement) {
         merge_table(&mut out.tables, table);
       }
@@ -89,6 +93,10 @@ fn parse_qualified_name(raw: &str) -> (String, String) {
   } else {
     ("public".to_owned(), raw.to_owned())
   }
+}
+
+fn is_clickhouse_table_ddl(upper: &str) -> bool {
+  upper.contains("MERGETREE")
 }
 
 fn parse_create_table(statement: &str) -> Option<TableColumns> {
@@ -233,6 +241,21 @@ mod tests {
       .get(&(String::from("public"), String::from("users")))
       .unwrap();
     assert_eq!(cols, &["nickname"]);
+  }
+
+  #[test]
+  fn skips_clickhouse_mergetree() {
+    let sql = "
+      CREATE TABLE analytics.events
+      (
+          user_id UInt64,
+          event String
+      )
+      ENGINE = MergeTree()
+      ORDER BY user_id;
+    ";
+    let parsed = parse_sql_file(sql);
+    assert!(parsed.tables.is_empty());
   }
 
   #[test]

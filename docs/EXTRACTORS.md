@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-Scope текущей версии: [V0.5.md](V0.5.md) (Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4, RabbitMQ ✅ #5; дальше ClickHouse). **v0.4** / **v0.4.1** закрыты.
+Scope текущей версии: [V0.5.md](V0.5.md) (Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4, RabbitMQ ✅ #5, ClickHouse ✅ #6; дальше Fastify). **v0.4** / **v0.4.1** закрыты.
 
 Общий trait (черновик):
 
@@ -307,6 +307,14 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 
 **Уверенность:** PUBLISHES/CONSUMES 0.80; BINDS 0.90.
 
+### clickhouse
+
+**Что:** `.sql` `CREATE TABLE … ENGINE = *MergeTree*` → `ch_table:` / `ch_column:` + CONTAINS; `CREATE MATERIALIZED VIEW` → `ch_mv:` + READS source. `@clickhouse/client` `insert({ table })` WRITES; `query`/`command`/`exec`({ query }) READS/WRITES. БД без qualifier — `default`. Unique `Type.member`.
+
+**Не видит:** PostgreSQL `CREATE TABLE` без ENGINE; `pool.query('SELECT')` (pg-queries); ident / `${}`. sql-migrations не эмитит MergeTree как `table:`.
+
+**Уверенность:** CONTAINS 0.95, READS 0.80, WRITES 0.85.
+
 Код остальных extractors — только по пункту чеклиста.
 
 | Extractor | Зачем v0.5 |
@@ -317,7 +325,7 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 | **typeorm-entities** | ✅ v0.5 #3 |
 | **nextjs-routes** | ✅ v0.5 #4 |
 | **rabbitmq** | ✅ v0.5 #5 |
-| **clickhouse-schema** | Другая БД |
+| **clickhouse-schema** | ✅ v0.5 #6 |
 | **openapi** | REST покрывается express/nestjs; GraphQL — отдельно |
 | **docker-compose** | Инфра, не core |
 
@@ -345,6 +353,7 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 | 16 | typeorm | v0.5 |
 | 17 | nextjs | v0.5 |
 | 18 | rabbitmq | v0.5 |
+| 19 | clickhouse | v0.5 |
 
 ---
 

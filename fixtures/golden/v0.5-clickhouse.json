@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "description": "v0.5-clickhouse: MergeTree schema + MV + @clickhouse/client READS/WRITES",
+  "nodes": [
+    {
+      "id": "ch_table:analytics.events",
+      "kind": "ch_table",
+      "name": "events",
+      "path": "clickhouse/001_events.sql"
+    },
+    {
+      "id": "ch_column:analytics.events.user_id",
+      "kind": "ch_column",
+      "name": "user_id",
+      "path": "clickhouse/001_events.sql"
+    },
+    {
+      "id": "ch_mv:analytics.events_daily_mv",
+      "kind": "ch_mv",
+      "name": "events_daily_mv",
+      "path": "clickhouse/001_events.sql"
+    },
+    {
+      "id": "fn:src/queries.ts#insertEvent",
+      "kind": "fn",
+      "name": "insertEvent",
+      "path": "src/queries.ts"
+    },
+    {
+      "id": "fn:src/queries.ts#listEvents",
+      "kind": "fn",
+      "name": "listEvents",
+      "path": "src/queries.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "ch_table:analytics.events",
+      "dst": "ch_column:analytics.events.user_id",
+      "kind": "CONTAINS",
+      "min_confidence": 0.95
+    },
+    {
+      "src": "ch_mv:analytics.events_daily_mv",
+      "dst": "ch_table:analytics.events",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/queries.ts#insertEvent",
+      "dst": "ch_table:analytics.events",
+      "kind": "WRITES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/queries.ts#listEvents",
+      "dst": "ch_table:analytics.events",
+      "kind": "READS",
+      "min_confidence": 0.8
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

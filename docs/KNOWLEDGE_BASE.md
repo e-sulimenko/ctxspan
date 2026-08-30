@@ -380,6 +380,14 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 **Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #5.
 
+### ADR-025: ClickHouse → `ch_table` / `ch_mv` / `ch_column`, не `table:` PG (v0.5 #6)
+
+**Решение:** не смешивать с `table:public.` / `column:`. DDL `ENGINE = *MergeTree*` → `ch_table:db.name` + `ch_column:db.table.col` + CONTAINS; `CREATE MATERIALIZED VIEW` → `ch_mv:` + READS на source table. Без qualifier БД — `default` (как у ClickHouse), не `public`. Client `@clickhouse/client`: только object-form `insert({ table })` / `query({ query })` / `command` / `exec` — не `pool.query('SELECT')`. sql-migrations пропускает MERGE TREE, чтобы не эмитить `table:analytics.events`. Ident / `${}` skip.
+
+**Почему:** одно имя `events` в PG и CH — разный impact; `blast_radius` колонки PG не должен тянуть аналитическую MV.
+
+**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #6.
+
 ## Ссылки
 
 - [Предыстория и ландшафт](BACKGROUND.md) · [Конкуренты](LANDSCAPE.md)

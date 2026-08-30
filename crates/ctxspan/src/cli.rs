@@ -8,6 +8,7 @@ use ctxspan_core::{
   indexer, GoldenGraph, GraphStore, IndexOptions, MultiGraph, DEFAULT_BLAST_RADIUS_DEPTH,
   DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, DEFAULT_ROUTE_TO_DATA_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
+use ctxspan_extract_clickhouse::ClickHouseExtractor;
 use ctxspan_extract_env::EnvVarsExtractor;
 use ctxspan_extract_express::ExpressRoutesExtractor;
 use ctxspan_extract_graphql::GraphqlExtractor;
@@ -345,6 +346,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &TypeOrmExtractor,
       &NextJsExtractor,
       &RabbitMqExtractor,
+      &ClickHouseExtractor,
     ],
     &graph_path,
     options,

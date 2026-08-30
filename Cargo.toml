@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = [
+    members = [
     "crates/ctxspan",
     "crates/ctxspan-core",
     "crates/ctxspan-config",
@@ -19,6 +19,7 @@ members = [
     "crates/ctxspan-extract-typeorm",
     "crates/ctxspan-extract-nextjs",
     "crates/ctxspan-extract-rabbitmq",
+    "crates/ctxspan-extract-clickhouse",
     "crates/ctxspan-mcp",
 ]
 

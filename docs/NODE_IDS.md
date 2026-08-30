@@ -181,12 +181,19 @@ Relation-поля (`@OneToMany` / `@ManyToOne` без column-декоратор�
 | `collection` | имя коллекции | `collection:users` |
 | `mongo_field` | `collection.field` | `mongo_field:users.email` |
 
-### ClickHouse (v0.4+)
+### ClickHouse (v0.5)
+
+Отдельные kind — **не** `table:public.` PostgreSQL (ADR-025).
 
 | kind | Формат | Пример |
 |------|--------|--------|
 | `ch_table` | `db.table` | `ch_table:analytics.events` |
+| `ch_column` | `db.table.col` | `ch_column:analytics.events.user_id` |
 | `ch_mv` | `db.view_name` | `ch_mv:analytics.events_daily_mv` |
+
+Без qualifier БД → `default` (не `public`). Schema: `CREATE TABLE … ENGINE = *MergeTree*` + колонки + CONTAINS 0.95; `CREATE MATERIALIZED VIEW` → `ch_mv` + READS source table. Client: `insert({ table: '…' })` WRITES; `query`/`command`/`exec`({ query: SQL }) READS/WRITES. Unique `Type.member`. Ident / `${}` / `pool.query('SELECT')` — skip.
+
+Уверенность: READS 0.80; WRITES 0.85. Extractor `clickhouse`.
 
 ---
 

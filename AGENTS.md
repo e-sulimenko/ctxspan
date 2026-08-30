@@ -8,7 +8,7 @@
 ## Что это за проект
 
 **ctxspan** — CLI на Rust + MCP-сервер. Индексирует репозиторий и строит **граф знаний** (код → API → БД → …) для AI-агентов.  
-Сейчас: **v0.4.1** закрыта ([V0.4.1.md](docs/V0.4.1.md)). v0.1–v0.4 закрыты. Текущая фаза: [V0.5.md](docs/V0.5.md) — Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4, RabbitMQ ✅ #5; дальше ClickHouse.
+Сейчас: **v0.4.1** закрыта ([V0.4.1.md](docs/V0.4.1.md)). v0.1–v0.4 закрыты. Текущая фаза: [V0.5.md](docs/V0.5.md) — Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4, RabbitMQ ✅ #5, ClickHouse ✅ #6; дальше Fastify.
 
 Краткий обзор: [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
 
@@ -19,7 +19,7 @@
 | Порядок | Файл | Зачем |
 |---------|------|-------|
 | 1 | **[docs/STATUS.md](docs/STATUS.md)** | Что сделано, что дальше, блокеры |
-| 2 | **[docs/V0.4.1.md](docs/V0.4.1.md)** / **[docs/V0.5.md](docs/V0.5.md)** | хвосты Lola закрыты; Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4, RabbitMQ ✅ #5; дальше по пункту V0.5 |
+| 2 | **[docs/V0.4.1.md](docs/V0.4.1.md)** / **[docs/V0.5.md](docs/V0.5.md)** | хвосты Lola закрыты; Prisma ✅ #2–#6; дальше по пункту V0.5 |
 | — | [docs/V0.4.md](docs/V0.4.md) | Закрытая фаза (Sequelize, kafkajs, multi-root) |
 | — | [docs/V0.3.2.md](docs/V0.3.2.md) | Закрытая фаза (хвосты Twenty / Lola) |
 | — | [docs/V0.3.1.md](docs/V0.3.1.md) | Закрытая фаза (долг стека #1–#22) |
@@ -117,7 +117,7 @@ cargo run -p ctxspan -- serve   # MCP stdio
 | **v0.3.2** | Хвосты живого стека (Twenty, Lola) | ✅ |
 | **v0.4** | Sequelize, kafkajs, MCP multi-root, `route_to_data` incoming | ✅ |
 | **v0.4.1** | unique `KafkaTopics.x`, `@InjectModel` | ✅ |
-| **v0.5** | Prisma, Next.js, TypeORM, RabbitMQ, ClickHouse, Fastify, … | Prisma ✅ #2, TypeORM ✅ #3, Next.js ✅ #4, RabbitMQ ✅ #5; дальше по пункту |
+| **v0.5** | Prisma, Next.js, TypeORM, RabbitMQ, ClickHouse, Fastify, … | Prisma ✅ #2 … ClickHouse ✅ #6; дальше Fastify |
 
 Подробно: [docs/PROJECT_OVERVIEW.md §8](docs/PROJECT_OVERVIEW.md#8-дорожная-карта).
 

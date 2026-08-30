@@ -58,6 +58,7 @@ graph-ai/
     ctxspan-extract-typeorm  # v0.5 typeorm ✅
     ctxspan-extract-nextjs   # v0.5 nextjs ✅
     ctxspan-extract-rabbitmq # v0.5 rabbitmq ✅
+    ctxspan-extract-clickhouse # v0.5 clickhouse ✅
     # http-client — в ctxspan-extract-ts (не отдельный crate)
   fixtures/
   docs/
@@ -88,6 +89,7 @@ Crates v0.3 **не добавлять в workspace**, пока не начата
 | **ctxspan-extract-typeorm** | lib | typeorm: @Entity → table/column; getRepository / InjectRepository → READS/WRITES |
 | **ctxspan-extract-nextjs** | lib | nextjs: App/Pages file path → route + HANDLES |
 | **ctxspan-extract-rabbitmq** | lib | rabbitmq: amqplib exchange/queue/binding + PUBLISHES/CONSUMES/BINDS |
+| **ctxspan-extract-clickhouse** | lib | clickhouse: MergeTree → ch_table/ch_column; MV; client insert/query READS/WRITES |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
 
@@ -119,6 +121,7 @@ flowchart BT
   CLI --> TYPEORM[ctxspan-extract-typeorm]
   CLI --> NEXT[ctxspan-extract-nextjs]
   CLI --> RMQ[ctxspan-extract-rabbitmq]
+  CLI --> CH[ctxspan-extract-clickhouse]
   CLI --> CFG
   CLI --> CORE
   MCP --> CORE
@@ -137,6 +140,7 @@ flowchart BT
   TYPEORM --> CORE
   NEXT --> CORE
   RMQ --> CORE
+  CH --> CORE
   CFG --> CORE
 ```
 

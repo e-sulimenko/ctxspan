@@ -251,3 +251,46 @@ fn golden_v05_rabbitmq() {
 
   cleanup_work_dir(&work);
 }
+
+#[test]
+fn golden_v05_clickhouse() {
+  let workspace = repo_root();
+  let work = isolated_work_dir("golden-v05-clickhouse");
+  let fixture = workspace.join("fixtures/v0.5-clickhouse");
+  let golden = workspace.join("fixtures/golden/v0.5-clickhouse.json");
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["init", "--force"])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["index", fixture.to_str().unwrap()])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["check", golden.to_str().unwrap()])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("OK"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["find", "events"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("ch_table:analytics.events"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["blast-radius", "ch_table:analytics.events"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("insertEvent"));
+
+  cleanup_work_dir(&work);
+}

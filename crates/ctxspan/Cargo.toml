@@ -30,6 +30,7 @@ ctxspan-extract-prisma = { path = "../ctxspan-extract-prisma" }
 ctxspan-extract-typeorm = { path = "../ctxspan-extract-typeorm" }
 ctxspan-extract-nextjs = { path = "../ctxspan-extract-nextjs" }
 ctxspan-extract-rabbitmq = { path = "../ctxspan-extract-rabbitmq" }
+ctxspan-extract-clickhouse = { path = "../ctxspan-extract-clickhouse" }
 ctxspan-mcp = { path = "../ctxspan-mcp" }
 serde.workspace = true
 serde_json.workspace = true
