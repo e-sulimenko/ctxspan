@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-Scope текущей версии: [V0.6.md](V0.6.md) P0/P1. [V0.5.md](V0.5.md) закрыта. **v0.4** / **v0.4.1** закрыты.
+Scope текущей версии: [V0.6.md](V0.6.md) закрыта (#1–#8). [V0.5.md](V0.5.md) закрыта. **v0.4** / **v0.4.1** закрыты.
 
 Общий trait (черновик):
 
@@ -213,7 +213,7 @@ trait Extractor {
 
 ### http-client (v0.3, P0)
 
-**Узлы:** не создаёт новые; только рёбра на seed `route:*` / `gql:*`.
+**Узлы:** unique `export const NameDocument = gql`…`` в индексируемых файлах → `gql:Query.field` / Mutation / Subscription (как tagged helper). Иначе только рёбра на seed `route:*` / `gql:*`.
 
 **Рёбра:** CALLS (fn или `component` → route / gql operation)
 
@@ -223,11 +223,12 @@ trait Extractor {
 - identifier `{ url, method }` (orval `apiClient({ url, method })`; method default GET)
 - static template `` `/api/x` `` (без `${}`)
 - 1–5 hop: identifier-вызов unique `getX` / `useGetX`, который уже CALLS `route`/`gql` → CALLS с caller (`component` / `hook` / `fn`), confidence 0.65
-- `gql`/`graphql` tagged template и `useQuery`/`useMutation`/`useSubscription`/`useLazyQuery`/`useSuspenseQuery` (inline или same-file const) → seed `gql:Query.field` по первому полю в `{ … }`
+- `gql`/`graphql` tagged template и `useQuery`/`useMutation`/`useSubscription`/`useLazyQuery`/`useSuspenseQuery` (inline или same-file const) → `gql:Query.field` по первому полю в `{ … }`
+- unique-name `useQuery(UsersDocument)` и те же хуки: `export const UsersDocument = gql`…`` в другом индексируемом файле (codegen `.documents.ts` в репо), как `ApiPath.x` / `KafkaTopics.x`
 
 **Уверенность:** 0.70 если path литерал совпал с существующим `route` или именем операции `gql`; 0.65 для hop `useGetX` → route.
 
-**Не видит:** шаблонные URL с интерполяцией (`fetch(\`${base}${path}\`)`); `gql` с `${fragment}` / без seed-операции; `useQuery(FooDocument)` если Document только в ignored `generated/`. OpenAPI **без** сгенерированных файлов — spike v0.5 #8, crate нет.
+**Не видит:** шаблонные URL с интерполяцией (`fetch(\`${base}${path}\`)`); `gql` с `${fragment}` / без операции; два разных шаблона на одно имя `*Document` (ambiguous); ident без unique export (`useQuery(MissingDocument)`). `generated/` нет в default ignore — если codegen пишет туда, добавьте glob в `ignore`; `**/node_modules/` уже ignored. OpenAPI **без** сгенерированных файлов — spike v0.5 #8, crate нет.
 
 Живёт в `ctxspan-extract-ts` (`HttpClientExtractor`), **после** react-components в пайплайне (нужны seed `route` / `gql` / `component` / `hook`). `fetch(литерал или static template)` — GET, если нет `{ method: 'POST' }`; `axios.get/post/…`; identifier `{ url, method }` (method default GET); path точное совпадение; caller — `component:file#Name`, иначе `hook:`, иначе `fn:`. Precision fullstack-slice (#21): RENDERS **100%** (1 TP, 0 FP на `div`), URL-matching **100%** (1 TP `fetch POST /api/users`, 0 FP на чужие route/gql).
 

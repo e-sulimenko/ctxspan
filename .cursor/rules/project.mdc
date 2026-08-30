@@ -9,7 +9,7 @@ alwaysApply: true
 1. [AGENTS.md](../../AGENTS.md)
 2. [docs/STATUS.md](../../docs/STATUS.md)
 
-Scope текущей версии: [docs/V0.6.md](../../docs/V0.6.md) P0/P1. Не начинать embeddings / HTTP MCP / tsc / OQ-22 без явной просьбы. v0.5 закрыта.
+Scope текущей версии: [docs/V0.6.md](../../docs/V0.6.md) закрыта (#1–#8). Не начинать embeddings / HTTP MCP / tsc / OQ-22 / v0.7 без явной просьбы.
 
 После сессии обнови `docs/STATUS.md`. Коммиты — только по запросу пользователя. Общение — на русском, если пользователь пишет по-русски.
 

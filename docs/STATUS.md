@@ -4,12 +4,19 @@
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
 **Обновлено:** 2026-08-30  
-**Текущая версия:** v0.6 (P0/P1)  
-**Фаза:** [V0.6.md](V0.6.md) открыта 2026-08-30; [V0.5.md](V0.5.md) #1–#9 закрыт
+**Текущая версия:** v0.6 (фаза закрыта)  
+**Фаза:** [V0.6.md](V0.6.md) чеклист #1–#8 закрыт 2026-08-30; [V0.5.md](V0.5.md) #1–#9 закрыт
 
 ---
 
 ## Сделано
+
+### v0.6 — задача #8
+
+- [x] unique `export const NameDocument = gql`…`` по индексируемым файлам (как `ApiPath.x` / `KafkaTopics.x`); ambiguous / `${}` / без export — skip
+- [x] `useQuery` / `useMutation` / `useSubscription` / `useLazyQuery` / `useSuspenseQuery(UsersDocument)` → CALLS `gql:Query.field` (http-client seed, если нет schema)
+- [x] Fixture `fixtures/v0.6-apollo/` (`users.documents.ts` + `UsersPage` + `MissingDocument`); golden `v0.6-apollo.json`; E2E `golden_v06_apollo`
+- [x] Чеклист [V0.6.md](V0.6.md) #1–#8 закрыт; embeddings / HTTP MCP / tsc / OQ-22 не начинали
 
 ### v0.6 — задача #7
 
@@ -640,7 +647,7 @@ _Ничего._
 
 ## Дальше
 
-Чеклист **v0.6** ([V0.6.md](V0.6.md)). Не начинать embeddings / HTTP MCP / tsc / OQ-22 без явной просьбы.
+Чеклист **v0.6** ([V0.6.md](V0.6.md)) #1–#8 ✅. Не начинать embeddings / HTTP MCP / tsc / OQ-22 без явной просьбы.
 
 | # | Задача | Статус |
 |---|--------|--------|
@@ -651,7 +658,7 @@ _Ничего._
 | 5 | `route:` не затирать path | ✅ |
 | 6 | P1 ClickHouse live или fixture-дыра | ✅ |
 | 7 | P1 Mongo live или fixture | ✅ |
-| 8 | P1 Apollo codegen Documents | |
+| 8 | P1 Apollo codegen Documents | ✅ |
 
 ---
 
@@ -677,14 +684,14 @@ _Ничего._
 | nestjs-routes | `@Controller` на export class; HTTP-декораторы — соседи method в class_body; handler `Class.method`; `@Query` — graphql; `setGlobalPrefix` литерал или same-file ident |
 | graphql | Nest `@Query/@Mutation/@Subscription` → RESOLVES; schema Query/Mutation/Subscription; Apollo `resolvers` map identifier → unique `fn` |
 | react-components | PascalCase+JSX → component; custom useXxx → hook; RENDERS (`<Cmp />`, `component={PascalCase}`, `React.lazy`); html/lowercase/string/`HOC` без JSX — пропуск |
-| http-client | fetch/axios литерал **или** static template; identifier `{ url, method }` (orval); interpolated skip; 0.70 |
+| http-client | fetch/axios литерал **или** static template; identifier `{ url, method }` (orval); unique `*Document` cross-file; interpolated skip; 0.70 |
 | golden fullstack | `v0.3-fullstack.json` = union слоёв + READS/WRITES; `blast_radius` колонки → RegisterForm (depth 3) |
 | Scope v0.3.1 | [V0.3.1.md](V0.3.1.md): хвост стека; #17–#19 без кода; Prisma/Kafka/Next.js — нет |
 | Scope v0.3.2 | [V0.3.2.md](V0.3.2.md): хвосты Twenty/Lola; закрыта 2026-08-28 |
 | Scope v0.4 | [V0.4.md](V0.4.md): Sequelize + kafkajs (Lola), MCP multi-root, incoming `route_to_data`; **не** Prisma/Next; чеклист закрыт 2026-08-30 |
 | Scope v0.4.1 | [V0.4.1.md](V0.4.1.md): unique `KafkaTopics.x`; `@InjectModel`; чеклист закрыт 2026-08-30 |
 | Scope v0.5 | [V0.5.md](V0.5.md) закрыта 2026-08-30: #2–#7 код; #8 spike без crate; #9 без кода |
-| Scope v0.6 | [V0.6.md](V0.6.md): P0 свежесть/coverage/замер/route path; P1 CH/Mongo/Apollo; не embeddings |
+| Scope v0.6 | [V0.6.md](V0.6.md) чеклист #1–#8 закрыт 2026-08-30: P0 свежесть/coverage/замер/route path; P1 CH/Mongo/Apollo; не embeddings |
 | Serve petgraph reload | SQLite — источник правды; petgraph — кэш; reload если MAX(indexed_at) ≠ на загрузке. ADR-029. Не OQ-22 lazy |
 | Dual `route:` path | `path` узла — первый extractor; HANDLES multi. ADR-030 |
 | Mongo mongoose | `model`/`Schema` `{ collection: 'lit' }` или имя модели as-is (не pluralize); unique in-file `User.find()`; ident / `collection(name)` / `${}` skip |
@@ -698,7 +705,7 @@ _Ничего._
 | Kafka | литерал send/subscribe; Nest `*kafka*.emit('…')` PUBLISHES; `@EventPattern('…')` CONSUMES; unique `Type.member` в индексе; ident / env prefix / ambiguous skip |
 | MCP multi-graph | несколько `--config`; без склейки id; `root` на matches; `stats.graphs` |
 | OQ-23 Nest path | ✅ #2–#4 + follow-up: unique enum/object `ApiPath.x` в индексе; без tsc |
-| OQ-24 http-client | ✅ #5+#7 orval `{url,method}`; hop component→route; `gql` tagged / `useQuery` |
+| OQ-24 http-client | ✅ #5+#7 orval `{url,method}`; hop component→route; `gql` tagged / `useQuery`; v0.6 #8 unique `*Document` |
 | Live Nest+React dogfood | Lola-front 2026-08-30: component→route **50**, CALLS→route **225**; Twenty + `twenty-shared`: route **12** (нет `POST /`), gql 16 |
 | OQ-25 find substring | ✅ v0.3.2 #8 без кода: точное имя / `%#Name` / `%.name` / `%::name`; `SignIn` ≠ `SignInUp` by design |
 | find MCP | `%::name` / `%#name` / `%.name` (id и name); лимит 50; без LIKE ESCAPE; description не «только Rust» |
@@ -722,7 +729,7 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.6 #7:** live mongoose/mongodb рядом нет. mongoose в crate отсутствовал (docs врали). Fixture `v0.6-mongo`: `collection:users` (native + `mongoose.model` + `User.find`) и `collection:orders` (`new Schema` + `model` + `Order.insertOne`). graph-ai после `index .`: **2170 / 4363**, `collection` **2**. Следующий пункт: #8 Apollo codegen.
+**v0.6 #8:** unique `export const *Document = gql` в индексе → seed `gql:` + `useQuery(UsersDocument)` CALLS. Fixture `v0.6-apollo`, golden `v0.6-apollo.json`, E2E `golden_v06_apollo`. MissingDocument без export — нет `gql:Query.missing`. Чеклист v0.6 #1–#8 закрыт. Embeddings не начинали.
 
 ### Dogfooding ctxspan
 
@@ -730,11 +737,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | graph-ai **2170 / 4363** (`collection` 2: users + orders); live mongoose app нет |
-| **Tools** | `find` MongoQueriesExtractor / collection_from_collection_call / createOrder; `stats`; `blast_radius` / `neighbors` collection:orders |
+| **Index** | graph-ai **2191 / 4384** (`gql` 3; UsersPage → `gql:Query.users`) |
+| **Tools** | `find` gql_from_arg / parse_gql_op_id / collect_const_object_members; `callees` gql_from_arg; `neighbors` parse_gql_op_id |
 | **Оценка** | частично |
-| **Улучшить** | MCP `find`/`stats` после incremental index видят `createOrder` и `collection` 2; MCP `blast_radius collection:orders` — origin есть, `possibly_affected: 0`. CLI на том же graph.db видит `createOrder` + WRITES. Нужен Restart MCP, не только reload petgraph |
-| **Рекомендации** | в графе нет «какие паттерны эмитит extractor» — docs писали mongoose, код не эмитил; хотелось бы `coverage` в каталоге MCP и `blast_radius` после index без Restart |
+| **Улучшить** | MCP не знает про ещё не проиндексированный `*Document` resolve; после правки extractor нужен `index .` + Restart, иначе `find` видит старый `gql_from_arg` без DocumentSymbols |
+| **Рекомендации** | хотелось бы `find` по паттерну `*Document` / список unique-name таблиц extractor (ApiPath / KafkaTopics / *Document) без чтения исходника |
 
 ---
 
@@ -742,6 +749,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.6 #8: unique *Document → gql + CALLS; чеклист #1–#8 закрыт |
 | 2026-08-30 | v0.6 #7: mongoose в mongodb-queries; fixture users+orders; live app нет |
 | 2026-08-30 | v0.6 #6: live CH SELECT 1 / interpol skip; fixture this._connection.query + command DDL |
 | 2026-08-30 | v0.6 #5: first-writer `path` на upsert; dual HANDLES Next+Fastify; ADR-030 |

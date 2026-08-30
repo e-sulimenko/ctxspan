@@ -44,7 +44,6 @@ impl Extractor for HttpClientExtractor {
 
     let seed_ids: HashSet<String> = ctx.seed_nodes.iter().map(|n| n.id.clone()).collect();
     let routes = RouteIndex::from_seed(&ctx.seed_nodes);
-    let gql = GqlIndex::from_seed(&ctx.seed_nodes);
 
     let mut parsed = Vec::new();
     for relative in &ctx.files {
@@ -59,6 +58,15 @@ impl Extractor for HttpClientExtractor {
       parsed.push((file_path, source, tree));
     }
 
+    let mut documents = DocumentSymbols::default();
+    for (file_path, source, tree) in &parsed {
+      collect_document_symbols(tree.root_node(), source, file_path, &mut documents);
+    }
+
+    let nodes = seed_gql_from_documents(&documents, &seed_ids);
+    let mut gql = GqlIndex::from_seed(&ctx.seed_nodes);
+    gql.add_nodes(&nodes);
+
     let mut edges = Vec::new();
     for (file_path, source, tree) in &parsed {
       collect_calls(
@@ -69,6 +77,7 @@ impl Extractor for HttpClientExtractor {
         &seed_ids,
         &routes,
         &gql,
+        &documents,
         &mut edges,
       );
     }
@@ -94,10 +103,35 @@ impl Extractor for HttpClientExtractor {
       }
     }
 
-    Ok(ExtractResult {
-      nodes: Vec::new(),
-      edges,
-    })
+    Ok(ExtractResult { nodes, edges })
+  }
+}
+
+/// Unique `export const NameDocument = gql`…`` across indexed files.
+/// Two different templates for the same name stay unresolved — no fake `gql:`.
+#[derive(Debug, Default)]
+struct DocumentSymbols {
+  members: HashMap<String, Option<(String, String)>>,
+}
+
+impl DocumentSymbols {
+  fn insert(&mut self, name: String, op: String, file_path: String) {
+    match self.members.get(&name) {
+      None => {
+        self.members.insert(name, Some((op, file_path)));
+      }
+      Some(Some((old, _))) if old == &op => {}
+      Some(_) => {
+        self.members.insert(name, None);
+      }
+    }
+  }
+
+  fn get(&self, name: &str) -> Option<&str> {
+    self
+      .members
+      .get(name)
+      .and_then(|v| v.as_ref().map(|(op, _)| op.as_str()))
   }
 }
 
@@ -155,6 +189,28 @@ impl GqlIndex {
       }
     }
     Self { by_id, by_name }
+  }
+
+  fn add_nodes(&mut self, nodes: &[Node]) {
+    for node in nodes {
+      if node.kind != "gql" {
+        continue;
+      }
+      self.by_id.insert(node.id.clone());
+      let mut names = Vec::new();
+      if let Some(name) = node.name.clone() {
+        names.push(name);
+      }
+      if let Some(rest) = node.id.strip_prefix("gql:") {
+        names.push(rest.to_owned());
+      }
+      for name in names {
+        let entry = self.by_name.entry(name).or_default();
+        if !entry.contains(&node.id) {
+          entry.push(node.id.clone());
+        }
+      }
+    }
   }
 
   fn resolve(&self, literal: &str) -> Option<String> {
@@ -292,7 +348,12 @@ fn callee_identifier(function: TsNode, source: &str) -> Option<String> {
   }
 }
 
-fn parse_gql_call(node: TsNode, source: &str, file_root: TsNode) -> Option<String> {
+fn parse_gql_call(
+  node: TsNode,
+  source: &str,
+  file_root: TsNode,
+  documents: &DocumentSymbols,
+) -> Option<String> {
   let function = node.child_by_field_name("function")?;
   let name = callee_identifier(function, source)?;
   if GQL_TAGS.contains(&name.as_str()) {
@@ -301,14 +362,19 @@ fn parse_gql_call(node: TsNode, source: &str, file_root: TsNode) -> Option<Strin
   }
   if GQL_HOOKS.contains(&name.as_str()) {
     let first = node.child_by_field_name("arguments")?.named_child(0)?;
-    return gql_from_arg(first, source, file_root);
+    return gql_from_arg(first, source, file_root, documents);
   }
   None
 }
 
-fn gql_from_arg(node: TsNode, source: &str, file_root: TsNode) -> Option<String> {
+fn gql_from_arg(
+  node: TsNode,
+  source: &str,
+  file_root: TsNode,
+  documents: &DocumentSymbols,
+) -> Option<String> {
   if node.kind() == "call_expression" {
-    return parse_gql_call(node, source, file_root);
+    return parse_gql_call(node, source, file_root, documents);
   }
   if let Some(lit) =
     gql_template_from_call(node, source).or_else(|| string_literal_text(node, source))
@@ -318,7 +384,11 @@ fn gql_from_arg(node: TsNode, source: &str, file_root: TsNode) -> Option<String>
     }
   }
   if node.kind() == "identifier" {
-    return lookup_same_file_gql(file_root, source, &node_text(node, source));
+    let name = node_text(node, source);
+    if let Some(op) = lookup_same_file_gql(file_root, source, &name) {
+      return Some(op);
+    }
+    return documents.get(&name).map(str::to_owned);
   }
   None
 }
@@ -437,6 +507,65 @@ fn first_gql_ident(s: &str) -> Option<&str> {
   }
 }
 
+fn collect_document_symbols(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  symbols: &mut DocumentSymbols,
+) {
+  if node.kind() == "variable_declarator" && is_export_const(node) {
+    if let Some(binding) = node.child_by_field_name("name") {
+      if binding.kind() == "identifier" {
+        let name = node_text(binding, source);
+        if name.ends_with("Document") {
+          if let Some(value) = node.child_by_field_name("value") {
+            if let Some(op) = gql_from_value(value, source) {
+              symbols.insert(name, op, file_path.to_owned());
+            }
+          }
+        }
+      }
+    }
+  }
+  for i in 0..node.named_child_count() {
+    collect_document_symbols(node.named_child(i).unwrap(), source, file_path, symbols);
+  }
+}
+
+fn is_export_const(declarator: TsNode) -> bool {
+  let Some(decl) = declarator.parent() else {
+    return false;
+  };
+  if !matches!(decl.kind(), "lexical_declaration" | "variable_declaration") {
+    return false;
+  }
+  let Some(parent) = decl.parent() else {
+    return false;
+  };
+  parent.kind() == "export_statement"
+}
+
+fn seed_gql_from_documents(documents: &DocumentSymbols, seed_ids: &HashSet<String>) -> Vec<Node> {
+  let mut nodes = Vec::new();
+  let mut seen = HashSet::new();
+  for entry in documents.members.values() {
+    let Some((op, path)) = entry else {
+      continue;
+    };
+    let id = format!("gql:{op}");
+    if seed_ids.contains(&id) || !seen.insert(id.clone()) {
+      continue;
+    }
+    nodes.push(Node {
+      id,
+      kind: "gql".to_owned(),
+      name: Some(op.clone()),
+      path: Some(path.clone()),
+    });
+  }
+  nodes
+}
+
 fn collect_calls(
   node: TsNode,
   source: &str,
@@ -445,6 +574,7 @@ fn collect_calls(
   seed_ids: &HashSet<String>,
   routes: &RouteIndex,
   gql: &GqlIndex,
+  documents: &DocumentSymbols,
   edges: &mut Vec<Edge>,
 ) {
   if node.kind() == "call_expression" {
@@ -454,7 +584,7 @@ fn collect_calls(
           push_edge(edges, Edge::new(src.clone(), dst, "CALLS", CONFIDENCE));
         }
       }
-      if let Some(op) = parse_gql_call(node, source, file_root) {
+      if let Some(op) = parse_gql_call(node, source, file_root, documents) {
         if let Some(dst) = gql.resolve(&op) {
           push_edge(edges, Edge::new(src, dst, "CALLS", CONFIDENCE));
         }
@@ -470,6 +600,7 @@ fn collect_calls(
       seed_ids,
       routes,
       gql,
+      documents,
       edges,
     );
   }

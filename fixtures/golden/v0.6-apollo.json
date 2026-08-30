@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "description": "v0.6-apollo: unique export const UsersDocument → gql:Query.users + UsersPage CALLS",
+  "nodes": [
+    {
+      "id": "gql:Query.users",
+      "kind": "gql",
+      "name": "Query.users"
+    },
+    {
+      "id": "component:src/UsersPage.tsx#UsersPage",
+      "kind": "component",
+      "name": "UsersPage",
+      "path": "src/UsersPage.tsx"
+    }
+  ],
+  "edges": [
+    {
+      "src": "component:src/UsersPage.tsx#UsersPage",
+      "dst": "gql:Query.users",
+      "kind": "CALLS",
+      "min_confidence": 0.6
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

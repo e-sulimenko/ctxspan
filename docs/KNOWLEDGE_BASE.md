@@ -39,7 +39,7 @@
 | P2 | `.env`, blast_radius, route_to_data | v0.2–v0.3 |
 | **v0.4** | Sequelize, kafkajs, MCP multi-root | ✅ ([V0.4.md](V0.4.md)) |
 | **v0.5** | Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Fastify | ✅ закрыта; OpenAPI/embeddings без crate |
-| **v0.6** | P0 serve reload / coverage; P1 CH/Mongo/Apollo | ← сейчас ([V0.6.md](V0.6.md)) |
+| **v0.6** | P0 serve reload / coverage; P1 CH/Mongo/Apollo | ✅ ([V0.6.md](V0.6.md)) |
 
 Старт с Rust (v0.1), целевой продуктовый стек — Node/TS full-stack (v0.2–v0.3). Остальное — плагинами или v0.4+.
 

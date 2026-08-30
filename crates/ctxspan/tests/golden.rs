@@ -433,3 +433,92 @@ fn golden_v06_mongo() {
 
   cleanup_work_dir(&work);
 }
+
+#[test]
+fn golden_v06_apollo() {
+  let workspace = repo_root();
+  let work = isolated_work_dir("golden-v06-apollo");
+  let fixture = workspace.join("fixtures/v0.6-apollo");
+  let golden = workspace.join("fixtures/golden/v0.6-apollo.json");
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["init", "--force"])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["index", fixture.to_str().unwrap()])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["check", golden.to_str().unwrap()])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("OK"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["callees", "component:src/UsersPage.tsx#UsersPage"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("gql:Query.users"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["route-to-data", "gql:Query.users"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("UsersPage"))
+    .stdout(predicate::str::contains("gql:Query.users"));
+
+  let find_missing = cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["find", "gql:Query.missing"])
+    .output()
+    .expect("find gql:Query.missing");
+  assert!(
+    find_missing.status.success(),
+    "find failed: {}",
+    String::from_utf8_lossy(&find_missing.stderr)
+  );
+  let find_json: Value = serde_json::from_slice(&find_missing.stdout).expect("find stdout JSON");
+  let match_ids: Vec<String> = find_json["matches"]
+    .as_array()
+    .expect("matches array")
+    .iter()
+    .filter_map(|m| m["id"].as_str().map(str::to_owned))
+    .collect();
+  assert!(
+    !match_ids.iter().any(|id| id == "gql:Query.missing"),
+    "MissingDocument must not seed gql:Query.missing: {find_json}"
+  );
+
+  let callees_missing = cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["callees", "component:src/MissingPage.tsx#MissingPage"])
+    .output()
+    .expect("callees MissingPage");
+  assert!(
+    callees_missing.status.success(),
+    "callees failed: {}",
+    String::from_utf8_lossy(&callees_missing.stderr)
+  );
+  let callees_json: Value =
+    serde_json::from_slice(&callees_missing.stdout).expect("callees stdout JSON");
+  let callee_ids: Vec<String> = callees_json["callees"]
+    .as_array()
+    .expect("callees array")
+    .iter()
+    .filter_map(|c| c["id"].as_str().map(str::to_owned))
+    .collect();
+  assert!(
+    !callee_ids.iter().any(|id| id.starts_with("gql:")),
+    "MissingPage must not CALL a gql node: {callees_json}"
+  );
+
+  cleanup_work_dir(&work);
+}

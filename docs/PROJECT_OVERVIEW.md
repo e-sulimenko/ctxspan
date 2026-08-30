@@ -2,7 +2,7 @@
 
 > Полное описание проекта для людей, которые не знакомы с деталями разработки, но должны понять: что это, зачем нужно, какие преимущества даёт и как будет работать.
 >
-> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1–v0.5 закрыты; **v0.6** P0/P1 ([V0.6.md](V0.6.md)).
+> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1–v0.6 закрыты ([v0.6](V0.6.md) #1–#8).
 
 ---
 
@@ -1103,7 +1103,7 @@ topic:user.created
 | **v0.4** | TS/JS | Sequelize, kafkajs | MCP multi-root; `route_to_data` incoming; `topic:` | ✅ закрыта |
 | **v0.4.1** | тот же стек | unique `KafkaTopics.x`; `@InjectModel` | ✅ закрыта |
 | **v0.5** | плагины | Next.js ✅ #4, Fastify ✅ #7 | Prisma ✅ #2; TypeORM ✅ #3; RabbitMQ ✅ #5; ClickHouse ✅ #6; OpenAPI ✅ #8 без crate | ✅ закрыта |
-| **v0.6** | serve reload, coverage | Apollo codegen (#8) | CH/Mongo live-or-fixture (#6–#7) | в работе |
+| **v0.6** | serve reload, coverage | Apollo codegen (#8) | CH/Mongo live-or-fixture (#6–#7) | ✅ закрыта |
 
 #### Целевой стек — что даёт каждый extractor
 
