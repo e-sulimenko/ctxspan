@@ -11,6 +11,13 @@
 
 ## Сделано
 
+### v0.6 — задача #5
+
+- [x] `upsert_graph`: `ON CONFLICT(id)` не затирает первый non-null `path` (`COALESCE(nodes.path, excluded.path)`); kind/name last-write
+- [x] Несколько HANDLES на одном `route:` остаются (PK рёбер `src,dst,kind`)
+- [x] E2E `crates/ctxspan/tests/route_path.rs` (`nextjs_fastify_route_keeps_first_path`): Next+Fastify в одном root; path — `app/api/users/route.ts`
+- [x] ADR-030; NODE_IDS: multi HANDLES + first-writer path
+
 ### v0.6 — задача #4
 
 - [x] Чёрный ящик: precision CALLS на rust-mini и HANDLES на fullstack-slice ≥ 80% (оба **100%**)
@@ -625,7 +632,7 @@ _Ничего._
 | 2 | serve reload petgraph + `serve_started_at` | ✅ |
 | 3 | coverage CLI/MCP (дыры HANDLES/READS/RESOLVES) | ✅ |
 | 4 | замер CALLS rust-mini / HANDLES fullstack | ✅ |
-| 5 | `route:` не затирать path | |
+| 5 | `route:` не затирать path | ✅ |
 | 6 | P1 ClickHouse live или fixture-дыра | |
 | 7 | P1 Mongo live или fixture | |
 | 8 | P1 Apollo codegen Documents | |
@@ -663,6 +670,7 @@ _Ничего._
 | Scope v0.5 | [V0.5.md](V0.5.md) закрыта 2026-08-30: #2–#7 код; #8 spike без crate; #9 без кода |
 | Scope v0.6 | [V0.6.md](V0.6.md): P0 свежесть/coverage/замер/route path; P1 CH/Mongo/Apollo; не embeddings |
 | Serve petgraph reload | SQLite — источник правды; petgraph — кэш; reload если MAX(indexed_at) ≠ на загрузке. ADR-029. Не OQ-22 lazy |
+| Dual `route:` path | `path` узла — первый extractor; HANDLES multi. ADR-030 |
 | ClickHouse | `ch_table`/`ch_column`/`ch_mv`, не `table:public.`; БД `default`; object-form client; sql-migrations skip MergeTree |
 | Fastify | `route:` + HANDLES как Express; `register` prefix; ident/anon skip |
 | OpenAPI-only | spike без crate: YAML→route без tsc возможен; dual `route:` с HTTP extractors |
@@ -697,16 +705,7 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.6 #4:** замер precision вместо экспертного балла. Isolated E2E: rust-mini CALLS и fullstack-slice HANDLES. Ground truth — исходники (`lib.rs` / Express+Nest литералы), не копия v0.1/v0.3 golden. N-10 `std::mem::drop` отсутствует. mini-redis нет на диске. Lola clone present, not indexed in this item. Следующий пункт: #5 `route:` path last-write.
-
-| Срез | TP | FP | FN | Precision | Recall |
-|------|----|----|----|-----------|--------|
-| rust-mini CALLS | 9 | 0 | 0 | **100%** | **100%** |
-| fullstack-slice HANDLES | 4 | 0 | 0 | **100%** | **100%** |
-
-CALLS expected (из исходников): entry→checkout, entry→orders::process, checkout→create_user, process→create_user, create_user→save_user, a→b, via_import→helper, via_explicit→explicit, negative_method→S.m. FP только extra callers этих callee.
-
-HANDLES expected: `POST /api/users`→createUser, `GET /api/users/:id`→getUser, `POST /users`→UsersController.create, `GET /users/:id`→UsersController.findOne. GraphQL RESOLVES вне среза. Coverage: эти route не дыры.
+**v0.6 #5:** `upsert_graph` больше не затирает `nodes.path` на конфликте id. Isolated E2E: Next.js + Fastify fixtures в одном root; `route:GET /api/users` path = `app/api/users/route.ts` (Next.js раньше Fastify в CLI), два HANDLES (`nextjs` / `fastify`). Старый graph.db с last-write Fastify path чинится только `--force` (incremental COALESCE оставляет уже записанный path). Следующий пункт: #6 ClickHouse P1.
 
 ### Dogfooding ctxspan
 
@@ -714,11 +713,11 @@ HANDLES expected: `POST /api/users`→createUser, `GET /api/users/:id`→getUser
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | graph-ai **2114 / 4165** (без re-index: только golden JSON) |
-| **Tools** | `find` entry; `callers` checkout / create_user / S.m / helper / process; `callees` negative_external; `references` route:POST /api/users и /users; `stats` |
-| **Оценка** | частично |
-| **Улучшить** | живой MCP без Restart — tool `coverage` нет (старый бинарь); `references` на workspace `route:POST /api/users` смешивает fullstack + data-slice + next/fastify (id без prefix) — precision только в isolated fixture |
-| **Рекомендации** | `references` с фильтром `edge_kind=HANDLES`; либо `root`/path prefix на `stats`/coverage, чтобы замер live не требовал отдельный work dir |
+| **Index** | graph-ai **2141 / 4319** (`index --force`; path `route:GET /api/users` = nextjs `route.ts`) |
+| **Tools** | `find` upsert_graph / route:GET /api/users; `references` route:GET /api/users; `callees` NextJsExtractor |
+| **Оценка** | удовлетворительно |
+| **Улучшить** | live `find route:GET /api/users` до re-index показывал Fastify `path` — баг #5; после index без reload MCP отдаёт старый path |
+| **Рекомендации** | `find` мог бы показывать `path` + число HANDLES в одной строке, чтобы dual-route не требовал отдельный `references` |
 
 ---
 
@@ -726,6 +725,7 @@ HANDLES expected: `POST /api/users`→createUser, `GET /api/users/:id`→getUser
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.6 #5: first-writer `path` на upsert; dual HANDLES Next+Fastify; ADR-030 |
 | 2026-08-30 | v0.6 #4: замер CALLS rust-mini 100% / HANDLES fullstack 100% (9+4 TP, 0 FP) |
 | 2026-08-30 | v0.6 #3: coverage CLI/MCP — дыры HANDLES / READS\|WRITES / RESOLVES |
 | 2026-08-30 | v0.6 #2: serve reload petgraph по indexed_at; stats.serve_started_at / memory_loaded_at |

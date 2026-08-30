@@ -423,6 +423,14 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 **Связано:** [V0.6.md](V0.6.md) #2, [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19), ADR-004, ADR-018.
 
+### ADR-030: `path` узла — первый extractor; HANDLES остаются multi (v0.6 #5)
+
+**Решение:** `upsert_graph` на конфликте id не затирает уже записанный `path` (`COALESCE(nodes.path, excluded.path)`). Kind/name по-прежнему last-write. Несколько HANDLES на одном `route:METHOD path` — норма (разный PK `src,dst,kind`).
+
+**Почему:** Next.js и Fastify (и Express) эмитят один и тот же `route:` id; last-write `path` оставлял только файл последнего extractor в CLI. Рёбра HANDLES не делят PK с узлом.
+
+**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.6.md](V0.6.md) #5, ADR-023, ADR-026.
+
 ## Ссылки
 
 - [Предыстория и ландшафт](BACKGROUND.md) · [Конкуренты](LANDSCAPE.md)

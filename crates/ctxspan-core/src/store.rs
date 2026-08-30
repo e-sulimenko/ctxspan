@@ -151,7 +151,10 @@ impl GraphStore {
     {
       let mut stmt = tx.prepare(
         "INSERT INTO nodes (id, kind, name, path) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT(id) DO UPDATE SET kind = ?2, name = ?3, path = ?4",
+         ON CONFLICT(id) DO UPDATE SET
+           kind = ?2,
+           name = ?3,
+           path = COALESCE(nodes.path, excluded.path)",
       )?;
       for node in &result.nodes {
         stmt.execute(params![node.id, node.kind, node.name, node.path])?;
