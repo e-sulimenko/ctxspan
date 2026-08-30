@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-Scope текущей версии: [V0.3.2.md](V0.3.2.md). **v0.4+** — Prisma, TypeORM, Next.js, Kafka, Fastify, ClickHouse, …
+Scope текущей версии: [V0.4.md](V0.4.md) (Sequelize, kafkajs, MCP multi-root). **v0.4+** — Prisma, TypeORM, Next.js, RabbitMQ, Fastify, ClickHouse, …
 
 Общий trait (черновик):
 
@@ -77,7 +77,7 @@ trait Extractor {
 
 **Уверенность:** 0.7–0.9 (парсинг SQL строк — эвристика)
 
-**Не видит:** SQL через ORM (Prisma, TypeORM — v0.4+), query builder без литерала.
+**Не видит:** SQL через Prisma/TypeORM (v0.4+); Sequelize — чеклист [V0.4.md](V0.4.md) #5, пока нет кода. Query builder без литерала.
 
 ---
 
@@ -251,17 +251,34 @@ trait Extractor {
 
 ---
 
+## v0.4 — sequelize и kafkajs ([V0.4.md](V0.4.md))
+
+### sequelize
+
+**Что:** `@Table({ tableName: 'users' })` / `@Table('users')` / `sequelize.define(..., { tableName })` / `Model.init(..., { tableName })` → `table:public.users`. `User.findAll` / `create` и `this.userModel.findAll` (`FooModel` → класс `Foo` или `FooEntity`) → READS/WRITES с seed fn (`Class.method`).
+
+**Не видит:** имя класса без `tableName` (не pluralize); ident / template с `${}`; колонки ORM.
+
+**Уверенность:** READS 0.80, WRITES 0.85.
+
+### kafkajs
+
+**Что:** `send({ topic: 'user.created' })` → PUBLISHES; `subscribe({ topic })` / `subscribe({ topics: ['a','b'] })` → CONSUMES; Nest `kafkaClient.emit('user.created', …)` → PUBLISHES; `@EventPattern('user.created')` → CONSUMES. Static template без `${}` — да.
+
+**Не видит:** ident topic (`KafkaTopics.x`, env prefix); `emitter.emit` без `kafka` в имени объекта; интерполяция.
+
+**Уверенность:** 0.80.
+
 ## v0.4+ — отложенные extractors
 
 | Extractor | Зачем v0.4+ |
 |-----------|----------|
 | **tsc / language service** | не нужен после #8–#10; опционально, если unique-name мало на живом репо |
 | **fastify-routes** | Альтернатива Express |
-| **prisma-schema** | ORM не в scope |
-| **typeorm-entities** | ORM не в scope |
+| **prisma-schema** | ORM не в Lola; Sequelize — v0.4 |
+| **typeorm-entities** | ORM не в Lola |
 | **nextjs-routes** | Meta-framework; достаточно React |
-| **kafka** | Очереди не в целевом стеке |
-| **rabbitmq** | Очереди не в целевом стеке |
+| **rabbitmq** | Очереди не в Lola |
 | **clickhouse-schema** | Другая БД |
 | **openapi** | REST покрывается express/nestjs; GraphQL — отдельно |
 | **docker-compose** | Инфра, не core |
@@ -284,7 +301,9 @@ trait Extractor {
 | 10 | graphql | v0.3 |
 | 11 | react-components | v0.3 |
 | 12 | http-client | v0.3 |
-| 13+ | см. таблицу v0.4+ | v0.4+ |
+| 13 | sequelize | v0.4 |
+| 14 | kafkajs | v0.4 |
+| 15+ | см. таблицу v0.4+ | v0.4+ |
 
 ---
 

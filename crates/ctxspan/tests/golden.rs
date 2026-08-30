@@ -64,3 +64,39 @@ fn golden_rust_mini() {
 
   cleanup_work_dir(&work);
 }
+
+#[test]
+fn golden_v04_orm_kafka() {
+  let workspace = repo_root();
+  let work = isolated_work_dir("golden-v04");
+  let fixture = workspace.join("fixtures/v0.4-slice");
+  let golden = workspace.join("fixtures/golden/v0.4-orm-kafka.json");
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["init", "--force"])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["index", fixture.to_str().unwrap()])
+    .assert()
+    .success();
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["check", golden.to_str().unwrap()])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("OK"));
+
+  cargo_bin_cmd!("ctxspan")
+    .current_dir(&work)
+    .args(["find", "user.created"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("topic:user.created"));
+
+  cleanup_work_dir(&work);
+}

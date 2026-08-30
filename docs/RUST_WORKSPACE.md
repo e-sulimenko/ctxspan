@@ -52,7 +52,8 @@ graph-ai/
     ctxspan-extract-nestjs/  # v0.3 nestjs-routes ✅
     ctxspan-extract-graphql/ # v0.3 graphql ✅
     ctxspan-extract-react/   # v0.3 react-components ✅
-    # --- v0.3 (добавлять по одному при реализации) ---
+    ctxspan-extract-sequelize # v0.4 sequelize ✅
+    ctxspan-extract-kafka    # v0.4 kafkajs ✅
     # http-client — в ctxspan-extract-ts (не отдельный crate)
   fixtures/
   docs/
@@ -77,6 +78,8 @@ Crates v0.3 **не добавлять в workspace**, пока не начата
 | **ctxspan-extract-nestjs** | lib | nestjs-routes: `@Controller` + `@Get/@Post` → `route` + HANDLES |
 | **ctxspan-extract-graphql** | lib | graphql: Nest `@Query/@Mutation` → RESOLVES; `.graphql` types |
 | **ctxspan-extract-react** | lib | react-components: PascalCase+JSX → component; useXxx → hook; RENDERS, USES_HOOK |
+| **ctxspan-extract-sequelize** | lib | sequelize: `@Table` / `tableName` → `table:` + READS/WRITES |
+| **ctxspan-extract-kafka** | lib | kafkajs: литерал topic → PUBLISHES / CONSUMES |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
 
@@ -102,6 +105,8 @@ flowchart BT
   CLI --> NEST[ctxspan-extract-nestjs]
   CLI --> GQL[ctxspan-extract-graphql]
   CLI --> REACT[ctxspan-extract-react]
+  CLI --> SEQ[ctxspan-extract-sequelize]
+  CLI --> KAFKA[ctxspan-extract-kafka]
   CLI --> CFG
   CLI --> CORE
   MCP --> CORE
@@ -114,6 +119,8 @@ flowchart BT
   NEST --> CORE
   GQL --> CORE
   REACT --> CORE
+  SEQ --> CORE
+  KAFKA --> CORE
   CFG --> CORE
 ```
 
