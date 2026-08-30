@@ -1,6 +1,9 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::Result;
+use rusqlite::{Error as SqlError, ErrorCode};
 
 use crate::memory::MemoryGraph;
 use crate::query::{
@@ -10,16 +13,84 @@ use crate::query::{
 };
 use crate::store::GraphStore;
 
+const STALE_RETRY_ATTEMPTS: u32 = 4;
+const STALE_RETRY_BASE_MS: u64 = 50;
+
 pub struct GraphSession {
+  graph_db: PathBuf,
+  serve_started_at: i64,
+  memory_indexed_at: Option<i64>,
+  memory_loaded_at: i64,
   query: GraphQuery,
   memory: MemoryGraph,
 }
 
+fn unix_now_secs() -> i64 {
+  SystemTime::now()
+    .duration_since(UNIX_EPOCH)
+    .map(|d| d.as_secs() as i64)
+    .unwrap_or(0)
+}
+
+fn is_sqlite_busy(err: &anyhow::Error) -> bool {
+  err.chain().any(|cause| {
+    matches!(
+      cause.downcast_ref::<SqlError>(),
+      Some(SqlError::SqliteFailure(f, _))
+        if matches!(f.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+    )
+  })
+}
+
+fn retry_busy<T>(mut op: impl FnMut() -> Result<T>) -> Result<T> {
+  let mut last = None;
+  for attempt in 0..STALE_RETRY_ATTEMPTS {
+    match op() {
+      Ok(value) => return Ok(value),
+      Err(err) if is_sqlite_busy(&err) && attempt + 1 < STALE_RETRY_ATTEMPTS => {
+        thread::sleep(Duration::from_millis(
+          STALE_RETRY_BASE_MS * u64::from(attempt + 1),
+        ));
+        last = Some(err);
+      }
+      Err(err) => return Err(err),
+    }
+  }
+  Err(last.expect("retry loop exhausted"))
+}
+
 impl GraphSession {
   pub fn open(graph_db_path: &Path) -> Result<Self> {
-    let query = GraphQuery::open(graph_db_path)?;
+    Self::open_with_started(graph_db_path, unix_now_secs())
+  }
+
+  fn open_with_started(graph_db_path: &Path, serve_started_at: i64) -> Result<Self> {
+    let graph_db = graph_db_path.to_path_buf();
+    let query = GraphQuery::open(&graph_db)?;
     let memory = MemoryGraph::from_store(query.store())?;
-    Ok(Self { query, memory })
+    let memory_indexed_at = query.store().max_indexed_at()?;
+    Ok(Self {
+      graph_db,
+      serve_started_at,
+      memory_indexed_at,
+      memory_loaded_at: unix_now_secs(),
+      query,
+      memory,
+    })
+  }
+
+  /// Rebuild petgraph from SQLite when `MAX(file_hashes.indexed_at)` changed.
+  pub fn refresh_if_stale(&mut self) -> Result<()> {
+    let current = retry_busy(|| {
+      let store = GraphStore::open(&self.graph_db)?;
+      store.max_indexed_at()
+    })?;
+    if current != self.memory_indexed_at {
+      let started = self.serve_started_at;
+      let path = self.graph_db.clone();
+      *self = retry_busy(|| Self::open_with_started(&path, started))?;
+    }
+    Ok(())
   }
 
   pub(crate) fn store(&self) -> &GraphStore {
@@ -47,7 +118,10 @@ impl GraphSession {
   }
 
   pub fn stats(&self) -> Result<StatsResponse> {
-    self.query.stats()
+    let mut stats = self.query.stats()?;
+    stats.serve_started_at = Some(self.serve_started_at);
+    stats.memory_loaded_at = Some(self.memory_loaded_at);
+    Ok(stats)
   }
 
   pub fn neighbors(

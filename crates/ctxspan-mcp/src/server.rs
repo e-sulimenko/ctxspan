@@ -22,12 +22,13 @@ impl CtxspanServer {
     }
   }
 
-  fn with_graphs<T>(&self, f: impl FnOnce(&MultiGraph) -> Result<T>) -> Result<T, String> {
-    let graphs = self
+  fn with_graphs<T>(&self, f: impl FnOnce(&mut MultiGraph) -> Result<T>) -> Result<T, String> {
+    let mut graphs = self
       .graphs
       .lock()
       .map_err(|_| "graph session lock poisoned".to_owned())?;
-    f(&graphs).map_err(|e| e.to_string())
+    graphs.refresh_if_stale().map_err(|e| e.to_string())?;
+    f(&mut graphs).map_err(|e| e.to_string())
   }
 }
 
@@ -272,7 +273,7 @@ impl CtxspanServer {
   }
 
   #[tool(
-    description = "Graph size (nodes/edges by kind) plus `indexed_at` (unix seconds, max file_hashes.indexed_at) and `index_age_seconds`. With several --config, top-level totals are sums and `graphs` lists each repo (root, config, same stats fields); `indexed_at` is the oldest. Use to verify index ran and whether the graph is stale — do not guess freshness. Optional `root` filters which graph to report."
+    description = "Graph size (nodes/edges by kind) plus `indexed_at` (unix seconds, max file_hashes.indexed_at), `index_age_seconds`, `serve_started_at` (unix seconds, first open of this process), and `memory_loaded_at` (unix seconds, last petgraph rebuild). Traversal reloads petgraph after `ctxspan index` without restarting serve; a new ctxspan binary still needs a process restart. With several --config, top-level totals are sums and `graphs` lists each repo (root, config, same stats fields); `indexed_at` is the oldest. Use to verify index ran and whether the graph is stale — do not guess freshness. Optional `root` filters which graph to report."
   )]
   fn stats(
     &self,
@@ -288,7 +289,7 @@ impl CtxspanServer {
 #[tool_handler(
   name = "ctxspan",
   version = "0.1.0",
-  instructions = "Code and system knowledge graph (CALLS, IMPORTS, READS, WRITES, HANDLES). Prefer these tools over grep for call-graph and impact. Workflow: find → callers/callees for a function; env_usage for which code reads an env var (names only, never values); route_to_data for HTTP route → handler → data; blast_radius for what may be affected by a column/collection/env change (advisory, never 'safe'); neighbors for a local subgraph; stats to check index. One serve can attach several --config (separate graph.db per repo; node ids are not prefixed). Optional `root` filters by repo path when a name exists in more than one graph. Does not return source snippets — use editor read after locating symbols. Graph is static until ctxspan index + MCP reload."
+  instructions = "Code and system knowledge graph (CALLS, IMPORTS, READS, WRITES, HANDLES). Prefer these tools over grep for call-graph and impact. Workflow: find → callers/callees for a function; env_usage for which code reads an env var (names only, never values); route_to_data for HTTP route → handler → data; blast_radius for what may be affected by a column/collection/env change (advisory, never 'safe'); neighbors for a local subgraph; stats to check index. One serve can attach several --config (separate graph.db per repo; node ids are not prefixed). Optional `root` filters by repo path when a name exists in more than one graph. Does not return source snippets — use editor read after locating symbols. Graph is static until ctxspan index; petgraph reload after index is automatic. Restart the MCP process (or Cursor Cmd+Q) after rebuilding the ctxspan binary — Reload in Settings often does not pick up a new binary."
 )]
 impl ServerHandler for CtxspanServer {}
 

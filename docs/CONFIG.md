@@ -108,13 +108,15 @@ ctxspan stats
 
 `find` / `callers` / `route_to_data` ищут по всем графам. Одно имя в нескольких репо → `partial` + `candidates` с полем `root` (абсолютный путь репо). Опциональный параметр MCP `root` — подстрока или точный путь — сужает граф. Один `--config`: JSON как раньше (нет `root` / `graphs`).
 
-Перед `serve`: `ctxspan init` и `ctxspan index` в **каждом** репо. После переиндексации или смены набора tools — перезапуск MCP.
+Перед `serve`: `ctxspan init` и `ctxspan index` в **каждом** репо.
 
-**После `cargo build` ctxspan — Reload MCP**, если `mcp.json` указывает на этот бинарник (часто `target/debug/ctxspan`). Процесс MCP в Cursor держит **старый** бинарь, пока не Restart / toggle сервера (или полный выход, **Cmd+Q**). Пересборка на диске сама `serve` не подхватывает.
+**После `ctxspan index` рестарт MCP не нужен.** Долгоживущий `serve` перед запросом сравнивает `MAX(file_hashes.indexed_at)` с тем, что было при последней сборке petgraph, и перечитывает граф. `blast_radius` / `route_to_data` / `neighbors` видят новые узлы без Restart.
 
-`stats.indexed_at` / `index_age_seconds` — свежесть **индекса** (когда писали `graph.db`), **не** версия бинарника. Новый extractor в коде не появится в MCP, пока процесс не перезапущен.
+**После `cargo build` ctxspan — рестарт процесса MCP** (Restart / toggle сервера или полный выход, **Cmd+Q**), если `mcp.json` указывает на этот бинарник (часто `target/debug/ctxspan`). Процесс держит **старый** бинарь; пересборка на диске сама `serve` не подхватывает. Новый extractor в коде не появится, пока процесс не перезапущен.
 
-**Reload в Settings часто недостаточно.** Cursor кэширует список tools (`snapshotEpoch`) на всё время жизни приложения. Если в UI всё ещё 6 tools, а `ctxspan blast-radius --help` уже есть — полностью выйти из Cursor (**Cmd+Q**, не закрытие окна) и открыть снова. Проверка, что бинарник живой: новый чат + в карточке MCP должен быть `blast_radius`.
+`stats.indexed_at` / `index_age_seconds` — свежесть **индекса** (когда писали `graph.db`). `stats.serve_started_at` — первое открытие этого процесса; `stats.memory_loaded_at` — последняя пересборка petgraph. Это не версия бинарника.
+
+**Reload в Settings часто недостаточно** для **нового бинарника**. Cursor кэширует список tools (`snapshotEpoch`) на всё время жизни приложения. Если в UI всё ещё 6 tools, а `ctxspan blast-radius --help` уже есть — полностью выйти из Cursor (**Cmd+Q**, не закрытие окна) и открыть снова. Проверка, что бинарник живой: новый чат + в карточке MCP должен быть `blast_radius`.
 
 ### Tools (9)
 
@@ -128,7 +130,7 @@ ctxspan stats
 | `blast_radius` | Что может задеть изменение column/collection/env (incoming, advisory) |
 | `env_usage` | Какой код читает env-переменную (имена, не значения) |
 | `route_to_data` | HTTP route или GraphQL operation → handler → READS/WRITES (Axum v0.2; Express/NestJS/gql — v0.3) |
-| `stats` | Размер графа; `indexed_at` / `index_age_seconds` — свежесть **индекса**, не версия бинарника. Несколько `--config`: суммы сверху + массив `graphs` |
+| `stats` | Размер графа; `indexed_at` / `index_age_seconds` — свежесть **индекса**; `serve_started_at` / `memory_loaded_at` — процесс и petgraph. Несколько `--config`: суммы сверху + массив `graphs` |
 
 Ответы — JSON (как CLI), лимит 50. На рёбрах (`blast_radius`, `route_to_data`, `neighbors`, `references`): `confidence` и `provenance.extractor` (имя extractor). `blast_radius` также отдаёт `advisory` и `partial: true` при обрезке. Не дублирует grep по тексту — только граф вызовов/импортов.
 

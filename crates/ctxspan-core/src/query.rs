@@ -111,6 +111,12 @@ pub struct StatsResponse {
   /// Per-graph stats when more than one graph is loaded.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub graphs: Option<Vec<GraphStats>>,
+  /// Unix seconds when this GraphSession / MultiGraph was first opened.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub serve_started_at: Option<i64>,
+  /// Unix seconds of the last petgraph rebuild in this process.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub memory_loaded_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -125,6 +131,10 @@ pub struct GraphStats {
   pub indexed_at: Option<i64>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub index_age_seconds: Option<u64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub serve_started_at: Option<i64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub memory_loaded_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -294,6 +304,8 @@ impl GraphQuery {
       indexed_at,
       index_age_seconds,
       graphs: None,
+      serve_started_at: None,
+      memory_loaded_at: None,
     })
   }
 

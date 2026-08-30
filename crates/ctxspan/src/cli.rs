@@ -188,27 +188,27 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
 }
 
 fn run_find(config_paths: &[PathBuf], name: &str) -> Result<()> {
-  let graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(config_paths)?;
   print_json(&graphs.find(name, DEFAULT_LIMIT, None)?)
 }
 
 fn run_callers(config_paths: &[PathBuf], name: &str) -> Result<()> {
-  let graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(config_paths)?;
   print_json(&graphs.callers(name, DEFAULT_LIMIT, None)?)
 }
 
 fn run_callees(config_paths: &[PathBuf], name: &str) -> Result<()> {
-  let graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(config_paths)?;
   print_json(&graphs.callees(name, DEFAULT_LIMIT, None)?)
 }
 
 fn run_references(config_paths: &[PathBuf], name: &str) -> Result<()> {
-  let graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(config_paths)?;
   print_json(&graphs.references(name, DEFAULT_LIMIT, None)?)
 }
 
 fn run_stats(config_paths: &[PathBuf]) -> Result<()> {
-  let graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(config_paths)?;
   print_json(&graphs.stats(None)?)
 }
 
@@ -221,7 +221,7 @@ fn run_neighbors(
   if depth > MAX_NEIGHBORS_DEPTH {
     bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
   }
-  let graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(config_paths)?;
   let kinds = if edge_kinds.is_empty() {
     None
   } else {
@@ -239,7 +239,7 @@ fn run_blast_radius(
   if depth > MAX_NEIGHBORS_DEPTH {
     bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
   }
-  let graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(config_paths)?;
   let kinds = if edge_kinds.is_empty() {
     None
   } else {
@@ -249,7 +249,7 @@ fn run_blast_radius(
 }
 
 fn run_env_usage(config_paths: &[PathBuf], name: &str) -> Result<()> {
-  let graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(config_paths)?;
   print_json(&graphs.env_usage(name, DEFAULT_LIMIT, None)?)
 }
 
@@ -262,7 +262,7 @@ fn run_route_to_data(
   if depth > MAX_NEIGHBORS_DEPTH {
     bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
   }
-  let graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(config_paths)?;
   let kinds = if edge_kinds.is_empty() {
     None
   } else {

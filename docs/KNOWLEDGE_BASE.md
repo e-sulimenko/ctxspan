@@ -415,6 +415,14 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 **Связано:** [V0.5.md](V0.5.md) #9, [USER_STORIES.md](USER_STORIES.md) US-6.
 
+### ADR-029: petgraph — кэш; SQLite — источник правды (v0.6 #2)
+
+**Решение:** `ctxspan serve` перед запросом сравнивает `MAX(file_hashes.indexed_at)` с значением на последней загрузке petgraph. Если отличается — новый sqlite-коннект + `MemoryGraph::from_store`. `serve_started_at` фиксируется при первом open процесса. Это **не** OQ-22 lazy load / snapshot: полный граф по-прежнему в памяти.
+
+**Почему:** `find`/`stats` уже читали SQLite live, а `blast_radius` / `route_to_data` / `neighbors` ходили по petgraph со старта `serve`. После `index` агент видел пустой обход, пока не Restart. SQLite остаётся источником правды; petgraph — кэш обхода.
+
+**Связано:** [V0.6.md](V0.6.md) #2, [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19), ADR-004, ADR-018.
+
 ## Ссылки
 
 - [Предыстория и ландшафт](BACKGROUND.md) · [Конкуренты](LANDSCAPE.md)

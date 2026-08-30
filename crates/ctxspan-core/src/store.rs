@@ -582,12 +582,7 @@ impl GraphStore {
       edges_by_kind.insert(kind, count as usize);
     }
 
-    let indexed_at: Option<i64> =
-      self
-        .conn
-        .query_row("SELECT MAX(indexed_at) FROM file_hashes", [], |row| {
-          row.get(0)
-        })?;
+    let indexed_at = self.max_indexed_at()?;
 
     Ok(GraphStats {
       total_nodes: self.node_count()?,
@@ -596,6 +591,17 @@ impl GraphStore {
       edges_by_kind,
       indexed_at,
     })
+  }
+
+  /// MAX(file_hashes.indexed_at), or None if the table is empty.
+  pub fn max_indexed_at(&self) -> Result<Option<i64>> {
+    let indexed_at: Option<i64> =
+      self
+        .conn
+        .query_row("SELECT MAX(indexed_at) FROM file_hashes", [], |row| {
+          row.get(0)
+        })?;
+    Ok(indexed_at)
   }
 }
 

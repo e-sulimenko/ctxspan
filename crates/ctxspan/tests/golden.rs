@@ -38,7 +38,9 @@ fn golden_rust_mini() {
     .assert()
     .success()
     .stdout(predicate::str::contains("\"indexed_at\":"))
-    .stdout(predicate::str::contains("\"index_age_seconds\":"));
+    .stdout(predicate::str::contains("\"index_age_seconds\":"))
+    .stdout(predicate::str::contains("\"serve_started_at\":"))
+    .stdout(predicate::str::contains("\"memory_loaded_at\":"));
 
   cargo_bin_cmd!("ctxspan")
     .current_dir(&work)

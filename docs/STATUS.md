@@ -11,6 +11,12 @@
 
 ## Сделано
 
+### v0.6 — задача #2
+
+- [x] `GraphSession::refresh_if_stale`: reopen sqlite + petgraph, если `MAX(file_hashes.indexed_at)` ≠ значение на загрузке; `serve_started_at` сохраняется
+- [x] MCP `with_graphs(&mut MultiGraph)`; `stats.serve_started_at` / `memory_loaded_at`; ADR-029
+- [x] E2E `serve_reloads_petgraph_after_index`; CONFIG: re-index без Restart, новый бинарь — Restart/Cmd+Q
+
 ### v0.1 (закрыта)
 
 Все критерии [V0.1.md](V0.1.md) выполнены. Сводка:
@@ -604,7 +610,7 @@ _Ничего._
 | # | Задача | Статус |
 |---|--------|--------|
 | 1 | V0.6.md + STATUS | ✅ |
-| 2 | serve reload petgraph + `serve_started_at` | |
+| 2 | serve reload petgraph + `serve_started_at` | ✅ |
 | 3 | coverage CLI/MCP (дыры HANDLES/READS/RESOLVES) | |
 | 4 | замер CALLS rust-mini / HANDLES fullstack | |
 | 5 | `route:` не затирать path | |
@@ -644,6 +650,7 @@ _Ничего._
 | Scope v0.4.1 | [V0.4.1.md](V0.4.1.md): unique `KafkaTopics.x`; `@InjectModel`; чеклист закрыт 2026-08-30 |
 | Scope v0.5 | [V0.5.md](V0.5.md) закрыта 2026-08-30: #2–#7 код; #8 spike без crate; #9 без кода |
 | Scope v0.6 | [V0.6.md](V0.6.md): P0 свежесть/coverage/замер/route path; P1 CH/Mongo/Apollo; не embeddings |
+| Serve petgraph reload | SQLite — источник правды; petgraph — кэш; reload если MAX(indexed_at) ≠ на загрузке. ADR-029. Не OQ-22 lazy |
 | ClickHouse | `ch_table`/`ch_column`/`ch_mv`, не `table:public.`; БД `default`; object-form client; sql-migrations skip MergeTree |
 | Fastify | `route:` + HANDLES как Express; `register` prefix; ident/anon skip |
 | OpenAPI-only | spike без crate: YAML→route без tsc возможен; dual `route:` с HTTP extractors |
@@ -678,19 +685,19 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.6 #1:** документ фазы [V0.6.md](V0.6.md) — P0 (serve reload, coverage, замер, route path) и P1 (CH/Mongo/Apollo). Следующий пункт: #2 свежесть petgraph. Новые тесты фазы — только E2E чёрный ящик.
+**v0.6 #2:** долгоживущий `serve` перечитывает petgraph, если `MAX(file_hashes.indexed_at)` изменился после `index`. `stats` additive: `serve_started_at` / `memory_loaded_at`. E2E `serve_reloads_petgraph_after_index`. Рестарт MCP нужен для **нового бинарника**, не для re-index. Следующий пункт: #3 coverage.
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
 | **Использован** | да |
-| **Этап** | план |
-| **Index** | graph-ai **2070 / 4071** (без нового index) |
-| **Tools** | `find` GraphSession |
-| **Оценка** | удовлетворительно |
-| **Улучшить** | find по имени типа находит struct+impl, не методы `open`/`stats` |
-| **Рекомендации** | `stats.serve_started_at` — цель #2 |
+| **Этап** | оба |
+| **Index** | graph-ai **2087 / 4121** |
+| **Tools** | `find` GraphSession, `stats` |
+| **Оценка** | частично |
+| **Улучшить** | живой MCP в этой сессии — старый бинарь до Restart; `memory_loaded_at` в карточке tools не видно, пока процесс не пересобран |
+| **Рекомендации** | `stats` пусть явно пишет, устарел ли petgraph относительно `indexed_at` (одно поле `memory_stale`), без сравнения двух unix timestamps агентом |
 
 ---
 
@@ -698,6 +705,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.6 #2: serve reload petgraph по indexed_at; stats.serve_started_at / memory_loaded_at |
 | 2026-08-30 | v0.6 открыта: P0/P1 продакшен-режим; #1 документ |
 | 2026-08-30 | План до продакшена: P0 свежесть serve + coverage + замер; P1 live CH/Mongo/Apollo; P2 не начинать |
 | 2026-08-30 | Оценка продакшен-готовности стека: пилот ~71 на Nest/React/PG/GQL/Express; CH/Mongo fixture |

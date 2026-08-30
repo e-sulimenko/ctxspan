@@ -73,6 +73,14 @@ impl MultiGraph {
     self.graphs.is_empty()
   }
 
+  /// Reopen each GraphSession whose SQLite `MAX(indexed_at)` changed.
+  pub fn refresh_if_stale(&mut self) -> Result<()> {
+    for (_, session) in &mut self.graphs {
+      session.refresh_if_stale()?;
+    }
+    Ok(())
+  }
+
   fn is_multi(&self) -> bool {
     self.graphs.len() > 1
   }
@@ -150,7 +158,8 @@ impl MultiGraph {
     Ok(MultiResolve::Ambiguous(candidates))
   }
 
-  pub fn find(&self, name: &str, limit: usize, root: Option<&str>) -> Result<FindResponse> {
+  pub fn find(&mut self, name: &str, limit: usize, root: Option<&str>) -> Result<FindResponse> {
+    self.refresh_if_stale()?;
     let mut matches = Vec::new();
     let mut partial = false;
     for (meta, session) in self.filtered(root) {
@@ -176,7 +185,13 @@ impl MultiGraph {
     })
   }
 
-  pub fn callers(&self, name: &str, limit: usize, root: Option<&str>) -> Result<CallersResponse> {
+  pub fn callers(
+    &mut self,
+    name: &str,
+    limit: usize,
+    root: Option<&str>,
+  ) -> Result<CallersResponse> {
+    self.refresh_if_stale()?;
     match self.resolve(name, root)? {
       MultiResolve::Unique(meta, session) => {
         let mut resp = session.callers(name, limit)?;
@@ -198,7 +213,13 @@ impl MultiGraph {
     }
   }
 
-  pub fn callees(&self, name: &str, limit: usize, root: Option<&str>) -> Result<CalleesResponse> {
+  pub fn callees(
+    &mut self,
+    name: &str,
+    limit: usize,
+    root: Option<&str>,
+  ) -> Result<CalleesResponse> {
+    self.refresh_if_stale()?;
     match self.resolve(name, root)? {
       MultiResolve::Unique(meta, session) => {
         let mut resp = session.callees(name, limit)?;
@@ -221,11 +242,12 @@ impl MultiGraph {
   }
 
   pub fn references(
-    &self,
+    &mut self,
     name: &str,
     limit: usize,
     root: Option<&str>,
   ) -> Result<ReferencesResponse> {
+    self.refresh_if_stale()?;
     match self.resolve(name, root)? {
       MultiResolve::Unique(meta, session) => {
         let mut resp = session.references(name, limit)?;
@@ -243,7 +265,8 @@ impl MultiGraph {
     }
   }
 
-  pub fn stats(&self, root: Option<&str>) -> Result<StatsResponse> {
+  pub fn stats(&mut self, root: Option<&str>) -> Result<StatsResponse> {
+    self.refresh_if_stale()?;
     let selected: Vec<(&GraphMeta, StatsResponse)> = self
       .filtered(root)
       .map(|(meta, session)| session.stats().map(|s| (meta, s)))
@@ -267,6 +290,8 @@ impl MultiGraph {
     let mut nodes = HashMap::new();
     let mut edges = HashMap::new();
     let mut indexed_ats = Vec::new();
+    let mut serve_started_ats = Vec::new();
+    let mut memory_loaded_ats = Vec::new();
     let mut graphs = Vec::with_capacity(selected.len());
 
     for (meta, s) in selected {
@@ -277,6 +302,12 @@ impl MultiGraph {
       if let Some(ts) = s.indexed_at {
         indexed_ats.push(ts);
       }
+      if let Some(ts) = s.serve_started_at {
+        serve_started_ats.push(ts);
+      }
+      if let Some(ts) = s.memory_loaded_at {
+        memory_loaded_ats.push(ts);
+      }
       graphs.push(GraphStats {
         root: Self::root_display(meta),
         config: Self::config_display(meta),
@@ -286,6 +317,8 @@ impl MultiGraph {
         edges: s.edges,
         indexed_at: s.indexed_at,
         index_age_seconds: s.index_age_seconds,
+        serve_started_at: s.serve_started_at,
+        memory_loaded_at: s.memory_loaded_at,
       });
     }
 
@@ -298,17 +331,20 @@ impl MultiGraph {
       indexed_at,
       index_age_seconds,
       graphs: Some(graphs),
+      serve_started_at: serve_started_ats.into_iter().min(),
+      memory_loaded_at: memory_loaded_ats.into_iter().max(),
     })
   }
 
   pub fn neighbors(
-    &self,
+    &mut self,
     name: &str,
     depth: usize,
     edge_kinds: Option<Vec<String>>,
     limit: usize,
     root: Option<&str>,
   ) -> Result<NeighborsResponse> {
+    self.refresh_if_stale()?;
     match self.resolve(name, root)? {
       MultiResolve::Unique(meta, session) => {
         let mut resp = session.neighbors(name, depth, edge_kinds, limit)?;
@@ -343,13 +379,14 @@ impl MultiGraph {
   }
 
   pub fn blast_radius(
-    &self,
+    &mut self,
     name: &str,
     depth: usize,
     edge_kinds: Option<Vec<String>>,
     limit: usize,
     root: Option<&str>,
   ) -> Result<BlastRadiusResponse> {
+    self.refresh_if_stale()?;
     match self.resolve(name, root)? {
       MultiResolve::Unique(meta, session) => {
         let mut resp = session.blast_radius(name, depth, edge_kinds, limit)?;
@@ -390,11 +427,12 @@ impl MultiGraph {
   }
 
   pub fn env_usage(
-    &self,
+    &mut self,
     name: &str,
     limit: usize,
     root: Option<&str>,
   ) -> Result<EnvUsageResponse> {
+    self.refresh_if_stale()?;
     match self.resolve(name, root)? {
       MultiResolve::Unique(meta, session) => {
         let mut resp = session.env_usage(name, limit)?;
@@ -424,13 +462,14 @@ impl MultiGraph {
   }
 
   pub fn route_to_data(
-    &self,
+    &mut self,
     name: &str,
     depth: usize,
     edge_kinds: Option<Vec<String>>,
     limit: usize,
     root: Option<&str>,
   ) -> Result<RouteToDataResponse> {
+    self.refresh_if_stale()?;
     match self.resolve(name, root)? {
       MultiResolve::Unique(meta, session) => {
         let mut resp = session.route_to_data(name, depth, edge_kinds, limit)?;
@@ -504,6 +543,8 @@ fn empty_stats() -> StatsResponse {
     indexed_at: None,
     index_age_seconds: None,
     graphs: None,
+    serve_started_at: None,
+    memory_loaded_at: None,
   }
 }
 
@@ -585,7 +626,7 @@ mod tests {
     let config_a = write_graph(&repo_a, vec![fn_node("fn:a::ping", "ping")]);
     let config_b = write_graph(&repo_b, vec![fn_node("fn:b::ping", "ping")]);
 
-    let graphs = MultiGraph::open(&[config_a, config_b]).unwrap();
+    let mut graphs = MultiGraph::open(&[config_a, config_b]).unwrap();
     assert_eq!(graphs.len(), 2);
 
     let found = graphs.find("ping", DEFAULT_LIMIT, None).unwrap();
@@ -618,7 +659,7 @@ mod tests {
   fn single_graph_json_omits_root_and_graphs() {
     let repo = unique_tmp("single");
     let config = write_graph(&repo, vec![fn_node("fn:solo::ping", "ping")]);
-    let graphs = MultiGraph::open(&[config]).unwrap();
+    let mut graphs = MultiGraph::open(&[config]).unwrap();
 
     let found = graphs.find("ping", DEFAULT_LIMIT, None).unwrap();
     assert_eq!(found.matches.len(), 1);
@@ -641,7 +682,7 @@ mod tests {
     let config_a = write_graph(&repo_a, vec![fn_node("fn:demo::ping", "ping")]);
     let config_b = write_graph(&repo_b, vec![fn_node("fn:demo::ping", "ping")]);
 
-    let graphs = MultiGraph::open(&[config_a, config_b]).unwrap();
+    let mut graphs = MultiGraph::open(&[config_a, config_b]).unwrap();
     let callers = graphs.callers("ping", DEFAULT_LIMIT, None).unwrap();
     assert!(callers.symbol.partial);
     assert_eq!(callers.symbol.candidates.len(), 2);
