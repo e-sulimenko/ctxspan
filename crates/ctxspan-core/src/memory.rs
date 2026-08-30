@@ -122,7 +122,7 @@ impl MemoryGraph {
   }
 
   /// Incoming-only BFS toward dependents
-  /// (READS/WRITES/CALLS/HANDLES/RENDERS/USES_HOOK/RESOLVES by default).
+  /// (READS/WRITES/CALLS/HANDLES/RENDERS/USES_HOOK/RESOLVES/PUBLISHES/CONSUMES by default).
   pub fn blast_radius(
     &self,
     start_id: &str,
@@ -141,8 +141,10 @@ impl MemoryGraph {
     )
   }
 
-  /// Outgoing-only BFS from a route or GraphQL operation
-  /// (HANDLES/RESOLVES/CALLS/READS/WRITES by default).
+  /// Outgoing BFS from a route or GraphQL operation (HANDLES/RESOLVES/CALLS/
+  /// READS/WRITES/PUBLISHES/CONSUMES by default), merged with an incoming-only
+  /// CALLS walk (UI component/hook/fn → route or gql). Incoming pass is
+  /// CALLS-only — not HANDLES/READS/WRITES/RENDERS.
   pub fn route_to_data(
     &self,
     start_id: &str,
@@ -152,13 +154,22 @@ impl MemoryGraph {
   ) -> Result<NeighborsSubgraph> {
     let default_kinds: HashSet<String> = default_route_to_data_kinds().into_iter().collect();
     let kinds = edge_kinds.unwrap_or(&default_kinds);
-    self.walk(
+    let outgoing = self.walk(
       start_id,
       depth,
       Some(kinds),
       node_limit,
       &[Direction::Outgoing],
-    )
+    )?;
+    let incoming_kinds: HashSet<String> = ["CALLS".to_owned()].into_iter().collect();
+    let incoming = self.walk(
+      start_id,
+      depth,
+      Some(&incoming_kinds),
+      node_limit,
+      &[Direction::Incoming],
+    )?;
+    Ok(merge_subgraphs(outgoing, incoming))
   }
 
   fn walk(
@@ -264,6 +275,37 @@ impl MemoryGraph {
   }
 }
 
+fn merge_subgraphs(a: NeighborsSubgraph, b: NeighborsSubgraph) -> NeighborsSubgraph {
+  let mut seen_ids: HashSet<String> = a.nodes.iter().map(|n| n.id.clone()).collect();
+  let mut nodes = a.nodes;
+  for node in b.nodes {
+    if seen_ids.insert(node.id.clone()) {
+      nodes.push(node);
+    }
+  }
+  nodes.sort_by(|x, y| x.id.cmp(&y.id));
+
+  let mut seen_edges: HashSet<(String, String, String)> = a
+    .edges
+    .iter()
+    .map(|e| (e.src.clone(), e.dst.clone(), e.kind.clone()))
+    .collect();
+  let mut edges = a.edges;
+  for edge in b.edges {
+    let key = (edge.src.clone(), edge.dst.clone(), edge.kind.clone());
+    if seen_edges.insert(key) {
+      edges.push(edge);
+    }
+  }
+  edges.sort_by(|x, y| (&x.src, &x.dst, &x.kind).cmp(&(&y.src, &y.dst, &y.kind)));
+
+  NeighborsSubgraph {
+    nodes,
+    edges,
+    partial: a.partial || b.partial,
+  }
+}
+
 fn edge_kind_allowed(kind: &str, edge_kinds: Option<&HashSet<String>>) -> bool {
   match edge_kinds {
     Some(allowed) => allowed.contains(kind),
@@ -303,6 +345,8 @@ pub fn default_blast_radius_kinds() -> Vec<String> {
     "RENDERS".to_owned(),
     "USES_HOOK".to_owned(),
     "RESOLVES".to_owned(),
+    "PUBLISHES".to_owned(),
+    "CONSUMES".to_owned(),
   ]
 }
 
@@ -319,6 +363,8 @@ pub fn default_route_to_data_kinds() -> Vec<String> {
     "CALLS".to_owned(),
     "READS".to_owned(),
     "WRITES".to_owned(),
+    "PUBLISHES".to_owned(),
+    "CONSUMES".to_owned(),
   ]
 }
 
@@ -467,6 +513,11 @@ mod tests {
         node("column:public.users.email", "column", "email"),
         node("fn:demo::save_user", "fn", "save_user"),
         node("route:POST /api/users", "route", "POST /api/users"),
+        node(
+          "component:src/RegisterForm.tsx#RegisterForm",
+          "component",
+          "RegisterForm",
+        ),
         node("table:public.users", "table", "users"),
         node("mod:demo", "mod", "demo"),
       ],
@@ -488,6 +539,12 @@ mod tests {
           "fn:demo::save_user",
           "HANDLES",
           0.9,
+        ),
+        Edge::new(
+          "component:src/RegisterForm.tsx#RegisterForm",
+          "route:POST /api/users",
+          "CALLS",
+          0.7,
         ),
         Edge::new(
           "table:public.users",
@@ -556,6 +613,26 @@ mod tests {
     assert!(ids.contains("fn:demo::save_user"));
     assert!(ids.contains("column:public.users.user_id"));
     assert!(ids.contains("column:public.users.email"));
+    assert!(!ids.contains("table:public.users"));
+    assert!(!ids.contains("mod:demo"));
+    assert!(!result.partial);
+  }
+
+  #[test]
+  fn route_to_data_includes_incoming_calls_from_component() {
+    let graph = impact_graph();
+    let result = graph
+      .route_to_data("route:POST /api/users", 2, None, 50)
+      .unwrap();
+    let ids: HashSet<_> = result.nodes.iter().map(|n| n.id.as_str()).collect();
+    assert!(ids.contains("component:src/RegisterForm.tsx#RegisterForm"));
+    assert!(ids.contains("fn:demo::save_user"));
+    assert!(ids.contains("column:public.users.user_id"));
+    assert!(result.edges.iter().any(|e| {
+      e.src == "component:src/RegisterForm.tsx#RegisterForm"
+        && e.dst == "route:POST /api/users"
+        && e.kind == "CALLS"
+    }));
     assert!(!ids.contains("table:public.users"));
     assert!(!ids.contains("mod:demo"));
     assert!(!result.partial);

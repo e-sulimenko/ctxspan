@@ -64,6 +64,9 @@ fn route_to_data_fullstack_express_post_users() {
     .stdout(predicate::str::contains("fn:src/users.ts#createUser"))
     .stdout(predicate::str::contains("route:POST /api/users"))
     .stdout(predicate::str::contains("column:public.users.user_id"))
+    .stdout(predicate::str::contains(
+      "component:src/RegisterForm.tsx#RegisterForm",
+    ))
     .stdout(predicate::str::contains("\"extractor\""))
     .stdout(predicate::str::contains("express-routes"));
 
