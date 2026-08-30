@@ -5,6 +5,7 @@ pub mod graph;
 pub mod hash;
 pub mod indexer;
 pub mod memory;
+pub mod multi;
 pub mod query;
 pub mod session;
 pub mod store;
@@ -18,6 +19,7 @@ pub use memory::{
   MemoryGraph, DEFAULT_BLAST_RADIUS_DEPTH, DEFAULT_NEIGHBORS_DEPTH, DEFAULT_ROUTE_TO_DATA_DEPTH,
   MAX_NEIGHBORS_DEPTH,
 };
+pub use multi::{GraphMeta, MultiGraph};
 pub use query::{GraphQuery, DEFAULT_LIMIT};
 pub use session::GraphSession;
 pub use store::GraphStore;

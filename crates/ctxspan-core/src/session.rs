@@ -6,8 +6,9 @@ use crate::memory::MemoryGraph;
 use crate::query::{
   blast_radius_with_memory, neighbors_with_memory, route_to_data_with_memory, BlastRadiusResponse,
   CalleesResponse, CallersResponse, EnvUsageResponse, FindResponse, GraphQuery, NeighborsResponse,
-  ReferencesResponse, RouteToDataResponse, StatsResponse,
+  ReferencesResponse, ResolveResult, RouteToDataResponse, StatsResponse,
 };
+use crate::store::GraphStore;
 
 pub struct GraphSession {
   query: GraphQuery,
@@ -19,6 +20,14 @@ impl GraphSession {
     let query = GraphQuery::open(graph_db_path)?;
     let memory = MemoryGraph::from_store(query.store())?;
     Ok(Self { query, memory })
+  }
+
+  pub(crate) fn store(&self) -> &GraphStore {
+    self.query.store()
+  }
+
+  pub(crate) fn resolve(&self, name: &str) -> Result<ResolveResult> {
+    self.query.resolve(name)
   }
 
   pub fn find(&self, name: &str, limit: usize) -> Result<FindResponse> {

@@ -33,6 +33,9 @@ pub struct NodeRef {
   /// `"method"` (`Type.method`) or `"free"`; set on `find` matches with `kind == "fn"` only.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub fn_role: Option<String>,
+  /// Absolute repo root; set when more than one graph is loaded.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub root: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -105,6 +108,23 @@ pub struct StatsResponse {
   /// `now − indexed_at` in seconds; omitted if no hashes.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub index_age_seconds: Option<u64>,
+  /// Per-graph stats when more than one graph is loaded.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub graphs: Option<Vec<GraphStats>>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct GraphStats {
+  pub root: String,
+  pub config: String,
+  pub total_nodes: usize,
+  pub total_edges: usize,
+  pub nodes: std::collections::HashMap<String, usize>,
+  pub edges: std::collections::HashMap<String, usize>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub indexed_at: Option<i64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub index_age_seconds: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -164,7 +184,7 @@ pub struct RouteToDataResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum ResolveResult {
+pub(crate) enum ResolveResult {
   Unique(String),
   Ambiguous(Vec<Node>),
   NotFound,
@@ -185,6 +205,10 @@ impl GraphQuery {
 
   pub fn store(&self) -> &GraphStore {
     &self.store
+  }
+
+  pub(crate) fn resolve(&self, name: &str) -> Result<ResolveResult> {
+    resolve_symbol(&self.store, name)
   }
 
   pub fn find(&self, name: &str, limit: usize) -> Result<FindResponse> {
@@ -269,6 +293,7 @@ impl GraphQuery {
       edges: stats.edges_by_kind,
       indexed_at,
       index_age_seconds,
+      graphs: None,
     })
   }
 
@@ -509,7 +534,7 @@ fn symbol_response(name: &str, resolved: &ResolveResult) -> SymbolResponse {
   }
 }
 
-fn node_ref(node: Node) -> NodeRef {
+pub(crate) fn node_ref(node: Node) -> NodeRef {
   NodeRef {
     id: node.id,
     kind: node.kind,
@@ -517,6 +542,7 @@ fn node_ref(node: Node) -> NodeRef {
     path: node.path,
     confidence: None,
     fn_role: None,
+    root: None,
   }
 }
 
@@ -529,6 +555,7 @@ fn find_node_ref(node: Node) -> NodeRef {
     path: node.path,
     confidence: None,
     fn_role,
+    root: None,
   }
 }
 
@@ -540,6 +567,7 @@ fn call_node_ref(node: Node, confidence: f32) -> NodeRef {
     path: node.path,
     confidence: Some(confidence),
     fn_role: None,
+    root: None,
   }
 }
 
@@ -887,6 +915,7 @@ mod tests {
     let json = serde_json::to_value(&stats).unwrap();
     assert!(json.get("indexed_at").is_none());
     assert!(json.get("index_age_seconds").is_none());
+    assert!(json.get("graphs").is_none());
 
     let _ = fs::remove_file(path);
   }
@@ -1185,6 +1214,87 @@ mod tests {
       .edges
       .iter()
       .all(|e| { e.provenance.as_ref().map(|p| p.extractor.as_str()) == Some("test") }));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn route_to_data_includes_incoming_calls() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "route:POST /api/users".to_owned(),
+              kind: "route".to_owned(),
+              name: Some("POST /api/users".to_owned()),
+              path: Some("src/app.ts".to_owned()),
+            },
+            Node {
+              id: "fn:src/users.ts#createUser".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("createUser".to_owned()),
+              path: Some("src/users.ts".to_owned()),
+            },
+            Node {
+              id: "column:public.users.user_id".to_owned(),
+              kind: "column".to_owned(),
+              name: Some("user_id".to_owned()),
+              path: None,
+            },
+            Node {
+              id: "component:src/RegisterForm.tsx#RegisterForm".to_owned(),
+              kind: "component".to_owned(),
+              name: Some("RegisterForm".to_owned()),
+              path: Some("src/RegisterForm.tsx".to_owned()),
+            },
+          ],
+          edges: vec![
+            Edge::new(
+              "route:POST /api/users",
+              "fn:src/users.ts#createUser",
+              "HANDLES",
+              0.9,
+            ),
+            Edge::new(
+              "fn:src/users.ts#createUser",
+              "column:public.users.user_id",
+              "WRITES",
+              0.85,
+            ),
+            Edge::new(
+              "component:src/RegisterForm.tsx#RegisterForm",
+              "route:POST /api/users",
+              "CALLS",
+              0.7,
+            ),
+          ],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .route_to_data("POST /api/users", 2, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert_eq!(result.origin.as_deref(), Some("route:POST /api/users"));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "component:src/RegisterForm.tsx#RegisterForm"));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:src/users.ts#createUser"));
+    assert!(result.edges.iter().any(|e| {
+      e.src == "component:src/RegisterForm.tsx#RegisterForm"
+        && e.dst == "route:POST /api/users"
+        && e.kind == "CALLS"
+    }));
 
     let _ = fs::remove_file(path);
   }

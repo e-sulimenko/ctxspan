@@ -5,7 +5,7 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use ctxspan_config::{default_config_path, Config, CTXSPAN_DIR};
 use ctxspan_core::{
-  indexer, GoldenGraph, GraphQuery, GraphStore, IndexOptions, DEFAULT_BLAST_RADIUS_DEPTH,
+  indexer, GoldenGraph, GraphStore, IndexOptions, MultiGraph, DEFAULT_BLAST_RADIUS_DEPTH,
   DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, DEFAULT_ROUTE_TO_DATA_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
 use ctxspan_extract_env::EnvVarsExtractor;
@@ -25,9 +25,9 @@ use ctxspan_extract_ts::{HttpClientExtractor, TypeScriptExtractor};
   about = "Graph knowledge base for code and systems (MCP)"
 )]
 pub struct Cli {
-  /// Path to config (default: .ctxspan/ctxspan.yaml in current repo)
-  #[arg(long, global = true)]
-  pub config: Option<PathBuf>,
+  /// Path to config (repeatable; default: .ctxspan/ctxspan.yaml in current repo)
+  #[arg(long, global = true, action = clap::ArgAction::Append)]
+  pub config: Vec<PathBuf>,
 
   #[command(subcommand)]
   pub command: Command,
@@ -79,19 +79,19 @@ pub enum Command {
     /// Traversal depth in hops (default 3, max 5)
     #[arg(long, default_value_t = DEFAULT_BLAST_RADIUS_DEPTH)]
     depth: usize,
-    /// Edge kind filter (repeatable; default: READS, WRITES, CALLS, HANDLES, RENDERS, USES_HOOK, RESOLVES)
+    /// Edge kind filter (repeatable; default: READS, WRITES, CALLS, HANDLES, RENDERS, USES_HOOK, RESOLVES, PUBLISHES, CONSUMES)
     #[arg(long = "edge-kind")]
     edge_kinds: Vec<String>,
   },
   /// Code that READS an env var (names only, never values)
   EnvUsage { name: String },
-  /// Outgoing subgraph from an HTTP route or GraphQL operation to handlers and data
+  /// Outgoing HANDLES → data plus incoming CALLS (UI component/hook/fn → route or gql)
   RouteToData {
     name: String,
     /// Traversal depth in hops (default 3, max 5)
     #[arg(long, default_value_t = DEFAULT_ROUTE_TO_DATA_DEPTH)]
     depth: usize,
-    /// Edge kind filter (repeatable; default: HANDLES, RESOLVES, CALLS, READS, WRITES)
+    /// Edge kind filter (repeatable; default: HANDLES, RESOLVES, CALLS, READS, WRITES, PUBLISHES, CONSUMES)
     #[arg(long = "edge-kind")]
     edge_kinds: Vec<String>,
   },
@@ -101,65 +101,77 @@ pub enum Command {
   Check { file: PathBuf },
 }
 
-fn resolve_config_path(explicit: Option<PathBuf>, cwd: &PathBuf) -> PathBuf {
-  explicit.unwrap_or_else(|| default_config_path(cwd))
+fn resolve_config_paths(explicit: &[PathBuf], cwd: &Path) -> Vec<PathBuf> {
+  if explicit.is_empty() {
+    vec![default_config_path(cwd)]
+  } else {
+    explicit.to_vec()
+  }
+}
+
+fn require_single_config<'a>(paths: &'a [PathBuf], command: &str) -> Result<&'a PathBuf> {
+  if paths.len() > 1 {
+    bail!(
+      "{command} accepts one --config (one repository); got {} configs",
+      paths.len()
+    );
+  }
+  Ok(&paths[0])
 }
 
 pub fn run() -> Result<()> {
   let cli = Cli::parse();
   let cwd = std::env::current_dir()?;
+  let config_paths = resolve_config_paths(&cli.config, &cwd);
 
   match &cli.command {
     Command::Init { path, force } => {
+      if cli.config.len() > 1 {
+        bail!(
+          "init accepts one --config (creates a single repo); got {} configs",
+          cli.config.len()
+        );
+      }
       let config_path = Config::init_at(path, *force)?;
       println!("Created {CTXSPAN_DIR}/ (config: {})", config_path.display());
       println!("Next: ctxspan index");
       Ok(())
     }
-    other => {
-      let config_path = resolve_config_path(cli.config.clone(), &cwd);
-
-      match other {
-        Command::Index { path, force } => run_index(&config_path, path, *force),
-        Command::Find { name } => run_find(&config_path, name),
-        Command::Callers { name } => run_callers(&config_path, name),
-        Command::Callees { name } => run_callees(&config_path, name),
-        Command::References { name } => run_references(&config_path, name),
-        Command::Stats => run_stats(&config_path),
-        Command::Neighbors {
-          name,
-          depth,
-          edge_kinds,
-        } => run_neighbors(&config_path, name, *depth, edge_kinds),
-        Command::BlastRadius {
-          name,
-          depth,
-          edge_kinds,
-        } => run_blast_radius(&config_path, name, *depth, edge_kinds),
-        Command::EnvUsage { name } => run_env_usage(&config_path, name),
-        Command::RouteToData {
-          name,
-          depth,
-          edge_kinds,
-        } => run_route_to_data(&config_path, name, *depth, edge_kinds),
-        Command::Serve => ctxspan_mcp::serve(&config_path),
-        Command::Check { file } => run_check(&config_path, file),
-        Command::Init { .. } => unreachable!(),
-      }
+    Command::Index { path, force } => {
+      let config_path = require_single_config(&config_paths, "index")?;
+      run_index(config_path, path, *force)
     }
+    Command::Check { file } => {
+      let config_path = require_single_config(&config_paths, "check")?;
+      run_check(config_path, file)
+    }
+    Command::Find { name } => run_find(&config_paths, name),
+    Command::Callers { name } => run_callers(&config_paths, name),
+    Command::Callees { name } => run_callees(&config_paths, name),
+    Command::References { name } => run_references(&config_paths, name),
+    Command::Stats => run_stats(&config_paths),
+    Command::Neighbors {
+      name,
+      depth,
+      edge_kinds,
+    } => run_neighbors(&config_paths, name, *depth, edge_kinds),
+    Command::BlastRadius {
+      name,
+      depth,
+      edge_kinds,
+    } => run_blast_radius(&config_paths, name, *depth, edge_kinds),
+    Command::EnvUsage { name } => run_env_usage(&config_paths, name),
+    Command::RouteToData {
+      name,
+      depth,
+      edge_kinds,
+    } => run_route_to_data(&config_paths, name, *depth, edge_kinds),
+    Command::Serve => ctxspan_mcp::serve(&config_paths),
   }
 }
 
-fn open_graph(config_path: &Path) -> Result<GraphQuery> {
-  if !config_path.exists() {
-    bail!(
-      "config not found at {}; run `ctxspan init` first",
-      config_path.display()
-    );
-  }
-  let config = Config::load(config_path)?;
-  let graph_path = config.graph_db_path(config_path);
-  GraphQuery::open(&graph_path)
+fn open_graphs(config_paths: &[PathBuf]) -> Result<MultiGraph> {
+  MultiGraph::open(config_paths)
 }
 
 fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
@@ -167,33 +179,33 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
   Ok(())
 }
 
-fn run_find(config_path: &Path, name: &str) -> Result<()> {
-  let query = open_graph(config_path)?;
-  print_json(&query.find(name, DEFAULT_LIMIT)?)
+fn run_find(config_paths: &[PathBuf], name: &str) -> Result<()> {
+  let graphs = open_graphs(config_paths)?;
+  print_json(&graphs.find(name, DEFAULT_LIMIT, None)?)
 }
 
-fn run_callers(config_path: &Path, name: &str) -> Result<()> {
-  let query = open_graph(config_path)?;
-  print_json(&query.callers(name, DEFAULT_LIMIT)?)
+fn run_callers(config_paths: &[PathBuf], name: &str) -> Result<()> {
+  let graphs = open_graphs(config_paths)?;
+  print_json(&graphs.callers(name, DEFAULT_LIMIT, None)?)
 }
 
-fn run_callees(config_path: &Path, name: &str) -> Result<()> {
-  let query = open_graph(config_path)?;
-  print_json(&query.callees(name, DEFAULT_LIMIT)?)
+fn run_callees(config_paths: &[PathBuf], name: &str) -> Result<()> {
+  let graphs = open_graphs(config_paths)?;
+  print_json(&graphs.callees(name, DEFAULT_LIMIT, None)?)
 }
 
-fn run_references(config_path: &Path, name: &str) -> Result<()> {
-  let query = open_graph(config_path)?;
-  print_json(&query.references(name, DEFAULT_LIMIT)?)
+fn run_references(config_paths: &[PathBuf], name: &str) -> Result<()> {
+  let graphs = open_graphs(config_paths)?;
+  print_json(&graphs.references(name, DEFAULT_LIMIT, None)?)
 }
 
-fn run_stats(config_path: &Path) -> Result<()> {
-  let query = open_graph(config_path)?;
-  print_json(&query.stats()?)
+fn run_stats(config_paths: &[PathBuf]) -> Result<()> {
+  let graphs = open_graphs(config_paths)?;
+  print_json(&graphs.stats(None)?)
 }
 
 fn run_neighbors(
-  config_path: &Path,
+  config_paths: &[PathBuf],
   name: &str,
   depth: usize,
   edge_kinds: &[String],
@@ -201,17 +213,17 @@ fn run_neighbors(
   if depth > MAX_NEIGHBORS_DEPTH {
     bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
   }
-  let query = open_graph(config_path)?;
+  let graphs = open_graphs(config_paths)?;
   let kinds = if edge_kinds.is_empty() {
     None
   } else {
     Some(edge_kinds.to_vec())
   };
-  print_json(&query.neighbors(name, depth, kinds, DEFAULT_LIMIT)?)
+  print_json(&graphs.neighbors(name, depth, kinds, DEFAULT_LIMIT, None)?)
 }
 
 fn run_blast_radius(
-  config_path: &Path,
+  config_paths: &[PathBuf],
   name: &str,
   depth: usize,
   edge_kinds: &[String],
@@ -219,22 +231,22 @@ fn run_blast_radius(
   if depth > MAX_NEIGHBORS_DEPTH {
     bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
   }
-  let query = open_graph(config_path)?;
+  let graphs = open_graphs(config_paths)?;
   let kinds = if edge_kinds.is_empty() {
     None
   } else {
     Some(edge_kinds.to_vec())
   };
-  print_json(&query.blast_radius(name, depth, kinds, DEFAULT_LIMIT)?)
+  print_json(&graphs.blast_radius(name, depth, kinds, DEFAULT_LIMIT, None)?)
 }
 
-fn run_env_usage(config_path: &Path, name: &str) -> Result<()> {
-  let query = open_graph(config_path)?;
-  print_json(&query.env_usage(name, DEFAULT_LIMIT)?)
+fn run_env_usage(config_paths: &[PathBuf], name: &str) -> Result<()> {
+  let graphs = open_graphs(config_paths)?;
+  print_json(&graphs.env_usage(name, DEFAULT_LIMIT, None)?)
 }
 
 fn run_route_to_data(
-  config_path: &Path,
+  config_paths: &[PathBuf],
   name: &str,
   depth: usize,
   edge_kinds: &[String],
@@ -242,13 +254,13 @@ fn run_route_to_data(
   if depth > MAX_NEIGHBORS_DEPTH {
     bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
   }
-  let query = open_graph(config_path)?;
+  let graphs = open_graphs(config_paths)?;
   let kinds = if edge_kinds.is_empty() {
     None
   } else {
     Some(edge_kinds.to_vec())
   };
-  print_json(&query.route_to_data(name, depth, kinds, DEFAULT_LIMIT)?)
+  print_json(&graphs.route_to_data(name, depth, kinds, DEFAULT_LIMIT, None)?)
 }
 
 fn run_check(config_path: &Path, golden_path: &Path) -> Result<()> {

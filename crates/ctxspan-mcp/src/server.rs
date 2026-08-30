@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::Result;
 use ctxspan_core::{
-  GraphSession, DEFAULT_BLAST_RADIUS_DEPTH, DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH,
+  MultiGraph, DEFAULT_BLAST_RADIUS_DEPTH, DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH,
   DEFAULT_ROUTE_TO_DATA_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
 use rmcp::{
@@ -12,22 +12,22 @@ use rmcp::{
 
 #[derive(Clone)]
 pub struct CtxspanServer {
-  session: Arc<Mutex<GraphSession>>,
+  graphs: Arc<Mutex<MultiGraph>>,
 }
 
 impl CtxspanServer {
-  pub fn new(session: GraphSession) -> Self {
+  pub fn new(graphs: MultiGraph) -> Self {
     Self {
-      session: Arc::new(Mutex::new(session)),
+      graphs: Arc::new(Mutex::new(graphs)),
     }
   }
 
-  fn with_session<T>(&self, f: impl FnOnce(&GraphSession) -> Result<T>) -> Result<T, String> {
-    let session = self
-      .session
+  fn with_graphs<T>(&self, f: impl FnOnce(&MultiGraph) -> Result<T>) -> Result<T, String> {
+    let graphs = self
+      .graphs
       .lock()
       .map_err(|_| "graph session lock poisoned".to_owned())?;
-    f(&session).map_err(|e| e.to_string())
+    f(&graphs).map_err(|e| e.to_string())
   }
 }
 
@@ -35,6 +35,11 @@ impl CtxspanServer {
 struct NameParams {
   #[schemars(description = "Symbol name or node id")]
   name: String,
+  #[serde(default)]
+  #[schemars(
+    description = "Optional repo root filter (substring or exact path). Narrows which graph.db to search when several --config are loaded."
+  )]
+  root: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -47,6 +52,11 @@ struct NeighborsParams {
   #[serde(default)]
   #[schemars(description = "Edge kind filter (default: all except DEFINES)")]
   edge_kinds: Option<Vec<String>>,
+  #[serde(default)]
+  #[schemars(
+    description = "Optional repo root filter (substring or exact path). Narrows which graph.db to search when several --config are loaded."
+  )]
+  root: Option<String>,
 }
 
 fn default_neighbors_depth() -> usize {
@@ -62,9 +72,14 @@ struct BlastRadiusParams {
   depth: usize,
   #[serde(default)]
   #[schemars(
-    description = "Edge kind filter (default: READS, WRITES, CALLS, HANDLES, RENDERS, USES_HOOK, RESOLVES)"
+    description = "Edge kind filter (default: READS, WRITES, CALLS, HANDLES, RENDERS, USES_HOOK, RESOLVES, PUBLISHES, CONSUMES)"
   )]
   edge_kinds: Option<Vec<String>>,
+  #[serde(default)]
+  #[schemars(
+    description = "Optional repo root filter (substring or exact path). Narrows which graph.db to search when several --config are loaded."
+  )]
+  root: Option<String>,
 }
 
 fn default_blast_radius_depth() -> usize {
@@ -77,6 +92,11 @@ struct EnvUsageParams {
     description = "Env var name or node id (e.g. JWT_SECRET, env:JWT_SECRET). Names only — never values."
   )]
   name: String,
+  #[serde(default)]
+  #[schemars(
+    description = "Optional repo root filter (substring or exact path). Narrows which graph.db to search when several --config are loaded."
+  )]
+  root: Option<String>,
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -89,70 +109,86 @@ struct RouteToDataParams {
   #[schemars(description = "Traversal depth in hops (default 3, max 5)")]
   depth: usize,
   #[serde(default)]
-  #[schemars(description = "Edge kind filter (default: HANDLES, RESOLVES, CALLS, READS, WRITES)")]
+  #[schemars(
+    description = "Edge kind filter (default: HANDLES, RESOLVES, CALLS, READS, WRITES, PUBLISHES, CONSUMES)"
+  )]
   edge_kinds: Option<Vec<String>>,
+  #[serde(default)]
+  #[schemars(
+    description = "Optional repo root filter (substring or exact path). Narrows which graph.db to search when several --config are loaded."
+  )]
+  root: Option<String>,
 }
 
 fn default_route_to_data_depth() -> usize {
   DEFAULT_ROUTE_TO_DATA_DEPTH
 }
 
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+struct StatsParams {
+  #[serde(default)]
+  #[schemars(
+    description = "Optional repo root filter (substring or exact path). Narrows which graph.db to report when several --config are loaded."
+  )]
+  root: Option<String>,
+}
+
 #[tool_router]
 impl CtxspanServer {
   #[tool(
-    description = "Find symbols by short name or node id (`fn:crate::foo`, `fn:file#Name`, `component:…#Name`). Short name can match both a Type.method and a free fn; use `fn_role` (`method` | `free`) to tell them apart. Use before callers/callees when the exact id is unknown."
+    description = "Find symbols by short name or node id (`fn:crate::foo`, `fn:file#Name`, `component:…#Name`). Short name can match both a Type.method and a free fn; use `fn_role` (`method` | `free`) to tell them apart. With several --config, matches include `root`; optional `root` param filters graphs. Use before callers/callees when the exact id is unknown."
   )]
   fn find(
     &self,
-    Parameters(NameParams { name }): Parameters<NameParams>,
+    Parameters(NameParams { name, root }): Parameters<NameParams>,
   ) -> Result<String, String> {
-    self.with_session(|session| {
-      let response = session.find(&name, DEFAULT_LIMIT)?;
+    self.with_graphs(|graphs| {
+      let response = graphs.find(&name, DEFAULT_LIMIT, root.as_deref())?;
       Ok(serde_json::to_string(&response)?)
     })
   }
 
   #[tool(
-    description = "List functions that CALL this symbol. Each caller includes `confidence` from the CALLS edge. Prefer over text search for call-graph questions (who depends on X?)."
+    description = "List functions that CALL this symbol. Each caller includes `confidence` from the CALLS edge. Prefer over text search for call-graph questions (who depends on X?). Optional `root` filters which graph when several --config are loaded."
   )]
   fn callers(
     &self,
-    Parameters(NameParams { name }): Parameters<NameParams>,
+    Parameters(NameParams { name, root }): Parameters<NameParams>,
   ) -> Result<String, String> {
-    self.with_session(|session| {
-      let response = session.callers(&name, DEFAULT_LIMIT)?;
+    self.with_graphs(|graphs| {
+      let response = graphs.callers(&name, DEFAULT_LIMIT, root.as_deref())?;
       Ok(serde_json::to_string(&response)?)
     })
   }
 
   #[tool(
-    description = "List functions this symbol CALLS. Each callee includes `confidence` from the CALLS edge. Use to understand what a function does without reading the whole body."
+    description = "List functions this symbol CALLS. Each callee includes `confidence` from the CALLS edge. Use to understand what a function does without reading the whole body. Optional `root` filters which graph when several --config are loaded."
   )]
   fn callees(
     &self,
-    Parameters(NameParams { name }): Parameters<NameParams>,
+    Parameters(NameParams { name, root }): Parameters<NameParams>,
   ) -> Result<String, String> {
-    self.with_session(|session| {
-      let response = session.callees(&name, DEFAULT_LIMIT)?;
+    self.with_graphs(|graphs| {
+      let response = graphs.callees(&name, DEFAULT_LIMIT, root.as_deref())?;
       Ok(serde_json::to_string(&response)?)
     })
   }
 
   #[tool(
-    description = "List incident edges to/from a symbol (except DEFINES). Use for broader usage than CALLS alone."
+    description = "List incident edges to/from a symbol (except DEFINES). Use for broader usage than CALLS alone. Optional `root` filters which graph when several --config are loaded."
   )]
   fn references(
     &self,
-    Parameters(NameParams { name }): Parameters<NameParams>,
+    Parameters(NameParams { name, root }): Parameters<NameParams>,
   ) -> Result<String, String> {
-    self.with_session(|session| {
-      let response = session.references(&name, DEFAULT_LIMIT)?;
+    self.with_graphs(|graphs| {
+      let response = graphs.references(&name, DEFAULT_LIMIT, root.as_deref())?;
       Ok(serde_json::to_string(&response)?)
     })
   }
 
   #[tool(
-    description = "BFS subgraph around a symbol (default depth 2). Use for impact analysis and exploring related code."
+    description = "BFS subgraph around a symbol (default depth 2). Use for impact analysis and exploring related code. Optional `root` filters which graph when several --config are loaded."
   )]
   fn neighbors(
     &self,
@@ -160,6 +196,7 @@ impl CtxspanServer {
       name,
       depth,
       edge_kinds,
+      root,
     }): Parameters<NeighborsParams>,
   ) -> Result<String, String> {
     if depth > MAX_NEIGHBORS_DEPTH {
@@ -167,14 +204,14 @@ impl CtxspanServer {
         "depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}"
       ));
     }
-    self.with_session(|session| {
-      let response = session.neighbors(&name, depth, edge_kinds, DEFAULT_LIMIT)?;
+    self.with_graphs(|graphs| {
+      let response = graphs.neighbors(&name, depth, edge_kinds, DEFAULT_LIMIT, root.as_deref())?;
       Ok(serde_json::to_string(&response)?)
     })
   }
 
   #[tool(
-    description = "Incoming impact subgraph: what may be affected if this node changes (column, collection, env, component). Follows HANDLES/RESOLVES/RENDERS/USES_HOOK as well as READS/WRITES/CALLS. Advisory only — never reports safe."
+    description = "Incoming impact subgraph: what may be affected if this node changes (column, collection, env, component, topic). Follows HANDLES/RESOLVES/RENDERS/USES_HOOK/PUBLISHES/CONSUMES as well as READS/WRITES/CALLS. Advisory only — never reports safe. Optional `root` filters which graph when several --config are loaded."
   )]
   fn blast_radius(
     &self,
@@ -182,6 +219,7 @@ impl CtxspanServer {
       name,
       depth,
       edge_kinds,
+      root,
     }): Parameters<BlastRadiusParams>,
   ) -> Result<String, String> {
     if depth > MAX_NEIGHBORS_DEPTH {
@@ -189,27 +227,28 @@ impl CtxspanServer {
         "depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}"
       ));
     }
-    self.with_session(|session| {
-      let response = session.blast_radius(&name, depth, edge_kinds, DEFAULT_LIMIT)?;
+    self.with_graphs(|graphs| {
+      let response =
+        graphs.blast_radius(&name, depth, edge_kinds, DEFAULT_LIMIT, root.as_deref())?;
       Ok(serde_json::to_string(&response)?)
     })
   }
 
   #[tool(
-    description = "Functions that READ this env var, plus .env.example files that document it. Returns names and paths only — never secret values. For impact of changing the var, use blast_radius."
+    description = "Functions that READ this env var, plus .env.example files that document it. Returns names and paths only — never secret values. For impact of changing the var, use blast_radius. Optional `root` filters which graph when several --config are loaded."
   )]
   fn env_usage(
     &self,
-    Parameters(EnvUsageParams { name }): Parameters<EnvUsageParams>,
+    Parameters(EnvUsageParams { name, root }): Parameters<EnvUsageParams>,
   ) -> Result<String, String> {
-    self.with_session(|session| {
-      let response = session.env_usage(&name, DEFAULT_LIMIT)?;
+    self.with_graphs(|graphs| {
+      let response = graphs.env_usage(&name, DEFAULT_LIMIT, root.as_deref())?;
       Ok(serde_json::to_string(&response)?)
     })
   }
 
   #[tool(
-    description = "Outgoing subgraph from an HTTP route or GraphQL operation: HANDLES/RESOLVES → handler fn → CALLS → READS/WRITES. Prefer over neighbors for route → data."
+    description = "Subgraph from an HTTP route or GraphQL operation: outgoing HANDLES/RESOLVES → handler → CALLS/READS/WRITES/PUBLISHES/CONSUMES, plus incoming CALLS (UI component/hook/fn → route or gql). Prefer over neighbors for route → data. Optional `root` filters which graph when several --config are loaded."
   )]
   fn route_to_data(
     &self,
@@ -217,6 +256,7 @@ impl CtxspanServer {
       name,
       depth,
       edge_kinds,
+      root,
     }): Parameters<RouteToDataParams>,
   ) -> Result<String, String> {
     if depth > MAX_NEIGHBORS_DEPTH {
@@ -224,18 +264,22 @@ impl CtxspanServer {
         "depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}"
       ));
     }
-    self.with_session(|session| {
-      let response = session.route_to_data(&name, depth, edge_kinds, DEFAULT_LIMIT)?;
+    self.with_graphs(|graphs| {
+      let response =
+        graphs.route_to_data(&name, depth, edge_kinds, DEFAULT_LIMIT, root.as_deref())?;
       Ok(serde_json::to_string(&response)?)
     })
   }
 
   #[tool(
-    description = "Graph size (nodes/edges by kind) plus `indexed_at` (unix seconds, max file_hashes.indexed_at) and `index_age_seconds`. Use to verify index ran and whether the graph is stale — do not guess freshness."
+    description = "Graph size (nodes/edges by kind) plus `indexed_at` (unix seconds, max file_hashes.indexed_at) and `index_age_seconds`. With several --config, top-level totals are sums and `graphs` lists each repo (root, config, same stats fields); `indexed_at` is the oldest. Use to verify index ran and whether the graph is stale — do not guess freshness. Optional `root` filters which graph to report."
   )]
-  fn stats(&self) -> Result<String, String> {
-    self.with_session(|session| {
-      let response = session.stats()?;
+  fn stats(
+    &self,
+    Parameters(StatsParams { root }): Parameters<StatsParams>,
+  ) -> Result<String, String> {
+    self.with_graphs(|graphs| {
+      let response = graphs.stats(root.as_deref())?;
       Ok(serde_json::to_string(&response)?)
     })
   }
@@ -244,7 +288,7 @@ impl CtxspanServer {
 #[tool_handler(
   name = "ctxspan",
   version = "0.1.0",
-  instructions = "Code and system knowledge graph (CALLS, IMPORTS, READS, WRITES, HANDLES). Prefer these tools over grep for call-graph and impact. Workflow: find → callers/callees for a function; env_usage for which code reads an env var (names only, never values); route_to_data for HTTP route → handler → data; blast_radius for what may be affected by a column/collection/env change (advisory, never 'safe'); neighbors for a local subgraph; stats to check index. Does not return source snippets — use editor read after locating symbols. Graph is static until ctxspan index + MCP reload."
+  instructions = "Code and system knowledge graph (CALLS, IMPORTS, READS, WRITES, HANDLES). Prefer these tools over grep for call-graph and impact. Workflow: find → callers/callees for a function; env_usage for which code reads an env var (names only, never values); route_to_data for HTTP route → handler → data; blast_radius for what may be affected by a column/collection/env change (advisory, never 'safe'); neighbors for a local subgraph; stats to check index. One serve can attach several --config (separate graph.db per repo; node ids are not prefixed). Optional `root` filters by repo path when a name exists in more than one graph. Does not return source snippets — use editor read after locating symbols. Graph is static until ctxspan index + MCP reload."
 )]
 impl ServerHandler for CtxspanServer {}
 
