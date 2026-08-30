@@ -1101,7 +1101,7 @@ topic:user.created
 | **v0.3.2** | тот же стек | хвосты живых репо (Nest path, orval CALLS) | ✅ закрыта |
 | **v0.4** | TS/JS | Sequelize, kafkajs | MCP multi-root; `route_to_data` incoming; `topic:` | ✅ закрыта |
 | **v0.4.1** | тот же стек | unique `KafkaTopics.x`; `@InjectModel` | ✅ закрыта |
-| **v0.5** | плагины | Next.js ✅ #4, Fastify ✅ #7 | Prisma ✅ #2; TypeORM ✅ #3; RabbitMQ ✅ #5; ClickHouse ✅ #6; OpenAPI-only | в работе |
+| **v0.5** | плагины | Next.js ✅ #4, Fastify ✅ #7 | Prisma ✅ #2; TypeORM ✅ #3; RabbitMQ ✅ #5; ClickHouse ✅ #6; OpenAPI ✅ #8 без crate | в работе |
 
 #### Целевой стек — что даёт каждый extractor
 
@@ -1159,7 +1159,7 @@ MongoDB:
 | **RabbitMQ** | RabbitMQ ✅ #5 |
 | **ClickHouse** | ClickHouse ✅ #6 |
 | **Fastify** | Fastify ✅ #7 |
-| **OpenAPI-only** | REST покрывается express/nestjs + generated orval (v0.3.2); V0.5 #8 |
+| **OpenAPI-only** | spike ✅ #8 без crate (ADR-027) |
 | **Embeddings, Terraform** | RAG и инфра — V0.5 #9 |
 
 ---
@@ -1244,14 +1244,14 @@ MongoDB:
 
 ### v0.5 — Prisma, Next.js и прочий стек вне Lola
 
-**Статус:** в работе — [V0.5.md](V0.5.md). Prisma ✅ #2 … Fastify ✅ #7. OpenAPI/embeddings — по пункту.
+**Статус:** в работе — [V0.5.md](V0.5.md). Prisma ✅ #2 … Fastify ✅ #7; OpenAPI ✅ #8 без crate. Embeddings — только по просьбе.
 
 - **ORM:** Prisma ✅, TypeORM ✅
 - **Frontend meta:** Next.js ✅
 - **Очереди:** RabbitMQ ✅
 - **Другие БД:** ClickHouse ✅
 - **Другие HTTP:** Fastify ✅ (Axum HANDLES уже v0.2)
-- **Прочее:** OpenAPI-only слой, embeddings, docker-compose, Terraform
+- **Прочее:** OpenAPI-only ✅ spike без crate; embeddings, docker-compose, Terraform
 
 ### Метрики успеха
 

@@ -8,7 +8,7 @@
 ## Что это за проект
 
 **ctxspan** — CLI на Rust + MCP-сервер. Индексирует репозиторий и строит **граф знаний** (код → API → БД → …) для AI-агентов.  
-Сейчас: **v0.4.1** закрыта ([V0.4.1.md](docs/V0.4.1.md)). v0.1–v0.4 закрыты. Текущая фаза: [V0.5.md](docs/V0.5.md) — Prisma ✅ #2 … Fastify ✅ #7; дальше OpenAPI-only spike.
+Сейчас: **v0.4.1** закрыта ([V0.4.1.md](docs/V0.4.1.md)). v0.1–v0.4 закрыты. Текущая фаза: [V0.5.md](docs/V0.5.md) — Prisma ✅ #2 … Fastify ✅ #7; OpenAPI ✅ #8 без crate; дальше embeddings только по просьбе.
 
 Краткий обзор: [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
 
@@ -117,7 +117,7 @@ cargo run -p ctxspan -- serve   # MCP stdio
 | **v0.3.2** | Хвосты живого стека (Twenty, Lola) | ✅ |
 | **v0.4** | Sequelize, kafkajs, MCP multi-root, `route_to_data` incoming | ✅ |
 | **v0.4.1** | unique `KafkaTopics.x`, `@InjectModel` | ✅ |
-| **v0.5** | Prisma, Next.js, TypeORM, RabbitMQ, ClickHouse, Fastify, … | Prisma ✅ #2 … Fastify ✅ #7; дальше OpenAPI spike |
+| **v0.5** | Prisma, Next.js, TypeORM, RabbitMQ, ClickHouse, Fastify, … | Prisma ✅ #2 … Fastify ✅ #7; OpenAPI ✅ #8 без crate |
 
 Подробно: [docs/PROJECT_OVERVIEW.md §8](docs/PROJECT_OVERVIEW.md#8-дорожная-карта).
 

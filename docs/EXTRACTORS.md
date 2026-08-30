@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-Scope текущей версии: [V0.5.md](V0.5.md) (Prisma ✅ #2 … Fastify ✅ #7; дальше OpenAPI-only spike). **v0.4** / **v0.4.1** закрыты.
+Scope текущей версии: [V0.5.md](V0.5.md) (Prisma ✅ #2 … Fastify ✅ #7; OpenAPI spike ✅ #8 без crate). **v0.4** / **v0.4.1** закрыты.
 
 Общий trait (черновик):
 
@@ -226,7 +226,7 @@ trait Extractor {
 
 **Уверенность:** 0.70 если path литерал совпал с существующим `route` или именем операции `gql`; 0.65 для hop `useGetX` → route.
 
-**Не видит:** шаблонные URL с интерполяцией (`fetch(\`${base}${path}\`)`); `gql` с `${fragment}` / без seed-операции; `useQuery(FooDocument)` если Document только в ignored `generated/`. OpenAPI **без** сгенерированных файлов в репо — v0.4.
+**Не видит:** шаблонные URL с интерполяцией (`fetch(\`${base}${path}\`)`); `gql` с `${fragment}` / без seed-операции; `useQuery(FooDocument)` если Document только в ignored `generated/`. OpenAPI **без** сгенерированных файлов — spike v0.5 #8, crate нет.
 
 Живёт в `ctxspan-extract-ts` (`HttpClientExtractor`), **после** react-components в пайплайне (нужны seed `route` / `gql` / `component` / `hook`). `fetch(литерал или static template)` — GET, если нет `{ method: 'POST' }`; `axios.get/post/…`; identifier `{ url, method }` (method default GET); path точное совпадение; caller — `component:file#Name`, иначе `hook:`, иначе `fn:`. Precision fullstack-slice (#21): RENDERS **100%** (1 TP, 0 FP на `div`), URL-matching **100%** (1 TP `fetch POST /api/users`, 0 FP на чужие route/gql).
 
@@ -334,7 +334,7 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 | **nextjs-routes** | ✅ v0.5 #4 |
 | **rabbitmq** | ✅ v0.5 #5 |
 | **clickhouse-schema** | ✅ v0.5 #6 |
-| **openapi** | REST покрывается express/nestjs; GraphQL — отдельно |
+| **openapi** | ✅ spike v0.5 #8 без crate (ADR-027) |
 | **docker-compose** | Инфра, не core |
 
 ---

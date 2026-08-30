@@ -396,6 +396,16 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 **Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #7.
 
+### ADR-027: OpenAPI-only extractor отложен без crate (v0.5 #8)
+
+**Решение:** spike — YAML/JSON `paths` → `route:` **возможен без tsc**; HANDLES через unique `operationId` → seed `fn` тоже без tsc. **Crate не пишем** в v0.5.
+
+**Почему:** Express/Nest/Next/Fastify уже эмитят `route:`; спека + код дают коллизии id (уже Next+Fastify `GET /api/users` в graph-ai). Нет живого spec-only репо. orval generated path → CALLS уже v0.3.2, когда файлы в индексе.
+
+**Когда вернёмся:** репо с `openapi.yaml` и без HTTP-extractor routes.
+
+**Связано:** [V0.5.md](V0.5.md) #8.
+
 ## Ссылки
 
 - [Предыстория и ландшафт](BACKGROUND.md) · [Конкуренты](LANDSCAPE.md)

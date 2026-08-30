@@ -101,7 +101,7 @@ JSX без отдельного kind: связь `RENDERS` идёт между `
 | `gql` | `OperationType.name` | `gql:Query.users`, `gql:Mutation.createUser`, `gql:Subscription.userAdded` |
 | `gql_type` | `TypeName` | `gql_type:User` |
 
-REST: метод — uppercase. GraphQL (v0.3): `Query`, `Mutation`, `Subscription` + имя поля. OpenAPI-only — v0.4+.  
+REST: метод — uppercase. GraphQL (v0.3): `Query`, `Mutation`, `Subscription` + имя поля. OpenAPI-only — spike v0.5 #8 без crate (ADR-027).  
 Kind типа схемы — **`gql_type`**, не `gql:Type.User`.
 
 ### Next.js (v0.5)
