@@ -16,6 +16,7 @@ use ctxspan_extract_nestjs::NestJsRoutesExtractor;
 use ctxspan_extract_react::ReactComponentsExtractor;
 use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
 use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
+use ctxspan_extract_kafka::KafkaExtractor;
 use ctxspan_extract_sequelize::SequelizeExtractor;
 use ctxspan_extract_ts::{HttpClientExtractor, TypeScriptExtractor};
 
@@ -335,6 +336,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &ReactComponentsExtractor,
       &HttpClientExtractor,
       &SequelizeExtractor,
+      &KafkaExtractor,
     ],
     &graph_path,
     options,
