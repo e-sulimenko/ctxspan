@@ -4,8 +4,8 @@
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
 **Обновлено:** 2026-08-30  
-**Текущая версия:** v0.5 (фаза закрыта)  
-**Фаза:** [V0.5.md](V0.5.md) чеклист #1–#9 закрыт 2026-08-30
+**Текущая версия:** v0.6 (P0/P1)  
+**Фаза:** [V0.6.md](V0.6.md) открыта 2026-08-30; [V0.5.md](V0.5.md) #1–#9 закрыт
 
 ---
 
@@ -599,19 +599,18 @@ _Ничего._
 
 ## Дальше
 
-Чеклист **v0.5** закрыт ([V0.5.md](V0.5.md) #1–#9, 2026-08-30). Не начинать embeddings / HTTP MCP / rename / v0.6 без явной просьбы.
+Чеклист **v0.6** ([V0.6.md](V0.6.md)). Не начинать embeddings / HTTP MCP / tsc / OQ-22 без явной просьбы.
 
 | # | Задача | Статус |
 |---|--------|--------|
-| 1 | V0.5.md + STATUS | ✅ |
-| 2 | Prisma → `table:` / `column:` | ✅ |
-| 3 | TypeORM → `table:` / `column:` | ✅ |
-| 4 | Next.js routes | ✅ |
-| 5 | RabbitMQ exchange/queue | ✅ |
-| 6 | ClickHouse | ✅ |
-| 7 | Fastify | ✅ |
-| 8 | OpenAPI-only spike | ✅ без crate |
-| 9 | embeddings / HTTP MCP | ✅ без кода |
+| 1 | V0.6.md + STATUS | ✅ |
+| 2 | serve reload petgraph + `serve_started_at` | |
+| 3 | coverage CLI/MCP (дыры HANDLES/READS/RESOLVES) | |
+| 4 | замер CALLS rust-mini / HANDLES fullstack | |
+| 5 | `route:` не затирать path | |
+| 6 | P1 ClickHouse live или fixture-дыра | |
+| 7 | P1 Mongo live или fixture | |
+| 8 | P1 Apollo codegen Documents | |
 
 ---
 
@@ -644,6 +643,7 @@ _Ничего._
 | Scope v0.4 | [V0.4.md](V0.4.md): Sequelize + kafkajs (Lola), MCP multi-root, incoming `route_to_data`; **не** Prisma/Next; чеклист закрыт 2026-08-30 |
 | Scope v0.4.1 | [V0.4.1.md](V0.4.1.md): unique `KafkaTopics.x`; `@InjectModel`; чеклист закрыт 2026-08-30 |
 | Scope v0.5 | [V0.5.md](V0.5.md) закрыта 2026-08-30: #2–#7 код; #8 spike без crate; #9 без кода |
+| Scope v0.6 | [V0.6.md](V0.6.md): P0 свежесть/coverage/замер/route path; P1 CH/Mongo/Apollo; не embeddings |
 | ClickHouse | `ch_table`/`ch_column`/`ch_mv`, не `table:public.`; БД `default`; object-form client; sql-migrations skip MergeTree |
 | Fastify | `route:` + HANDLES как Express; `register` prefix; ident/anon skip |
 | OpenAPI-only | spike без crate: YAML→route без tsc возможен; dual `route:` с HTTP extractors |
@@ -678,19 +678,19 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.5 #9 + закрытие фазы.** Embeddings / HTTP MCP / rename — без кода (ADR-028, не граф стека). Чеклист V0.5 #1–#9 закрыт. Index не менялся. **Reload MCP** (бинарь ещё с ClickHouse/Fastify).
+**v0.6 #1:** документ фазы [V0.6.md](V0.6.md) — P0 (serve reload, coverage, замер, route path) и P1 (CH/Mongo/Apollo). Следующий пункт: #2 свежесть petgraph. Новые тесты фазы — только E2E чёрный ящик.
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
-| **Использован** | да (граф не менялся в #8–#9) |
+| **Использован** | да |
 | **Этап** | план |
-| **Index** | graph-ai **2070 / 4071** |
-| **Tools** | `stats` |
+| **Index** | graph-ai **2070 / 4071** (без нового index) |
+| **Tools** | `find` GraphSession |
 | **Оценка** | удовлетворительно |
-| **Улучшить** | для docs-only пункта MCP почти не нужен; коллизия `route:GET /api/users` остаётся |
-| **Рекомендации** | отдельная фаза: embeddings `get_context`, HTTP MCP, rename repo; tool provenance всех HANDLES на одном route |
+| **Улучшить** | find по имени типа находит struct+impl, не методы `open`/`stats` |
+| **Рекомендации** | `stats.serve_started_at` — цель #2 |
 
 ---
 
@@ -698,6 +698,10 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.6 открыта: P0/P1 продакшен-режим; #1 документ |
+| 2026-08-30 | План до продакшена: P0 свежесть serve + coverage + замер; P1 live CH/Mongo/Apollo; P2 не начинать |
+| 2026-08-30 | Оценка продакшен-готовности стека: пилот ~71 на Nest/React/PG/GQL/Express; CH/Mongo fixture |
+| 2026-08-30 | MCP после полного рестарта: blast_radius/route_to_data/neighbors живые (ch_table 4, queue BINDS, dual HANDLES) |
 | 2026-08-30 | v0.5 закрыта: #9 embeddings без кода; чеклист #1–#9 |
 | 2026-08-30 | v0.5 #8 OpenAPI spike без crate: YAML→route без tsc; dual route: с HTTP extractors |
 | 2026-08-30 | v0.5 #7 Fastify: get/post/route + register prefix → route HANDLES |

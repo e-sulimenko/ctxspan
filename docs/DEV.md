@@ -11,7 +11,7 @@
 | Что | Где |
 |-----|-----|
 | Текущий статус | [STATUS.md](STATUS.md) |
-| Scope версии | [V0.5.md](V0.5.md) (закрыта 2026-08-30; также: [V0.4.1.md](V0.4.1.md), [V0.4.md](V0.4.md), [V0.3.2.md](V0.3.2.md), [V0.3.1.md](V0.3.1.md), [V0.3.md](V0.3.md), [V0.2.md](V0.2.md), [V0.1.md](V0.1.md)) |
+| Scope версии | [V0.6.md](V0.6.md) (P0/P1; также закрытые: [V0.5.md](V0.5.md), [V0.4.1.md](V0.4.1.md), [V0.4.md](V0.4.md), [V0.3.2.md](V0.3.2.md), [V0.3.1.md](V0.3.1.md), [V0.3.md](V0.3.md), [V0.2.md](V0.2.md), [V0.1.md](V0.1.md)) |
 | Продукт и roadmap | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) |
 | Архитектура | [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) |
 | История изменений кода | git log / PR |
@@ -23,7 +23,7 @@
 ## Workflow сессии
 
 ```
-1. Прочитать AGENTS.md → STATUS.md → V0.5.md (хвосты Lola: V0.4.1.md)
+1. Прочитать AGENTS.md → STATUS.md → V0.6.md
 2. Взять одну задачу из STATUS → «Дальше»
 3. Реализовать минимальный diff
 4. cargo test / ctxspan check (когда есть)
@@ -76,6 +76,16 @@
 ---
 
 ## Definition of Done
+
+### v0.6 (текущая)
+
+Чеклист [V0.6.md](V0.6.md) P0/P1. Задача выполнена, если:
+
+1. Соответствует одному пункту [V0.6.md](V0.6.md); не тащить coverage+Apollo заодно.
+2. `cargo build` и `cargo test` проходят; golden v0.1–v0.5 без регрессии.
+3. **Новые тесты — только E2E чёрный ящик** (`crates/ctxspan/tests/`, CLI или JSON-RPC `serve`).
+4. Id узлов по [NODE_IDS.md](NODE_IDS.md). JSON MCP/stats — additive.
+5. [STATUS.md](STATUS.md) обновлён: задача отмечена, «Последняя сессия» и **«Dogfooding ctxspan»** заполнены.
 
 ### v0.5 (закрыта)
 
