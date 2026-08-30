@@ -334,11 +334,11 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 
 ### ADR-019: Sequelize → `table:`; Kafka `topic:` + PUBLISHES/CONSUMES (v0.4 #2)
 
-**Решение:** не вводим kind `model` / `sequelize_model`. `@Table` / `tableName` литерал → `table:public.name` (как sql-migrations). Kafka: уже специфицированный `topic:name`; рёбра `fn -[PUBLISHES|CONSUMES]-> topic`. Не pluralize имя класса. Не эмитить topic/table из ident или template с `${}`.
+**Решение:** не вводим kind `model` / `sequelize_model`. `@Table` / `tableName` литерал → `table:public.name` (как sql-migrations). Kafka: уже специфицированный `topic:name`; рёбра `fn -[PUBLISHES|CONSUMES]-> topic`. Не pluralize имя класса. Не эмитить topic/table из bare ident или template с `${}`. Unique `enum` / const object `Type.member` в индексе (v0.4.1) — как nestjs `ApiPath.x`.
 
 **Почему:** один `table:` для SQL и ORM — `blast_radius` / `neighbors` без склейки kind. Склейка графов разных репо — не эта ADR (ADR-020).
 
-**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.4.md](V0.4.md).
+**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.4.md](V0.4.md), [V0.4.1.md](V0.4.1.md).
 
 ### ADR-020: несколько graph.db в одном serve, без склейки id (v0.4 #3)
 
@@ -347,6 +347,22 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 **Почему:** коллизии `fn:src/app.ts#main`. Cursor на graph-ai должен видеть Lola без смены единственного `--config`.
 
 **Связано:** ADR-007, [V0.4.md](V0.4.md) #3, [CONFIG.md](CONFIG.md).
+
+### ADR-021: Prisma → `table:` / `column:`, без kind `model` (v0.5 #2)
+
+**Решение:** как Sequelize (ADR-019). `model User { @@map("users") }` → `table:public.users`; скалярные поля → `column:`; CONTAINS. Client unique camelCase `prisma.user.findMany` → READS/WRITES на таблицу, не на колонки. Не pluralize. Relation-поля не колонки.
+
+**Почему:** `blast_radius` колонки SQL-миграции и Prisma сходятся на одном `table:` / `column:`.
+
+**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #2.
+
+### ADR-022: TypeORM → `table:` / `column:`, без kind `model` (v0.5 #3)
+
+**Решение:** как Sequelize (ADR-019) и Prisma (ADR-021). `@Entity({ name: 'users' })` → `table:public.users`; `@Column` / `@PrimaryGeneratedColumn` / `@JoinColumn` → `column:`; CONTAINS. Без имени — имя класса, не pluralize. Access: `getRepository(User).find()`, `User.find()`, `@InjectRepository(User)` + `this.prop.find()`/`save` → READS/WRITES на таблицу, не на колонки. Relation-поля без column-декоратора не колонки. Ident `name` — skip.
+
+**Почему:** один `table:` / `column:` с SQL-миграциями, Sequelize и Prisma; `blast_radius` сходится.
+
+**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #3.
 
 ## Ссылки
 

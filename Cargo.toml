@@ -16,6 +16,7 @@ members = [
     "crates/ctxspan-extract-sequelize",
     "crates/ctxspan-extract-kafka",
     "crates/ctxspan-extract-prisma",
+    "crates/ctxspan-extract-typeorm",
     "crates/ctxspan-mcp",
 ]
 

@@ -42,7 +42,9 @@ golden/
   v0.3-react.json               # component + RENDERS
   v0.3-http.json                # component CALLS route
   v0.3-fullstack.json           # UI → API → handler → data (полный slice)
-  v0.4-orm-kafka.json           # sequelize table + kafkajs topic
+  v0.4-orm-kafka.json           # sequelize table + kafkajs topic (+ InjectModel / KafkaTopics v0.4.1)
+  v0.5-prisma.json              # Prisma schema table/column + client READS/WRITES
+  v0.5-typeorm.json             # TypeORM @Entity table/column + repo READS/WRITES
 ```
 
 CI: `graph-ai index . && graph-ai check golden/v0.1-rust.json`  

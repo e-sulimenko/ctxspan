@@ -130,6 +130,35 @@ Kind типа схемы — **`gql_type`**, не `gql:Type.User`.
 
 READS/WRITES: seed `fn` (в т.ч. `Class.method`) → `table:…`. Не колонки: ORM не даёт литерал column.
 
+### Prisma (v0.5)
+
+Нового kind нет: `model User` → `table:` / `column:` как sql-migrations.
+
+| Источник | Id |
+|----------|-----|
+| `model User { @@map("users") }` | `table:public.users` |
+| `model User { email String }` | `column:public.users.email` (или `@map("…")`) |
+| `@@schema("analytics")` + `@@map("events")` | `table:analytics.events` |
+
+Без `@@map` таблица = **имя модели** (`User`, не pluralize). Relation-поля (`@relation`, `Post[]`) не колонки. Client: unique camelCase делегат `prisma.user.findMany` / `this.prisma.user.create` → READS/WRITES на `table:`. Ident `@@map(dynamic)` — как имя модели.
+
+Уверенность: schema CONTAINS 0.95; READS 0.80; WRITES 0.85. Extractor `prisma`.
+
+### TypeORM (v0.5)
+
+Нового kind нет: `@Entity` → тот же `table:` / `column:`, что sql-migrations и Prisma.
+
+| Источник | Id |
+|----------|-----|
+| `@Entity('users')` / `@Entity({ name: 'users' })` / `{ tableName: 'users' }` | `table:public.users` |
+| `@Entity({ name: 'events', schema: 'analytics' })` | `table:analytics.events` |
+| `@Entity()` без имени | `table:public.User` (имя класса, не pluralize) |
+| `@Column()` / `@PrimaryColumn` / `@PrimaryGeneratedColumn` / `@JoinColumn` | `column:schema.table.col`; `{ name: 'email_address' }` — mapped name |
+
+Relation-поля (`@OneToMany` / `@ManyToOne` без column-декоратора) не колонки. Ident `name: dynamicName` — не эмитить. Access: `User.find()`, `getRepository(User).find()`, `@InjectRepository(User)` + `this.users.find()` / `save` → READS/WRITES на `table:`.
+
+Уверенность: schema CONTAINS 0.95; READS 0.80; WRITES 0.85. Extractor `typeorm`.
+
 ### MongoDB (v0.2)
 
 | kind | Формат | Пример |
@@ -154,12 +183,12 @@ READS/WRITES: seed `fn` (в т.ч. `Class.method`) → `table:…`. Не кол�
 |------|--------|--------|
 | `topic` | имя топика как в литерале | `topic:user.created` |
 
-Только **строковый литерал** (и static template без `${}`) в:
+Только **строковый литерал** (и static template без `${}`) **или unique** `enum` / const object `Type.member` в индексе (как nestjs `ApiPath.x`) в:
 - kafkajs `send({ topic: '…' })` / `subscribe({ topic: '…' })` / `subscribe({ topics: ['a', 'b'] })`
 - Nest `kafkaClient.emit('user.created', payload)` (в имени объекта есть `kafka`; иначе `emitter.emit` — пропуск)
 - `@EventPattern('user.created')` на методе класса → CONSUMES
 
-Ident / интерполяция / `KafkaTopics.x` / env prefix — пропуск, не фейковый `topic:`.
+Bare ident / интерполяция / env prefix / неоднозначный `Type.member` — пропуск, не фейковый `topic:`.
 
 Рёбра:
 

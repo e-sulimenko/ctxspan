@@ -9,7 +9,7 @@ alwaysApply: true
 1. [AGENTS.md](../../AGENTS.md)
 2. [docs/STATUS.md](../../docs/STATUS.md)
 
-Scope текущей версии: [docs/V0.4.md](../../docs/V0.4.md). v0.4 чеклист закрыт.
+Scope текущей версии: [docs/V0.5.md](../../docs/V0.5.md) #4 Next.js (Prisma #2 и TypeORM #3 закрыты). v0.4.1 закрыта.
 
 После сессии обнови `docs/STATUS.md`. Коммиты — только по запросу пользователя. Общение — на русском, если пользователь пишет по-русски.
 

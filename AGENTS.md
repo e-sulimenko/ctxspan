@@ -8,7 +8,7 @@
 ## Что это за проект
 
 **ctxspan** — CLI на Rust + MCP-сервер. Индексирует репозиторий и строит **граф знаний** (код → API → БД → …) для AI-агентов.  
-Сейчас: **v0.4** чеклист закрыт ([V0.4.md](docs/V0.4.md)). v0.1–v0.3.2 закрыты как фазы. Prisma/Next/RabbitMQ — не начинать без просьбы.
+Сейчас: **v0.4.1** закрыта ([V0.4.1.md](docs/V0.4.1.md)). v0.1–v0.4 закрыты. Текущая фаза: [V0.5.md](docs/V0.5.md) — Prisma ✅ #2, TypeORM ✅ #3; дальше Next.js.
 
 Краткий обзор: [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
 
@@ -19,7 +19,8 @@
 | Порядок | Файл | Зачем |
 |---------|------|-------|
 | 1 | **[docs/STATUS.md](docs/STATUS.md)** | Что сделано, что дальше, блокеры |
-| 2 | **[docs/V0.4.md](docs/V0.4.md)** | Scope и критерии «готово» для текущей фазы |
+| 2 | **[docs/V0.4.1.md](docs/V0.4.1.md)** / **[docs/V0.5.md](docs/V0.5.md)** | хвосты Lola закрыты; Prisma ✅ #2, TypeORM ✅ #3; дальше по пункту V0.5 |
+| — | [docs/V0.4.md](docs/V0.4.md) | Закрытая фаза (Sequelize, kafkajs, multi-root) |
 | — | [docs/V0.3.2.md](docs/V0.3.2.md) | Закрытая фаза (хвосты Twenty / Lola) |
 | — | [docs/V0.3.1.md](docs/V0.3.1.md) | Закрытая фаза (долг стека #1–#22) |
 | — | [docs/V0.3.md](docs/V0.3.md) | Закрытая фаза (full-stack Express/Nest/GQL/React) |
@@ -92,7 +93,7 @@ cargo run -p ctxspan -- serve   # MCP stdio
 
 ## Правила для агента
 
-1. **Scope** — только текущая задача из `STATUS.md` → «Дальше». Чеклист [V0.4.md](docs/V0.4.md). Без «заодно» рефакторинга. Не добавлять Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, embeddings без явной просьбы (Lola = Sequelize + kafkajs, не Prisma).
+1. **Scope** — только текущая задача из `STATUS.md` → «Дальше». Чеклист [V0.5.md](docs/V0.5.md) (после закрытого [V0.4.1.md](docs/V0.4.1.md)). Без «заодно» рефакторинга. Не добавлять Next.js, RabbitMQ, ClickHouse, embeddings без явного пункта чеклиста.
 2. **Минимальный diff** — простое решение, конвенции существующего кода.
 3. **Коммиты** — только если пользователь явно попросил.
 4. **Документация** — после сессии **обязательно** обновить [docs/STATUS.md](docs/STATUS.md).
@@ -115,7 +116,8 @@ cargo run -p ctxspan -- serve   # MCP stdio
 | **v0.3.1** | Долг стека до v0.4 | ✅ |
 | **v0.3.2** | Хвосты живого стека (Twenty, Lola) | ✅ |
 | **v0.4** | Sequelize, kafkajs, MCP multi-root, `route_to_data` incoming | ✅ |
-| **v0.4+** | Prisma, Next.js, RabbitMQ, ClickHouse, Axum, … | |
+| **v0.4.1** | unique `KafkaTopics.x`, `@InjectModel` | ✅ |
+| **v0.5** | Prisma, Next.js, TypeORM, RabbitMQ, ClickHouse, Fastify, … | Prisma ✅ #2, TypeORM ✅ #3; дальше по пункту |
 
 Подробно: [docs/PROJECT_OVERVIEW.md §8](docs/PROJECT_OVERVIEW.md#8-дорожная-карта).
 
@@ -124,6 +126,6 @@ cargo run -p ctxspan -- serve   # MCP stdio
 ## После каждой сессии
 
 1. Обновить **docs/STATUS.md** (сделано / в работе / дальше / блокеры / последняя сессия / **dogfooding ctxspan**).
-2. Если менялся scope — **docs/V0.4.md** (или V0.3.2.md / V0.3.1.md / V0.3.md / V0.2.md / V0.1.md для регрессий) или roadmap.
+2. Если менялся scope — **docs/V0.5.md** (или V0.4.1.md / V0.4.md / V0.3.2.md …) или roadmap.
 3. Если менялся граф — `ctxspan index .` и напомнить пользователю reload MCP (правило 10).
 4. Не полагаться на историю чата — только git и markdown.

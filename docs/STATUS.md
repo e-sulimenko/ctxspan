@@ -4,8 +4,8 @@
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
 **Обновлено:** 2026-08-30  
-**Текущая версия:** v0.4  
-**Фаза:** [V0.4.md](V0.4.md) чеклист #1–#9 закрыт
+**Текущая версия:** v0.5  
+**Фаза:** [V0.5.md](V0.5.md) #3 TypeORM закрыт; дальше #4 Next.js
 
 ---
 
@@ -136,6 +136,48 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 ### v0.4 — задача #9
 
 - [x] CONFIG.md: второй `--config` в mcp.json; `index`/`init`/`check` — один конфиг
+
+### Документация v0.4.1
+
+- [x] **[V0.4.1.md](V0.4.1.md)** — unique `KafkaTopics.x`, `@InjectModel` (хвосты Lola после v0.4)
+
+### v0.4.1 — задача #1
+
+- [x] Документ фазы + STATUS (этот пункт)
+
+### v0.4.1 — задача #2
+
+- [x] kafkajs: unique `enum` / const object `Type.member` → topic (`send` / `subscribe` / `emit` / `@EventPattern`)
+- [x] Ambiguous / bare ident / `${}` — skip
+
+### v0.4.1 — задача #3
+
+- [x] sequelize: `@InjectModel(Class)` constructor param + class field → `this.prop` без суффикса `Model`
+- [x] `this.fooModel` heuristic без регрессии
+
+### v0.4.1 — задача #4
+
+- [x] Fixture v0.4-slice + golden `v0.4-orm-kafka.json`; E2E `v04_extractors` / `golden_v04_orm_kafka`
+
+### Документация v0.5
+
+- [x] **[V0.5.md](V0.5.md)** — Prisma, Next.js, TypeORM, RabbitMQ, ClickHouse, Fastify, OpenAPI-only; код не начинать без пункта чеклиста
+
+### v0.5 — задача #1
+
+- [x] Документ фазы + STATUS (этот пункт)
+
+### v0.5 — задача #2
+
+- [x] crate `ctxspan-extract-prisma`; `schema.prisma` → `table:` / `column:` + CONTAINS
+- [x] `prisma.user.findMany` / `create` / `this.prisma.user` → READS/WRITES; ADR-021
+- [x] Fixture `fixtures/v0.5-prisma/` + golden `v0.5-prisma.json`; E2E `v05_prisma` / `golden_v05_prisma`
+
+### v0.5 — задача #3
+
+- [x] crate `ctxspan-extract-typeorm`; `@Entity` / `tableName` → `table:` / `column:` + CONTAINS
+- [x] `getRepository(User).find()` / `save`; `@InjectRepository(User)` + `this.users.find()`; ADR-022
+- [x] Fixture `fixtures/v0.5-typeorm/` + golden `v0.5-typeorm.json`; E2E `v05_typeorm` / `golden_v05_typeorm`
 
 ### Документация v0.3.1
 
@@ -523,19 +565,19 @@ _Ничего._
 
 ## Дальше
 
-Чеклист **v0.4** ([V0.4.md](V0.4.md)) **#1–#9 закрыт.** Prisma / Next / RabbitMQ — не начинать без просьбы.
+Чеклист **v0.4.1** закрыт. [V0.5.md](V0.5.md) **#3 TypeORM закрыт.** Дальше — #4 Next.js (не начинать Next+RabbitMQ заодно).
 
 | # | Задача | Статус |
 |---|--------|--------|
-| 1 | V0.4.md + STATUS | ✅ |
-| 2 | NODE_IDS: `topic:` + PUBLISHES/CONSUMES; Sequelize → `table:` | ✅ |
-| 3 | MCP / serve: больше одного графа | ✅ |
-| 4 | `route_to_data`: входящие CALLS | ✅ |
-| 5 | sequelize extractor | ✅ live table **11** |
-| 6 | kafkajs + Nest emit/EventPattern | ✅ live topic **28** |
-| 7 | Fixture + golden v0.4 | ✅ |
-| 8 | Re-dogfood Lola + multi `--config` | ✅ |
-| 9 | CONFIG.md второй граф | ✅ |
+| 1 | V0.5.md + STATUS | ✅ |
+| 2 | Prisma → `table:` / `column:` | ✅ |
+| 3 | TypeORM → `table:` / `column:` | ✅ |
+| 4 | Next.js routes | не начат |
+| 5 | RabbitMQ exchange/queue | не начат |
+| 6 | ClickHouse | не начат |
+| 7 | Fastify | не начат |
+| 8 | OpenAPI-only spike | не начат |
+| 9 | embeddings / HTTP MCP | не начат |
 
 ---
 
@@ -566,8 +608,11 @@ _Ничего._
 | Scope v0.3.1 | [V0.3.1.md](V0.3.1.md): хвост стека; #17–#19 без кода; Prisma/Kafka/Next.js — нет |
 | Scope v0.3.2 | [V0.3.2.md](V0.3.2.md): хвосты Twenty/Lola; закрыта 2026-08-28 |
 | Scope v0.4 | [V0.4.md](V0.4.md): Sequelize + kafkajs (Lola), MCP multi-root, incoming `route_to_data`; **не** Prisma/Next; чеклист закрыт 2026-08-30 |
-| Sequelize | `@Table`/`tableName` → `table:public.x`; `Class.method` и `this.fooModel` → `Foo`/`FooEntity`; не pluralize |
-| Kafka | литерал send/subscribe; Nest `*kafka*.emit('…')` PUBLISHES; `@EventPattern('…')` CONSUMES; ident/`KafkaTopics` skip |
+| Scope v0.4.1 | [V0.4.1.md](V0.4.1.md): unique `KafkaTopics.x`; `@InjectModel`; чеклист закрыт 2026-08-30 |
+| Scope v0.5 | [V0.5.md](V0.5.md): Prisma ✅ #2, TypeORM ✅ #3; Next/RabbitMQ/ClickHouse/Fastify — код по пункту |
+| Sequelize | `@Table`/`tableName` → `table:public.x`; `Class.method` и `this.fooModel` → `Foo`/`FooEntity`; `@InjectModel(Class)` на param/field; не pluralize |
+| TypeORM | `@Entity`/`name`/`tableName` → `table:` + `@Column` → `column:`; `getRepository(Class)` / `@InjectRepository`; без имени — имя класса; ident skip |
+| Kafka | литерал send/subscribe; Nest `*kafka*.emit('…')` PUBLISHES; `@EventPattern('…')` CONSUMES; unique `Type.member` в индексе; ident / env prefix / ambiguous skip |
 | MCP multi-graph | несколько `--config`; без склейки id; `root` на matches; `stats.graphs` |
 | OQ-23 Nest path | ✅ #2–#4 + follow-up: unique enum/object `ApiPath.x` в индексе; без tsc |
 | OQ-24 http-client | ✅ #5+#7 orval `{url,method}`; hop component→route; `gql` tagged / `useQuery` |
@@ -594,30 +639,21 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-Закрыт чеклист **v0.4 #1–#9**. Код: NODE_IDS/ADR-019/020; MultiGraph (`--config` repeatable); `route_to_data` incoming CALLS; crates `ctxspan-extract-sequelize` + `ctxspan-extract-kafka` (в т.ч. Nest `emit` / `@EventPattern`); golden `v0.4-orm-kafka.json`. По одному коммиту на пункт чеклиста (см. git log).
+**v0.5 #3 TypeORM.** Crate `ctxspan-extract-typeorm`: `@Entity` → `table:` / `column:` + CONTAINS; `getRepository(User).find()` / `save` и `@InjectRepository(User)` + `this.users.find()` → READS/WRITES. ADR-022. Fixture `v0.5-typeorm` + golden. `index . --force` → **1782 / 3661** (`table` 4 — `users` общий id с sequelize/Prisma; path last-write `user.entity.ts`). MCP `find listUsers` → typeorm fn; `references` READS `table:public.users` extractor `typeorm`. **Reload MCP** если `mcp.json` на `target/debug` (после `--force` рёбра 3661, процесс может держать 3275).
 
-| Граф | files | nodes / edges | суть |
-|------|-------|---------------|------|
-| **lola-realtime-be** | 472 | 2143 / 5870 | **table 11**, READS 33 / WRITES 22 |
-| **lola-core** | 321 | 1759 / 4084 | **topic 28**, PUBLISHES 25 / CONSUMES 54 |
-| **lola-front** | 1871 | 6214 / 9632 | `route-to-data GET /api/broadcasts/active` → **PublicModelProfilePage** |
-| **graph-ai** | incremental | **1603 / 3010** | после index |
-
-`find conversations` → `table:public.conversations`. `find user.created` → publishers `UserService.createUser` / `ModelService.create` / `ManagerService.create`; consumers mail/telegram/feed/recommendations. Multi `--config` graph-ai+lola-core: totals 3359 / 7089, массив `graphs`. Фейковых `topic:` из ident нет. Billing `KafkaTopics.*` / env prefix — skip by design.
-
-**Reload MCP** (новый бинарь + индекс). Чтобы видеть Lola из Cursor на graph-ai: второй `--config` в mcp.json — [CONFIG.md](CONFIG.md).
+Next.js (#4) не начинали.
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
-| **Использован** | да (MCP graph-ai после v0.4 index; live Lola — CLI) |
+| **Использован** | да |
 | **Этап** | оба |
-| **Index** | graph-ai **1603 / 3010** (`topic` 1, `table` 2 — fixture); Lola CLI как таблица выше |
-| **Tools** | MCP `stats`; CLI `stats`/`find`/`route-to-data` на Lola |
+| **Index** | graph-ai **1782 / 3661** (`table` 4, `column` 9); MCP до reload: 1782 / 3275 |
+| **Tools** | `stats`, `find` listUsers / `table:public.users`, `references` typeorm listUsers, `neighbors` depth 1 |
 | **Оценка** | удовлетворительно |
-| **Улучшить** | MCP не видит новый индекс до reload; `this.fooModel` без суффикса Model и без класса Foo/FooEntity — дыра |
-| **Рекомендации** | unique const `KafkaTopics.x` (как ApiPath); injected model без `Model` suffix; reload MCP без Cmd+Q |
+| **Улучшить** | path `table:public.users` last-write (typeorm затёр prisma `schema.prisma`); MCP `neighbors` default без READS — пусто, хотя `references` видит ребро |
+| **Рекомендации** | MCP `find` filter `kind=table`; `neighbors` по умолчанию включать READS/WRITES; на merge path не затирать предыдущие источники |
 
 ---
 
@@ -625,6 +661,9 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.5 #3 TypeORM: @Entity table/column + getRepository/InjectRepository READS/WRITES |
+| 2026-08-30 | v0.5 #2 Prisma: schema.prisma table/column + client READS/WRITES |
+| 2026-08-30 | v0.4.1 unique KafkaTopics + InjectModel; V0.5.md документ Prisma/Next |
 | 2026-08-30 | v0.4 #1–#9: sequelize+kafkajs, multi --config, incoming route_to_data; по коммиту на пункт |
 | 2026-08-30 | Reload MCP: stats indexed_at / find fn_role / callers confidence; live Lola/Twenty цифры те же |
 | 2026-08-30 | Live dogfood: lola component→route 50 / CALLS→route 225; Twenty+shared route 12, нет POST / |

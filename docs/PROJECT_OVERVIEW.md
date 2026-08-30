@@ -2,7 +2,7 @@
 
 > Полное описание проекта для людей, которые не знакомы с деталями разработки, но должны понять: что это, зачем нужно, какие преимущества даёт и как будет работать.
 >
-> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1–v0.3.2 закрыты; текущий фокус — [v0.4](V0.4.md) (Sequelize, kafkajs, MCP multi-root).
+> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1–v0.4.1 закрыты; текущий фокус — [v0.5](V0.5.md) (Prisma ✅ #2, TypeORM ✅ #3).
 
 ---
 
@@ -1086,8 +1086,9 @@ topic:user.created
 ## 8. Дорожная карта
 
 > **Целевой продуктовый стек:** React, Express, NestJS, GraphQL, PostgreSQL, MongoDB.  
-> **v0.4** (сейчас): Sequelize, kafkajs, MCP multi-root, incoming `route_to_data` — по факту стека Lola, не Prisma-first.  
-> **v0.4+** — Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Axum, embeddings.
+> **v0.4** ✅: Sequelize, kafkajs, MCP multi-root, incoming `route_to_data`.  
+> **v0.4.1** ✅: unique `KafkaTopics.x`, `@InjectModel`.  
+> **v0.5** — Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Fastify, OpenAPI-only ([V0.5.md](V0.5.md)).
 
 ### Языки, фреймворки и данные по версиям
 
@@ -1099,7 +1100,8 @@ topic:user.created
 | **v0.3.1** | тот же стек | долг эвристик (mount, env, method CALLS, …) | ✅ закрыта |
 | **v0.3.2** | тот же стек | хвосты живых репо (Nest path, orval CALLS) | ✅ закрыта |
 | **v0.4** | TS/JS | Sequelize, kafkajs | MCP multi-root; `route_to_data` incoming; `topic:` | ✅ закрыта |
-| **v0.4+** | плагины | Next.js, Fastify, Axum, … | Prisma, TypeORM, RabbitMQ, ClickHouse, OpenAPI-only |
+| **v0.4.1** | тот же стек | unique `KafkaTopics.x`; `@InjectModel` | ✅ закрыта |
+| **v0.5** | плагины | Next.js, Fastify, … | Prisma ✅ #2; TypeORM ✅ #3; RabbitMQ, ClickHouse, OpenAPI-only | в работе |
 
 #### Целевой стек — что даёт каждый extractor
 
@@ -1112,6 +1114,8 @@ topic:user.created
 | **NestJS** | `nestjs-routes` | v0.3 | `@Controller` + `@Get/@Post` → `route` → handler |
 | **GraphQL** | `graphql` | v0.3 | `gql:Query.users`, `gql_type:User`; `RESOLVES` → fn; связь с PG/Mongo |
 | **Sequelize** | `sequelize` | v0.4 | `table:` из `@Table` / `tableName`; READS/WRITES с seed fn |
+| **Prisma** | `prisma` | v0.5 | `schema.prisma` → `table:` / `column:`; `prisma.user.findMany` READS/WRITES |
+| **TypeORM** | `typeorm` | v0.5 | `@Entity` → `table:` / `column:`; `getRepository` / `InjectRepository` READS/WRITES |
 | **Kafka (kafkajs)** | `kafkajs` | v0.4 | `topic:` литерал; PUBLISHES / CONSUMES |
 
 Примеры связей:
@@ -1142,17 +1146,17 @@ MongoDB:
   → fn:saveUser --WRITES--> collection:users
 ```
 
-#### v0.4+ — не в чеклисте v0.4
+#### v0.5 — не в чеклисте v0.4 / v0.4.1
 
-| Технология | Почему не сейчас |
+| Технология | Почему не в Lola-фазах |
 |------------|------------------|
-| **Prisma / TypeORM** | Lola использует Sequelize, не Prisma |
-| **Next.js** | Lola = Nest + React (Vite) |
-| **RabbitMQ** | нет в Lola package.json |
-| **ClickHouse** | Аналитическая БД — не приоритет |
-| **Axum / Fastify** | Альтернативные HTTP; есть Express + NestJS |
-| **OpenAPI-only** | REST покрывается express/nestjs + generated orval (v0.3.2) |
-| **Embeddings, Terraform** | RAG и инфра — после core |
+| **Prisma / TypeORM** | Prisma ✅ #2; TypeORM ✅ #3 |
+| **Next.js** | Lola = Nest + React (Vite); V0.5 #4 |
+| **RabbitMQ** | нет в Lola package.json; V0.5 #5 |
+| **ClickHouse** | Аналитическая БД; V0.5 #6 |
+| **Fastify** | есть Express + NestJS; Axum HANDLES уже v0.2; V0.5 #7 |
+| **OpenAPI-only** | REST покрывается express/nestjs + generated orval (v0.3.2); V0.5 #8 |
+| **Embeddings, Terraform** | RAG и инфра — V0.5 #9 |
 
 ---
 
@@ -1230,13 +1234,19 @@ MongoDB:
 
 **Killer:** `blast_radius` / `neighbors` от `topic:…`; `route-to-data GET /api/broadcasts/active` включает `PublicModelProfilePage`.
 
-### v0.4+ — позже
+### v0.4.1 — хвосты Lola
 
-- **ORM:** Prisma, TypeORM
+**Статус:** закрыта — [V0.4.1.md](V0.4.1.md). Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
+
+### v0.5 — Prisma, Next.js и прочий стек вне Lola
+
+**Статус:** в работе — [V0.5.md](V0.5.md). Prisma ✅ #2, TypeORM ✅ #3. Next/… — по пункту.
+
+- **ORM:** Prisma ✅, TypeORM ✅
 - **Frontend meta:** Next.js
 - **Очереди:** RabbitMQ
 - **Другие БД:** ClickHouse
-- **Другие HTTP:** Axum, Fastify
+- **Другие HTTP:** Fastify (Axum HANDLES уже v0.2)
 - **Прочее:** OpenAPI-only слой, embeddings, docker-compose, Terraform
 
 ### Метрики успеха

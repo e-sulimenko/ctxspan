@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "description": "v0.5-typeorm: @Entity table/column + getRepository / InjectRepository READS/WRITES",
+  "nodes": [
+    {
+      "id": "table:public.users",
+      "kind": "table",
+      "name": "users",
+      "path": "src/user.entity.ts"
+    },
+    {
+      "id": "column:public.users.email",
+      "kind": "column",
+      "name": "email",
+      "path": "src/user.entity.ts"
+    },
+    {
+      "id": "fn:src/users.ts#listUsers",
+      "kind": "fn",
+      "name": "listUsers",
+      "path": "src/users.ts"
+    },
+    {
+      "id": "fn:src/users.ts#createUser",
+      "kind": "fn",
+      "name": "createUser",
+      "path": "src/users.ts"
+    },
+    {
+      "id": "fn:src/user.service.ts#UserService.list",
+      "kind": "fn",
+      "name": "UserService.list",
+      "path": "src/user.service.ts"
+    },
+    {
+      "id": "fn:src/user.service.ts#UserService.create",
+      "kind": "fn",
+      "name": "UserService.create",
+      "path": "src/user.service.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "table:public.users",
+      "dst": "column:public.users.email",
+      "kind": "CONTAINS",
+      "min_confidence": 0.95
+    },
+    {
+      "src": "fn:src/users.ts#listUsers",
+      "dst": "table:public.users",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/users.ts#createUser",
+      "dst": "table:public.users",
+      "kind": "WRITES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/user.service.ts#UserService.list",
+      "dst": "table:public.users",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/user.service.ts#UserService.create",
+      "dst": "table:public.users",
+      "kind": "WRITES",
+      "min_confidence": 0.85
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

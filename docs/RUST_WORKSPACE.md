@@ -54,6 +54,8 @@ graph-ai/
     ctxspan-extract-react/   # v0.3 react-components ✅
     ctxspan-extract-sequelize # v0.4 sequelize ✅
     ctxspan-extract-kafka    # v0.4 kafkajs ✅
+    ctxspan-extract-prisma   # v0.5 prisma ✅
+    ctxspan-extract-typeorm  # v0.5 typeorm ✅
     # http-client — в ctxspan-extract-ts (не отдельный crate)
   fixtures/
   docs/
@@ -80,6 +82,8 @@ Crates v0.3 **не добавлять в workspace**, пока не начата
 | **ctxspan-extract-react** | lib | react-components: PascalCase+JSX → component; useXxx → hook; RENDERS, USES_HOOK |
 | **ctxspan-extract-sequelize** | lib | sequelize: `@Table` / `tableName` → `table:` + READS/WRITES |
 | **ctxspan-extract-kafka** | lib | kafkajs: литерал topic → PUBLISHES / CONSUMES |
+| **ctxspan-extract-prisma** | lib | prisma: schema.prisma → table/column; client findMany/create → READS/WRITES |
+| **ctxspan-extract-typeorm** | lib | typeorm: @Entity → table/column; getRepository / InjectRepository → READS/WRITES |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
 
@@ -107,6 +111,8 @@ flowchart BT
   CLI --> REACT[ctxspan-extract-react]
   CLI --> SEQ[ctxspan-extract-sequelize]
   CLI --> KAFKA[ctxspan-extract-kafka]
+  CLI --> PRISMA[ctxspan-extract-prisma]
+  CLI --> TYPEORM[ctxspan-extract-typeorm]
   CLI --> CFG
   CLI --> CORE
   MCP --> CORE
@@ -121,6 +127,8 @@ flowchart BT
   REACT --> CORE
   SEQ --> CORE
   KAFKA --> CORE
+  PRISMA --> CORE
+  TYPEORM --> CORE
   CFG --> CORE
 ```
 

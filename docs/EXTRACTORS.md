@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-Scope текущей версии: [V0.4.md](V0.4.md) (Sequelize, kafkajs, MCP multi-root). **v0.4+** — Prisma, TypeORM, Next.js, RabbitMQ, Fastify, ClickHouse, …
+Scope текущей версии: [V0.5.md](V0.5.md) (Prisma ✅ #2, TypeORM ✅ #3; дальше Next.js). **v0.4** / **v0.4.1** закрыты.
 
 Общий trait (черновик):
 
@@ -77,7 +77,7 @@ trait Extractor {
 
 **Уверенность:** 0.7–0.9 (парсинг SQL строк — эвристика)
 
-**Не видит:** SQL через Prisma/TypeORM (v0.4+); Sequelize — чеклист [V0.4.md](V0.4.md) #5, пока нет кода. Query builder без литерала.
+**Не видит:** SQL через `$queryRaw` без литерала; Query builder без литерала. Sequelize — [V0.4.md](V0.4.md) #5. Prisma — extractor `prisma`. TypeORM — extractor `typeorm`.
 
 ---
 
@@ -255,28 +255,50 @@ trait Extractor {
 
 ### sequelize
 
-**Что:** `@Table({ tableName: 'users' })` / `@Table('users')` / `sequelize.define(..., { tableName })` / `Model.init(..., { tableName })` → `table:public.users`. `User.findAll` / `create` и `this.userModel.findAll` (`FooModel` → класс `Foo` или `FooEntity`) → READS/WRITES с seed fn (`Class.method`).
+**Что:** `@Table({ tableName: 'users' })` / `@Table('users')` / `sequelize.define(..., { tableName })` / `Model.init(..., { tableName })` → `table:public.users`. `User.findAll` / `create` и `this.userModel.findAll` (`FooModel` → класс `Foo` или `FooEntity`). `@InjectModel(Class)` на constructor param / class field → `this.prop.findAll` без суффикса `Model`. READS/WRITES с seed fn (`Class.method`).
 
-**Не видит:** имя класса без `tableName` (не pluralize); ident / template с `${}`; колонки ORM.
+**Не видит:** имя класса без `tableName` (не pluralize); ident / template с `${}`; колонки ORM; `InjectModel(models.User)` (не identifier).
 
 **Уверенность:** READS 0.80, WRITES 0.85.
 
 ### kafkajs
 
-**Что:** `send({ topic: 'user.created' })` → PUBLISHES; `subscribe({ topic })` / `subscribe({ topics: ['a','b'] })` → CONSUMES; Nest `kafkaClient.emit('user.created', …)` → PUBLISHES; `@EventPattern('user.created')` → CONSUMES. Static template без `${}` — да.
+**Что:** `send({ topic: 'user.created' })` → PUBLISHES; `subscribe({ topic })` / `subscribe({ topics: ['a','b'] })` → CONSUMES; Nest `kafkaClient.emit('user.created', …)` → PUBLISHES; `@EventPattern('user.created')` → CONSUMES. Static template без `${}` — да. Unique `enum` / const object `KafkaTopics.x` в индексе — как nestjs `ApiPath.x`.
 
-**Не видит:** ident topic (`KafkaTopics.x`, env prefix); `emitter.emit` без `kafka` в имени объекта; интерполяция.
+**Не видит:** bare ident topic; неоднозначный `Type.member`; env prefix / `${}`; `emitter.emit` без `kafka` в имени объекта.
 
 **Уверенность:** 0.80.
 
-## v0.4+ — отложенные extractors
+## v0.4.1 — хвосты Lola ([V0.4.1.md](V0.4.1.md))
 
-| Extractor | Зачем v0.4+ |
+Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
+
+## v0.5 — Prisma / Next / … ([V0.5.md](V0.5.md))
+
+### prisma
+
+**Что:** `schema.prisma` `model` → `table:` / `column:` + CONTAINS. `prisma.user.findMany` / `create` (и `this.prisma.user`) → READS/WRITES с seed fn. Unique camelCase делегат из имени модели.
+
+**Не видит:** `$queryRaw` / `$executeRaw` (pg-queries, если SQL-литерал); relation-поля; ident `@@map`; pluralize без `@@map`; generated client в `node_modules`.
+
+**Уверенность:** CONTAINS 0.95, READS 0.80, WRITES 0.85.
+
+### typeorm
+
+**Что:** `@Entity('users')` / `{ name }` / `{ tableName }` → `table:` / `@Column` → `column:` + CONTAINS. `getRepository(User).find()`, `User.find()`, `@InjectRepository(User)` + `this.users.find()` / `save` → READS/WRITES с seed fn. Без имени — имя класса, не pluralize.
+
+**Не видит:** ident `name`; relation-поля без column-декоратора; `query()` raw SQL (pg-queries, если литерал); `createQueryBuilder`.
+
+**Уверенность:** CONTAINS 0.95, READS 0.80, WRITES 0.85.
+
+Код остальных extractors — только по пункту чеклиста.
+
+| Extractor | Зачем v0.5 |
 |-----------|----------|
 | **tsc / language service** | не нужен после #8–#10; опционально, если unique-name мало на живом репо |
 | **fastify-routes** | Альтернатива Express |
-| **prisma-schema** | ORM не в Lola; Sequelize — v0.4 |
-| **typeorm-entities** | ORM не в Lola |
+| **prisma-schema** | ✅ v0.5 #2 |
+| **typeorm-entities** | ✅ v0.5 #3 |
 | **nextjs-routes** | Meta-framework; достаточно React |
 | **rabbitmq** | Очереди не в Lola |
 | **clickhouse-schema** | Другая БД |
@@ -303,7 +325,8 @@ trait Extractor {
 | 12 | http-client | v0.3 |
 | 13 | sequelize | v0.4 |
 | 14 | kafkajs | v0.4 |
-| 15+ | см. таблицу v0.4+ | v0.4+ |
+| 15 | prisma | v0.5 |
+| 16 | typeorm | v0.5 |
 
 ---
 

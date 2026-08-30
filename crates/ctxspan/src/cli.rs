@@ -20,6 +20,7 @@ use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
 use ctxspan_extract_sequelize::SequelizeExtractor;
 use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
 use ctxspan_extract_ts::{HttpClientExtractor, TypeScriptExtractor};
+use ctxspan_extract_typeorm::TypeOrmExtractor;
 
 #[derive(Parser)]
 #[command(
@@ -339,6 +340,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &SequelizeExtractor,
       &KafkaExtractor,
       &PrismaExtractor,
+      &TypeOrmExtractor,
     ],
     &graph_path,
     options,
