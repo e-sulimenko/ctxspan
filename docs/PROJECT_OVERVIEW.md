@@ -2,7 +2,7 @@
 
 > Полное описание проекта для людей, которые не знакомы с деталями разработки, но должны понять: что это, зачем нужно, какие преимущества даёт и как будет работать.
 >
-> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1–v0.4.1 закрыты; текущий фокус — [v0.5](V0.5.md) (Prisma ✅ #2 … Fastify ✅ #7).
+> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1–v0.5 закрыты ([v0.5](V0.5.md) #1–#9).
 
 ---
 
@@ -1088,7 +1088,7 @@ topic:user.created
 > **Целевой продуктовый стек:** React, Express, NestJS, GraphQL, PostgreSQL, MongoDB.  
 > **v0.4** ✅: Sequelize, kafkajs, MCP multi-root, incoming `route_to_data`.  
 > **v0.4.1** ✅: unique `KafkaTopics.x`, `@InjectModel`.  
-> **v0.5** — Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Fastify, OpenAPI-only ([V0.5.md](V0.5.md)).
+> **v0.5** ✅: Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Fastify; OpenAPI spike без crate ([V0.5.md](V0.5.md)).
 
 ### Языки, фреймворки и данные по версиям
 
@@ -1101,7 +1101,7 @@ topic:user.created
 | **v0.3.2** | тот же стек | хвосты живых репо (Nest path, orval CALLS) | ✅ закрыта |
 | **v0.4** | TS/JS | Sequelize, kafkajs | MCP multi-root; `route_to_data` incoming; `topic:` | ✅ закрыта |
 | **v0.4.1** | тот же стек | unique `KafkaTopics.x`; `@InjectModel` | ✅ закрыта |
-| **v0.5** | плагины | Next.js ✅ #4, Fastify ✅ #7 | Prisma ✅ #2; TypeORM ✅ #3; RabbitMQ ✅ #5; ClickHouse ✅ #6; OpenAPI ✅ #8 без crate | в работе |
+| **v0.5** | плагины | Next.js ✅ #4, Fastify ✅ #7 | Prisma ✅ #2; TypeORM ✅ #3; RabbitMQ ✅ #5; ClickHouse ✅ #6; OpenAPI ✅ #8 без crate | ✅ закрыта |
 
 #### Целевой стек — что даёт каждый extractor
 
@@ -1244,14 +1244,14 @@ MongoDB:
 
 ### v0.5 — Prisma, Next.js и прочий стек вне Lola
 
-**Статус:** в работе — [V0.5.md](V0.5.md). Prisma ✅ #2 … Fastify ✅ #7; OpenAPI ✅ #8 без crate. Embeddings — только по просьбе.
+**Статус:** закрыта — [V0.5.md](V0.5.md) #1–#9 (2026-08-30). Embeddings / HTTP MCP / rename — только по отдельной просьбе.
 
 - **ORM:** Prisma ✅, TypeORM ✅
 - **Frontend meta:** Next.js ✅
 - **Очереди:** RabbitMQ ✅
 - **Другие БД:** ClickHouse ✅
 - **Другие HTTP:** Fastify ✅ (Axum HANDLES уже v0.2)
-- **Прочее:** OpenAPI-only ✅ spike без crate; embeddings, docker-compose, Terraform
+- **Прочее:** OpenAPI-only ✅ spike без crate; embeddings закрыт без кода
 
 ### Метрики успеха
 

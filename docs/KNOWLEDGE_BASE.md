@@ -38,7 +38,7 @@
 | P1 | **React** — компоненты, imports, hooks, дерево UI | v0.3 |
 | P2 | `.env`, blast_radius, route_to_data | v0.2–v0.3 |
 | **v0.4** | Sequelize, kafkajs, MCP multi-root | ← сейчас ([V0.4.md](V0.4.md)) |
-| **v0.4+** | Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Axum, Fastify, OpenAPI-only | позже |
+| **v0.5** | Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Fastify | ✅ закрыта; OpenAPI/embeddings без crate |
 
 Старт с Rust (v0.1), целевой продуктовый стек — Node/TS full-stack (v0.2–v0.3). Остальное — плагинами или v0.4+.
 
@@ -405,6 +405,14 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 **Когда вернёмся:** репо с `openapi.yaml` и без HTTP-extractor routes.
 
 **Связано:** [V0.5.md](V0.5.md) #8.
+
+### ADR-028: embeddings / HTTP MCP / rename repo — не v0.5 (v0.5 #9)
+
+**Решение:** пункт закрыт **без кода**. Embeddings, HTTP transport MCP, переименование `graph-ai` → ctxspan — не граф стека (US-6.*). Чеклист v0.5 явно: только по отдельной просьбе.
+
+**Почему:** #2–#8 закрывают стек вне Lola. RAG / serve-over-HTTP / rename — отдельная фаза, иначе scope creep.
+
+**Связано:** [V0.5.md](V0.5.md) #9, [USER_STORIES.md](USER_STORIES.md) US-6.
 
 ## Ссылки
 

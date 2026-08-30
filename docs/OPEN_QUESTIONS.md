@@ -1,7 +1,7 @@
 # Открытые вопросы — graph-ai
 
-> **Статус:** OQ-1…OQ-25 закрыты (OQ-22 — отложен до порогов A/B/C). Текущая фаза — [V0.5.md](V0.5.md) (документ; код по пункту). v0.4 / v0.4.1 закрыты.  
-> **Обновление roadmap (2026-08):** v0.4 = Sequelize + kafkajs + MCP multi-root. v0.4.1 = unique `KafkaTopics.x` + `@InjectModel`. Prisma, TypeORM, Next.js, RabbitMQ — [V0.5.md](V0.5.md).
+> **Статус:** OQ-1…OQ-25 закрыты (OQ-22 — отложен до порогов A/B/C). **v0.5 закрыта** ([V0.5.md](V0.5.md)). v0.1–v0.4.1 закрыты.  
+> **Обновление roadmap (2026-08):** v0.5 = Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Fastify; OpenAPI spike без crate; embeddings без кода.
 
 GraphLens использовался как **референс и отправная точка**, а не как цель «сделать то же самое».  
 Целевой охват: **Rust, JavaScript/TypeScript, фреймворки вроде React**. Старт — с **Rust**.

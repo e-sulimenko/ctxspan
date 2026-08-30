@@ -4,8 +4,8 @@
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
 **Обновлено:** 2026-08-30  
-**Текущая версия:** v0.5  
-**Фаза:** [V0.5.md](V0.5.md) #8 OpenAPI spike закрыт без crate; дальше #9 embeddings (только по просьбе)
+**Текущая версия:** v0.5 (фаза закрыта)  
+**Фаза:** [V0.5.md](V0.5.md) чеклист #1–#9 закрыт 2026-08-30
 
 ---
 
@@ -207,6 +207,11 @@ OSS NestJS/React и precision URL-matching **не** блокируют закр�
 
 - [x] Spike: OpenAPI YAML/JSON `paths` → `route:` **без tsc**; HANDLES unique `operationId` → seed fn — тоже без tsc
 - [x] Crate **не писали** (ADR-027): коллизии с express/nest/next/fastify; нет spec-only репо; orval уже v0.3.2
+
+### v0.5 — задача #9
+
+- [x] embeddings / HTTP MCP / rename repo **закрыт без кода** (ADR-028): не граф стека; только по отдельной просьбе
+- [x] Чеклист [V0.5.md](V0.5.md) #1–#9 закрыт
 
 ### Документация v0.3.1
 
@@ -594,7 +599,7 @@ _Ничего._
 
 ## Дальше
 
-Чеклист **v0.4.1** закрыт. [V0.5.md](V0.5.md) **#8 OpenAPI spike закрыт без crate.** Дальше — #9 embeddings (только по отдельной просьбе).
+Чеклист **v0.5** закрыт ([V0.5.md](V0.5.md) #1–#9, 2026-08-30). Не начинать embeddings / HTTP MCP / rename / v0.6 без явной просьбы.
 
 | # | Задача | Статус |
 |---|--------|--------|
@@ -606,7 +611,7 @@ _Ничего._
 | 6 | ClickHouse | ✅ |
 | 7 | Fastify | ✅ |
 | 8 | OpenAPI-only spike | ✅ без crate |
-| 9 | embeddings / HTTP MCP | не начат |
+| 9 | embeddings / HTTP MCP | ✅ без кода |
 
 ---
 
@@ -638,7 +643,7 @@ _Ничего._
 | Scope v0.3.2 | [V0.3.2.md](V0.3.2.md): хвосты Twenty/Lola; закрыта 2026-08-28 |
 | Scope v0.4 | [V0.4.md](V0.4.md): Sequelize + kafkajs (Lola), MCP multi-root, incoming `route_to_data`; **не** Prisma/Next; чеклист закрыт 2026-08-30 |
 | Scope v0.4.1 | [V0.4.1.md](V0.4.1.md): unique `KafkaTopics.x`; `@InjectModel`; чеклист закрыт 2026-08-30 |
-| Scope v0.5 | [V0.5.md](V0.5.md): Prisma ✅ #2 … Fastify ✅ #7; OpenAPI ✅ #8 без crate |
+| Scope v0.5 | [V0.5.md](V0.5.md) закрыта 2026-08-30: #2–#7 код; #8 spike без crate; #9 без кода |
 | ClickHouse | `ch_table`/`ch_column`/`ch_mv`, не `table:public.`; БД `default`; object-form client; sql-migrations skip MergeTree |
 | Fastify | `route:` + HANDLES как Express; `register` prefix; ident/anon skip |
 | OpenAPI-only | spike без crate: YAML→route без tsc возможен; dual `route:` с HTTP extractors |
@@ -673,19 +678,19 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.5 #8 OpenAPI-only spike.** Без tsc: `paths` + method → `route:`; HANDLES unique `operationId`. Crate не писали (ADR-027): коллизии `route:` с Next/Fastify уже на graph-ai; нет spec-only репо. Index не менялся.
+**v0.5 #9 + закрытие фазы.** Embeddings / HTTP MCP / rename — без кода (ADR-028, не граф стека). Чеклист V0.5 #1–#9 закрыт. Index не менялся. **Reload MCP** (бинарь ещё с ClickHouse/Fastify).
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
-| **Использован** | да (граф не менялся) |
+| **Использован** | да (граф не менялся в #8–#9) |
 | **Этап** | план |
-| **Index** | graph-ai **2070 / 4071** (без нового index) |
-| **Tools** | `stats` (проверка, что spike без кода) |
+| **Index** | graph-ai **2070 / 4071** |
+| **Tools** | `stats` |
 | **Оценка** | удовлетворительно |
-| **Улучшить** | `route:GET /api/users` уже коллизия Next+Fastify — аргумент против второго источника `route:` из спеки |
-| **Рекомендации** | tool «откуда route» (extractor + все path/HANDLES), не last-write |
+| **Улучшить** | для docs-only пункта MCP почти не нужен; коллизия `route:GET /api/users` остаётся |
+| **Рекомендации** | отдельная фаза: embeddings `get_context`, HTTP MCP, rename repo; tool provenance всех HANDLES на одном route |
 
 ---
 
@@ -693,6 +698,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.5 закрыта: #9 embeddings без кода; чеклист #1–#9 |
 | 2026-08-30 | v0.5 #8 OpenAPI spike без crate: YAML→route без tsc; dual route: с HTTP extractors |
 | 2026-08-30 | v0.5 #7 Fastify: get/post/route + register prefix → route HANDLES |
 | 2026-08-30 | v0.5 #6 ClickHouse: ch_table/ch_mv/ch_column, не table: PG; client insert/query |

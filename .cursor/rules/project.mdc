@@ -9,7 +9,7 @@ alwaysApply: true
 1. [AGENTS.md](../../AGENTS.md)
 2. [docs/STATUS.md](../../docs/STATUS.md)
 
-Scope текущей версии: [docs/V0.5.md](../../docs/V0.5.md) #9 embeddings (Prisma #2–#8 закрыты; #8 без crate). v0.4.1 закрыта.
+Scope текущей версии: [docs/V0.5.md](../../docs/V0.5.md) закрыта (#1–#9). Не начинать v0.6 / embeddings без явной просьбы. v0.4.1 закрыта.
 
 После сессии обнови `docs/STATUS.md`. Коммиты — только по запросу пользователя. Общение — на русском, если пользователь пишет по-русски.
 

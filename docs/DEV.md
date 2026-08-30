@@ -11,7 +11,7 @@
 | Что | Где |
 |-----|-----|
 | Текущий статус | [STATUS.md](STATUS.md) |
-| Scope версии | [V0.5.md](V0.5.md) (закрыты: [V0.4.1.md](V0.4.1.md), [V0.4.md](V0.4.md), [V0.3.2.md](V0.3.2.md), [V0.3.1.md](V0.3.1.md), [V0.3.md](V0.3.md), [V0.2.md](V0.2.md), [V0.1.md](V0.1.md)) |
+| Scope версии | [V0.5.md](V0.5.md) (закрыта 2026-08-30; также: [V0.4.1.md](V0.4.1.md), [V0.4.md](V0.4.md), [V0.3.2.md](V0.3.2.md), [V0.3.1.md](V0.3.1.md), [V0.3.md](V0.3.md), [V0.2.md](V0.2.md), [V0.1.md](V0.1.md)) |
 | Продукт и roadmap | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) |
 | Архитектура | [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) |
 | История изменений кода | git log / PR |
@@ -77,9 +77,11 @@
 
 ## Definition of Done
 
-### v0.5 (документ; код по пункту)
+### v0.5 (закрыта)
 
-Задача считается выполненной, если:
+Релиз v0.5 — чеклист [V0.5.md](V0.5.md) #1–#9 закрыт (2026-08-30): Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Fastify в коде; OpenAPI spike без crate; embeddings / HTTP MCP без кода.
+
+Задача считалась выполненной, если:
 
 1. Соответствует scope [V0.5.md](V0.5.md) (один пункт чеклиста; не тащить Prisma+Next+RabbitMQ заодно).
 2. `cargo build` и `cargo test` проходят; `ctxspan check` v0.1, v0.2, v0.3-fullstack, v0.4-orm-kafka — без регрессии.
