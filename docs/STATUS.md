@@ -11,6 +11,13 @@
 
 ## Сделано
 
+### v0.6 — задача #4
+
+- [x] Чёрный ящик: precision CALLS на rust-mini и HANDLES на fullstack-slice ≥ 80% (оба **100%**)
+- [x] Ground truth из исходников: `fixtures/golden/v0.6-precision-calls.json`, `v0.6-precision-handles.json`
+- [x] E2E `crates/ctxspan/tests/precision.rs` (`precision_rust_mini_calls`, `precision_fullstack_handles`)
+- [x] mini-redis нет на диске — закрыто цифрами rust-mini; Lola clone present, not indexed in this item (`languages: rust` на Nest/React, нет graph.db)
+
 ### v0.6 — задача #3
 
 - [x] `ctxspan coverage` + MCP `coverage`: route без HANDLES, `table`/`ch_table`/`collection` без incoming READS\|WRITES, `gql` без outgoing RESOLVES; summary полный, `holes` до DEFAULT_LIMIT 50
@@ -617,7 +624,7 @@ _Ничего._
 | 1 | V0.6.md + STATUS | ✅ |
 | 2 | serve reload petgraph + `serve_started_at` | ✅ |
 | 3 | coverage CLI/MCP (дыры HANDLES/READS/RESOLVES) | ✅ |
-| 4 | замер CALLS rust-mini / HANDLES fullstack | |
+| 4 | замер CALLS rust-mini / HANDLES fullstack | ✅ |
 | 5 | `route:` не затирать path | |
 | 6 | P1 ClickHouse live или fixture-дыра | |
 | 7 | P1 Mongo live или fixture | |
@@ -690,7 +697,16 @@ _Ничего._
 
 **Дата:** 2026-08-30
 
-**v0.6 #3:** CLI `coverage` + MCP `coverage` — дыры графа (route без HANDLES, table/ch_table/collection без READS\|WRITES, gql без RESOLVES). Fixture `v0.6-coverage`, E2E CLI + `serve_coverage_reports_holes`. Следующий пункт: #4 замер CALLS/HANDLES.
+**v0.6 #4:** замер precision вместо экспертного балла. Isolated E2E: rust-mini CALLS и fullstack-slice HANDLES. Ground truth — исходники (`lib.rs` / Express+Nest литералы), не копия v0.1/v0.3 golden. N-10 `std::mem::drop` отсутствует. mini-redis нет на диске. Lola clone present, not indexed in this item. Следующий пункт: #5 `route:` path last-write.
+
+| Срез | TP | FP | FN | Precision | Recall |
+|------|----|----|----|-----------|--------|
+| rust-mini CALLS | 9 | 0 | 0 | **100%** | **100%** |
+| fullstack-slice HANDLES | 4 | 0 | 0 | **100%** | **100%** |
+
+CALLS expected (из исходников): entry→checkout, entry→orders::process, checkout→create_user, process→create_user, create_user→save_user, a→b, via_import→helper, via_explicit→explicit, negative_method→S.m. FP только extra callers этих callee.
+
+HANDLES expected: `POST /api/users`→createUser, `GET /api/users/:id`→getUser, `POST /users`→UsersController.create, `GET /users/:id`→UsersController.findOne. GraphQL RESOLVES вне среза. Coverage: эти route не дыры.
 
 ### Dogfooding ctxspan
 
@@ -698,11 +714,11 @@ _Ничего._
 |------|----------|
 | **Использован** | да |
 | **Этап** | оба |
-| **Index** | graph-ai **2114 / 4165** |
-| **Tools** | `find` orphans → `table:public.orphans`; `stats` |
+| **Index** | graph-ai **2114 / 4165** (без re-index: только golden JSON) |
+| **Tools** | `find` entry; `callers` checkout / create_user / S.m / helper / process; `callees` negative_external; `references` route:POST /api/users и /users; `stats` |
 | **Оценка** | частично |
-| **Улучшить** | живой MCP без Restart — tool `coverage` ещё нет (старый бинарь); READS на `table:` vs только `column:` пришлось сверять по golden, не через coverage |
-| **Рекомендации** | `coverage` пусть ставит `partial: true`, если `holes` обрезаны лимитом 50 (как find), чтобы агент не думал, что дыр ровно столько |
+| **Улучшить** | живой MCP без Restart — tool `coverage` нет (старый бинарь); `references` на workspace `route:POST /api/users` смешивает fullstack + data-slice + next/fastify (id без prefix) — precision только в isolated fixture |
+| **Рекомендации** | `references` с фильтром `edge_kind=HANDLES`; либо `root`/path prefix на `stats`/coverage, чтобы замер live не требовал отдельный work dir |
 
 ---
 
@@ -710,6 +726,7 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-30 | v0.6 #4: замер CALLS rust-mini 100% / HANDLES fullstack 100% (9+4 TP, 0 FP) |
 | 2026-08-30 | v0.6 #3: coverage CLI/MCP — дыры HANDLES / READS\|WRITES / RESOLVES |
 | 2026-08-30 | v0.6 #2: serve reload petgraph по indexed_at; stats.serve_started_at / memory_loaded_at |
 | 2026-08-30 | v0.6 открыта: P0/P1 продакшен-режим; #1 документ |

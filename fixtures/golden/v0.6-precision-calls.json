@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "description": "Audited CALLS on fixtures/rust-mini from source (lib.rs, orders.rs, child.rs), not from v0.1-rust.json. Query each callee via `ctxspan callers <query>`. FP = extra callers of those callees only (not the whole graph). Absent: N-10 `std::mem::drop` is not a seed fn — `negative_external` must not CALL drop; `callees fn:rust_mini::negative_external` is empty.",
+  "fixture": "fixtures/rust-mini",
+  "edges": [
+    {
+      "caller": "fn:rust_mini::entry",
+      "callee": "fn:rust_mini::checkout",
+      "query": "fn:rust_mini::checkout"
+    },
+    {
+      "caller": "fn:rust_mini::entry",
+      "callee": "fn:rust_mini::orders::process",
+      "query": "fn:rust_mini::orders::process"
+    },
+    {
+      "caller": "fn:rust_mini::checkout",
+      "callee": "fn:rust_mini::create_user",
+      "query": "fn:rust_mini::create_user"
+    },
+    {
+      "caller": "fn:rust_mini::orders::process",
+      "callee": "fn:rust_mini::create_user",
+      "query": "fn:rust_mini::create_user"
+    },
+    {
+      "caller": "fn:rust_mini::create_user",
+      "callee": "fn:rust_mini::save_user",
+      "query": "fn:rust_mini::save_user"
+    },
+    {
+      "caller": "fn:rust_mini::a",
+      "callee": "fn:rust_mini::b",
+      "query": "b"
+    },
+    {
+      "caller": "fn:rust_mini::via_import",
+      "callee": "fn:rust_mini::child::helper",
+      "query": "fn:rust_mini::child::helper"
+    },
+    {
+      "caller": "fn:rust_mini::via_explicit",
+      "callee": "fn:rust_mini::child::explicit",
+      "query": "fn:rust_mini::child::explicit"
+    },
+    {
+      "caller": "fn:rust_mini::negative_method",
+      "callee": "fn:rust_mini::S.m",
+      "query": "fn:rust_mini::S.m"
+    }
+  ],
+  "absent": {
+    "notes": "N-10: std::mem::drop is external; rust-mini has no free fn drop and no impl Drop. Simple-name CALLS must not bind drop. negative_external() calls std::mem::drop(1) only.",
+    "callers_query": "drop",
+    "no_callees": "fn:rust_mini::negative_external"
+  }
+}

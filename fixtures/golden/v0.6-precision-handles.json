@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "description": "Audited HANDLES on fixtures/fullstack-slice from source: Express literals in src/app.ts and Nest @Controller('users') + @Post/@Get(':id') in src/users.controller.ts. Only literal routes extractors are specified to emit. GraphQL @Query/@Mutation is RESOLVES, not HANDLES — not in this set. No setGlobalPrefix. Query each route via `ctxspan references <query>`; TP = outgoing HANDLES to the expected handler. FP = extra outgoing HANDLES on those routes only. Those routes must not appear in `coverage` holes.",
+  "fixture": "fixtures/fullstack-slice",
+  "edges": [
+    {
+      "route": "route:POST /api/users",
+      "handler": "fn:src/users.ts#createUser",
+      "query": "route:POST /api/users"
+    },
+    {
+      "route": "route:GET /api/users/:id",
+      "handler": "fn:src/users.ts#getUser",
+      "query": "route:GET /api/users/:id"
+    },
+    {
+      "route": "route:POST /users",
+      "handler": "fn:src/users.controller.ts#UsersController.create",
+      "query": "route:POST /users"
+    },
+    {
+      "route": "route:GET /users/:id",
+      "handler": "fn:src/users.controller.ts#UsersController.findOne",
+      "query": "route:GET /users/:id"
+    }
+  ]
+}
