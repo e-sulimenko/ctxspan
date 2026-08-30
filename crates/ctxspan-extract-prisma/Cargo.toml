@@ -1,0 +1,14 @@
+[package]
+name = "ctxspan-extract-prisma"
+description = "Prisma schema and client extractor for ctxspan (model → table/column + READS/WRITES)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+ctxspan-core = { path = "../ctxspan-core" }
+tree-sitter.workspace = true
+tree-sitter-language.workspace = true
+tree-sitter-typescript.workspace = true
+tree-sitter-javascript.workspace = true

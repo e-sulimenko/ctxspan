@@ -11,13 +11,14 @@ use ctxspan_core::{
 use ctxspan_extract_env::EnvVarsExtractor;
 use ctxspan_extract_express::ExpressRoutesExtractor;
 use ctxspan_extract_graphql::GraphqlExtractor;
+use ctxspan_extract_kafka::KafkaExtractor;
 use ctxspan_extract_mongo::MongoQueriesExtractor;
 use ctxspan_extract_nestjs::NestJsRoutesExtractor;
+use ctxspan_extract_prisma::PrismaExtractor;
 use ctxspan_extract_react::ReactComponentsExtractor;
 use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
-use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
-use ctxspan_extract_kafka::KafkaExtractor;
 use ctxspan_extract_sequelize::SequelizeExtractor;
+use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
 use ctxspan_extract_ts::{HttpClientExtractor, TypeScriptExtractor};
 
 #[derive(Parser)]
@@ -337,6 +338,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &HttpClientExtractor,
       &SequelizeExtractor,
       &KafkaExtractor,
+      &PrismaExtractor,
     ],
     &graph_path,
     options,

@@ -316,6 +316,7 @@ dependencies = [
  "ctxspan-extract-kafka",
  "ctxspan-extract-mongo",
  "ctxspan-extract-nestjs",
+ "ctxspan-extract-prisma",
  "ctxspan-extract-react",
  "ctxspan-extract-rust",
  "ctxspan-extract-sequelize",
@@ -414,6 +415,18 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-nestjs"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ctxspan-core",
+ "tree-sitter",
+ "tree-sitter-javascript",
+ "tree-sitter-language",
+ "tree-sitter-typescript",
+]
+
+[[package]]
+name = "ctxspan-extract-prisma"
 version = "0.1.0"
 dependencies = [
  "anyhow",

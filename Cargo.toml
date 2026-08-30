@@ -15,6 +15,7 @@ members = [
     "crates/ctxspan-extract-react",
     "crates/ctxspan-extract-sequelize",
     "crates/ctxspan-extract-kafka",
+    "crates/ctxspan-extract-prisma",
     "crates/ctxspan-mcp",
 ]
 

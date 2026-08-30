@@ -38,7 +38,7 @@ pub struct IndexReport {
   pub edges: usize,
 }
 
-/// Build an index plan: discover Rust, SQL, TypeScript/JavaScript, env.example, and GraphQL files.
+/// Build an index plan: discover Rust, SQL, TypeScript/JavaScript, env.example, GraphQL, and Prisma files.
 pub fn plan(repo_root: &Path, extra_ignore: &[String]) -> Result<IndexPlan> {
   let repo_root = repo_root
     .canonicalize()
@@ -48,6 +48,7 @@ pub fn plan(repo_root: &Path, extra_ignore: &[String]) -> Result<IndexPlan> {
   files.extend(discover::typescript_files(&repo_root, extra_ignore)?);
   files.extend(discover::env_example_files(&repo_root, extra_ignore)?);
   files.extend(discover::graphql_files(&repo_root, extra_ignore)?);
+  files.extend(discover::prisma_files(&repo_root, extra_ignore)?);
   files.sort();
   files.dedup();
   Ok(IndexPlan { repo_root, files })

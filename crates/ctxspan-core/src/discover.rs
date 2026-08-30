@@ -38,6 +38,11 @@ pub fn graphql_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<Pa
   Ok(files)
 }
 
+/// Discover Prisma schema files (`.prisma`) under `repo_root`.
+pub fn prisma_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathBuf>> {
+  discover_by_extension(repo_root, extra_ignore, "prisma")
+}
+
 /// Discover `.env.example` files under `repo_root` (by basename).
 pub fn env_example_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathBuf>> {
   let repo_root = repo_root
@@ -263,6 +268,24 @@ mod tests {
         PathBuf::from("src/extra.gql"),
       ]
     );
+
+    let _ = fs::remove_dir_all(&tmp);
+  }
+
+  #[test]
+  fn discovers_prisma_files() {
+    let tmp = std::env::temp_dir().join(format!("ctxspan-discover-prisma-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+
+    write_file(
+      &tmp.join("prisma/schema.prisma"),
+      "model User { id Int @id }\n",
+    );
+    write_file(&tmp.join("src/main.rs"), "fn main() {}\n");
+
+    let files = prisma_files(&tmp, &[]).unwrap();
+    assert_eq!(files, vec![PathBuf::from("prisma/schema.prisma")]);
 
     let _ = fs::remove_dir_all(&tmp);
   }
