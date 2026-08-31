@@ -14,13 +14,26 @@ use crate::ts_parse::{is_ts_file, parse_source};
 pub const CONFIDENCE_READS: f32 = 0.80;
 pub const CONFIDENCE_WRITES: f32 = 0.85;
 
-const READ_METHODS: &[&str] = &["find", "findOne", "aggregate"];
+const READ_METHODS: &[&str] = &[
+  "find",
+  "findOne",
+  "findById",
+  "aggregate",
+  "countDocuments",
+  "estimatedDocumentCount",
+];
 const WRITE_METHODS: &[&str] = &[
   "insertOne",
   "insertMany",
   "updateOne",
+  "updateMany",
   "deleteOne",
+  "deleteMany",
   "replaceOne",
+  "findByIdAndUpdate",
+  "findOneAndUpdate",
+  "findByIdAndDelete",
+  "findOneAndDelete",
 ];
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -46,6 +59,7 @@ impl Extractor for MongoQueriesExtractor {
 
     let mut nodes = Vec::new();
     let mut edges = Vec::new();
+    let mut parsed = Vec::new();
 
     for relative in &ctx.files {
       if !is_ts_file(relative) {
@@ -57,22 +71,47 @@ impl Extractor for MongoQueriesExtractor {
         fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
+      parsed.push((file_path, source, tree));
+    }
 
-      let root = tree.root_node();
+    let mut unique_models: HashMap<String, Option<String>> = HashMap::new();
+    for (file_path, source, tree) in &parsed {
       let mut schema_cols: HashMap<String, String> = HashMap::new();
       let mut model_cols: HashMap<String, Option<String>> = HashMap::new();
       collect_mongoose_bindings(
-        root,
-        &source,
-        &file_path,
+        tree.root_node(),
+        source,
+        file_path,
         &mut schema_cols,
         &mut model_cols,
+        &mut unique_models,
         &mut nodes,
       );
+    }
+
+    for (file_path, source, tree) in &parsed {
+      let mut schema_cols: HashMap<String, String> = HashMap::new();
+      let mut model_cols: HashMap<String, Option<String>> = HashMap::new();
+      collect_mongoose_bindings(
+        tree.root_node(),
+        source,
+        file_path,
+        &mut schema_cols,
+        &mut model_cols,
+        &mut unique_models,
+        &mut nodes,
+      );
+      for (name, col) in &unique_models {
+        if let Some(collection) = col {
+          model_cols
+            .entry(name.clone())
+            .or_insert(Some(collection.clone()));
+        }
+      }
       collect_mongo_edges(
-        root,
-        &source,
-        &file_path,
+        tree.root_node(),
+        source,
+        file_path,
         &known_fn_ids,
         &model_cols,
         &mut nodes,
@@ -90,6 +129,7 @@ fn collect_mongoose_bindings(
   file_path: &str,
   schema_cols: &mut HashMap<String, String>,
   model_cols: &mut HashMap<String, Option<String>>,
+  unique_models: &mut HashMap<String, Option<String>>,
   nodes: &mut Vec<Node>,
 ) {
   match node.kind() {
@@ -103,6 +143,9 @@ fn collect_mongoose_bindings(
     }
     "call_expression" => {
       if let Some(collection) = model_call_collection(node, source, schema_cols) {
+        if let Some(model_name) = model_call_name(node, source) {
+          record_unique_model(unique_models, model_name, collection.clone());
+        }
         push_collection_node(nodes, &collection, file_path);
         if let Some(ident) = assigned_ident(node, source) {
           record_model_binding(model_cols, ident, collection);
@@ -119,9 +162,34 @@ fn collect_mongoose_bindings(
       file_path,
       schema_cols,
       model_cols,
+      unique_models,
       nodes,
     );
   }
+}
+
+fn record_unique_model(
+  unique_models: &mut HashMap<String, Option<String>>,
+  name: String,
+  collection: String,
+) {
+  match unique_models.get(&name) {
+    None => {
+      unique_models.insert(name, Some(collection));
+    }
+    Some(Some(existing)) if existing == &collection => {}
+    Some(_) => {
+      unique_models.insert(name, None);
+    }
+  }
+}
+
+fn model_call_name(node: TsNode, source: &str) -> Option<String> {
+  let args = node.child_by_field_name("arguments")?;
+  args
+    .named_child(0)
+    .and_then(|n| string_like_text(n, source))
+    .filter(|s| !s.is_empty())
 }
 
 fn record_model_binding(
@@ -405,6 +473,31 @@ fn string_like_text(node: TsNode, source: &str) -> Option<String> {
   }
 }
 
+fn cjs_export_prop(left: TsNode, source: &str) -> Option<String> {
+  if left.kind() != "member_expression" {
+    return None;
+  }
+  let object = left.child_by_field_name("object")?;
+  let property = left.child_by_field_name("property")?;
+  let prop = node_text(property, source);
+  if prop.is_empty() {
+    return None;
+  }
+  match object.kind() {
+    "identifier" if node_text(object, source) == "exports" => Some(prop),
+    "member_expression" => {
+      let inner_obj = object.child_by_field_name("object")?;
+      let inner_prop = object.child_by_field_name("property")?;
+      if node_text(inner_obj, source) == "module" && node_text(inner_prop, source) == "exports" {
+        Some(prop)
+      } else {
+        None
+      }
+    }
+    _ => None,
+  }
+}
+
 fn enclosing_fn_id(
   mut node: TsNode,
   source: &str,
@@ -448,6 +541,48 @@ fn enclosing_fn_id(
         let id = format!("fn:{file_path}#{method_name}");
         if known_fn_ids.contains(&id) {
           return Some(id);
+        }
+      }
+      "variable_declarator" => {
+        let Some(name_node) = node.child_by_field_name("name") else {
+          continue;
+        };
+        if name_node.kind() != "identifier" {
+          continue;
+        }
+        let Some(value) = node.child_by_field_name("value") else {
+          continue;
+        };
+        if !matches!(
+          value.kind(),
+          "arrow_function" | "function" | "function_expression" | "generator_function"
+        ) {
+          continue;
+        }
+        let name = node_text(name_node, source);
+        let id = format!("fn:{file_path}#{name}");
+        if known_fn_ids.contains(&id) {
+          return Some(id);
+        }
+      }
+      "assignment_expression" => {
+        let Some(left) = node.child_by_field_name("left") else {
+          continue;
+        };
+        let Some(right) = node.child_by_field_name("right") else {
+          continue;
+        };
+        if !matches!(
+          right.kind(),
+          "arrow_function" | "function" | "function_expression" | "generator_function"
+        ) {
+          continue;
+        }
+        if let Some(name) = cjs_export_prop(left, source) {
+          let id = format!("fn:{file_path}#{name}");
+          if known_fn_ids.contains(&id) {
+            return Some(id);
+          }
         }
       }
       _ => {}
@@ -570,6 +705,29 @@ mod tests {
     );
     assert!(result.edges.iter().any(|e| {
       e.kind == "WRITES" && e.src == "fn:src/mongo.ts#saveUser" && e.dst == "collection:users"
+    }));
+  }
+
+  #[test]
+  fn mongoose_unique_model_cross_file_find() {
+    let result = extract_with_seed(
+      &[
+        (
+          "models/User.js",
+          "const mongoose = require('mongoose');\nconst User = mongoose.model('User', new mongoose.Schema({}));\nmodule.exports = User;\n",
+        ),
+        (
+          "controllers/user.js",
+          "const User = require('../models/User');\nexports.getLogin = function () { return User.findOne({}); }\n",
+        ),
+      ],
+      &["fn:controllers/user.js#getLogin"],
+    );
+    assert!(result.nodes.iter().any(|n| n.id == "collection:User"));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "READS"
+        && e.src == "fn:controllers/user.js#getLogin"
+        && e.dst == "collection:User"
     }));
   }
 }

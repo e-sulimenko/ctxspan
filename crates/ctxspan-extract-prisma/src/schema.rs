@@ -205,6 +205,9 @@ fn next_block<'a>(source: &'a str, keyword: &str) -> Option<(String, String, &'a
 }
 
 fn match_keyword_at(source: &str, i: usize, keyword: &str) -> Option<usize> {
+  if !source.is_char_boundary(i) {
+    return None;
+  }
   if i > 0 {
     let prev = source[..i].chars().next_back()?;
     if prev.is_ascii_alphanumeric() || prev == '_' {
@@ -215,6 +218,9 @@ fn match_keyword_at(source: &str, i: usize, keyword: &str) -> Option<usize> {
     return None;
   }
   let end = i + keyword.len();
+  if !source.is_char_boundary(end) {
+    return None;
+  }
   let next = source[end..].chars().next()?;
   if next.is_ascii_alphanumeric() || next == '_' {
     return None;
@@ -337,6 +343,15 @@ model User {
 "#,
     );
     assert!(models[0].columns.contains(&"role".to_owned()));
+  }
+
+  #[test]
+  fn comment_with_multibyte_dash_does_not_panic() {
+    let models = parse_schema(
+      "// note — em dash in comment\nmodel User {\n  id Int @id\n  @@map(\"users\")\n}\n",
+    );
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0].table, "users");
   }
 
   #[test]

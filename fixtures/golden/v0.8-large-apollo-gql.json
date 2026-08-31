@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "layer": "apollo",
+  "repo": "apollo-universal-starter-kit",
+  "origin": "sysgears/apollo-universal-starter-kit",
+  "sha": "ec9d80d3a8444a40ae9076d175111e5b8130fa12",
+  "edge_kind": "CALLS",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "component:modules/counter/client-react/clientCounter/containers/ClientCounter.tsx#ClientCounter",
+      "dst": "gql:Query.clientCounter",
+      "kind": "CALLS"
+    },
+    {
+      "src": "component:modules/counter/client-react/clientCounter/containers/ClientCounter.tsx#IncreaseButtonContainer",
+      "dst": "gql:Mutation.addClientCounter",
+      "kind": "CALLS"
+    },
+    {
+      "src": "component:modules/counter/client-react/serverCounter/containers/ServerCounter.tsx#IncreaseButtonContainer",
+      "dst": "gql:Mutation.addServerCounter",
+      "kind": "CALLS"
+    },
+    {
+      "src": "component:modules/counter/client-react/serverCounter/containers/ServerCounter.tsx#ServerCounter",
+      "dst": "gql:Query.serverCounter",
+      "kind": "CALLS"
+    },
+    {
+      "src": "component:modules/counter/client-react/serverCounter/containers/ServerCounter.tsx#ServerCounter",
+      "dst": "gql:Subscription.counterUpdated",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:modules/user/client-react/containers/UserOperations.js#withUsersDeleting",
+      "dst": "gql:Mutation.deleteUser",
+      "kind": "CALLS"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    "RESOLVES: client .graphql operations, no Nest resolvers in this tree"
+  ]
+}

@@ -13,7 +13,7 @@ use assert_cmd::cargo::{cargo_bin, cargo_bin_cmd};
 use predicates::prelude::*;
 use serde_json::{json, Value};
 
-use common::{cleanup_work_dir, isolated_work_dir, repo_root};
+use common::{cleanup_work_dir, ctxspan_cmd, isolated_work_dir, repo_root, spawn_ctxspan};
 
 fn temp_repo() -> std::path::PathBuf {
   isolated_work_dir("serve-no-db")
@@ -23,14 +23,12 @@ fn temp_repo() -> std::path::PathBuf {
 fn serve_fails_without_graph_db() {
   let repo = temp_repo();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&repo)
+  ctxspan_cmd(&repo)
     .arg("init")
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&repo)
+  ctxspan_cmd(&repo)
     .arg("serve")
     .assert()
     .failure()
@@ -73,8 +71,7 @@ impl Drop for ServeProcess {
 
 impl ServeProcess {
   fn spawn(work: &Path) -> Self {
-    let mut child = Command::new(cargo_bin("ctxspan"))
-      .current_dir(work)
+    let mut child = spawn_ctxspan(work)
       .arg("serve")
       .stdin(Stdio::piped())
       .stdout(Stdio::piped())
@@ -188,14 +185,12 @@ fn serve_reloads_petgraph_after_index() {
   let work = isolated_work_dir("serve-reload");
   copy_dir(&repo_root().join("fixtures/rust-mini"), &work);
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", "."])
     .assert()
     .success();
@@ -226,8 +221,7 @@ fn serve_reloads_petgraph_after_index() {
   src.push_str("\npub fn after_reload_probe() {}\n");
   fs::write(&lib_rs, src).expect("append after_reload_probe");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", "."])
     .assert()
     .success();
@@ -279,14 +273,12 @@ fn serve_coverage_reports_holes() {
   let work = isolated_work_dir("serve-coverage");
   let fixture = repo_root().join("fixtures/v0.6-coverage");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();

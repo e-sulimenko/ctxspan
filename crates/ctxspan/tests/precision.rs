@@ -8,7 +8,7 @@ use assert_cmd::cargo::cargo_bin_cmd;
 use serde::Deserialize;
 use serde_json::Value;
 
-use common::{cleanup_work_dir, isolated_work_dir, repo_root};
+use common::{cleanup_work_dir, ctxspan_cmd, isolated_work_dir, repo_root};
 
 const MIN_SCORE: f64 = 0.80;
 
@@ -82,22 +82,19 @@ fn ratio(num: usize, den: usize) -> f64 {
 }
 
 fn init_and_index(work: &Path, fixture: &Path) {
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(work)
+  ctxspan_cmd(work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(work)
+  ctxspan_cmd(work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 }
 
 fn cli_json(work: &Path, args: &[&str]) -> Value {
-  let output = cargo_bin_cmd!("ctxspan")
-    .current_dir(work)
+  let output = ctxspan_cmd(work)
     .args(args)
     .output()
     .expect("run ctxspan");

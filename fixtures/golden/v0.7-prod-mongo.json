@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "layer": "mongo",
+  "repo": "hackathon-starter",
+  "origin": "sahat/hackathon-starter",
+  "sha": "73faf8c249d050da6d3ec6c7779fd2b6d3d88159",
+  "edge_kind": "READS|WRITES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "fn:config/passport.js#handleAuthLogin",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:config/passport.js#saveOAuth2UserTokens",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#postLogin",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#postSignup",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#postUpdateProfile",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#postUpdatePassword",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#postDeleteAccount",
+      "dst": "collection:User",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:controllers/user.js#getOauthUnlink",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#getLoginByEmail",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#getReset",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#postReset",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#postForgot",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#resendTwoFactorCode",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#getTwoFactor",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#postTwoFactor",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#postEnable2FA",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#getTotpSetup",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#postTotpSetup",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#getTotpVerify",
+      "dst": "collection:User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:controllers/user.js#postTotpVerify",
+      "dst": "collection:User",
+      "kind": "READS"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    {
+      "note": "document.save() not modeled",
+      "src": null,
+      "dst": null
+    }
+  ]
+}

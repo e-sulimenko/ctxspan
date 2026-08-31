@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "layer": "apollo",
+  "repo": "fullstack-tutorial",
+  "origin": "apollographql/fullstack-tutorial",
+  "sha": "fca98dec747244a6cd08e3611f826db01617e208",
+  "edge_kind": "CALLS",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "component:final/client/src/containers/action-button.tsx#CancelTripButton",
+      "dst": "gql:Mutation.cancelTrip",
+      "kind": "CALLS"
+    },
+    {
+      "src": "component:final/client/src/containers/book-trips.tsx#BookTrips",
+      "dst": "gql:Mutation.bookTrips",
+      "kind": "CALLS"
+    },
+    {
+      "src": "component:final/client/src/pages/cart.tsx#Cart",
+      "dst": "gql:Query.cartItems",
+      "kind": "CALLS"
+    },
+    {
+      "src": "component:final/client/src/pages/login.tsx#Login",
+      "dst": "gql:Mutation.login",
+      "kind": "CALLS"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    {
+      "note": "gql template with ${fragment} skip",
+      "src": "component:final/client/src/pages/launches.tsx#Launches",
+      "dst": "gql:Query.launches"
+    }
+  ]
+}

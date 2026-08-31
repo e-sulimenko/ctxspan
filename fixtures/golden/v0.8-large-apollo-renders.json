@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "layer": "react",
+  "repo": "apollo-universal-starter-kit",
+  "origin": "sysgears/apollo-universal-starter-kit",
+  "sha": "ec9d80d3a8444a40ae9076d175111e5b8130fa12",
+  "edge_kind": "RENDERS",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "component:modules/authentication/client-react/access/index.tsx#AuthPageReloader",
+      "dst": "component:modules/authentication/client-react/access/index.tsx#PageReloader",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.native.tsx#SocialAuthComponent",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.native.tsx#SocialAuthButton",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.native.tsx#SocialAuthComponent",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.native.tsx#SocialAuthIcon",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.native.tsx#SocialAuthComponent",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.native.tsx#SocialAuthLink",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.tsx#SocialAuthComponent",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.tsx#SocialAuthButton",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.tsx#SocialAuthComponent",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.tsx#SocialAuthIcon",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.tsx#SocialAuthComponent",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.tsx#SocialAuthLink",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/index.native.tsx#FacebookButton",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.native.tsx#SocialAuthComponent",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/index.native.tsx#GitHubButton",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.native.tsx#SocialAuthComponent",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/index.native.tsx#GoogleButton",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.native.tsx#SocialAuthComponent",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/index.native.tsx#LinkedInButton",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.native.tsx#SocialAuthComponent",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/index.tsx#FacebookButton",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.tsx#SocialAuthComponent",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/index.tsx#GitHubButton",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.tsx#SocialAuthComponent",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/index.tsx#GoogleButton",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.tsx#SocialAuthComponent",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:modules/authentication/client-react/social/index.tsx#LinkedInButton",
+      "dst": "component:modules/authentication/client-react/social/containers/SocialAuthComponent.tsx#SocialAuthComponent",
+      "kind": "RENDERS"
+    }
+  ],
+  "fp": [],
+  "fn": []
+}

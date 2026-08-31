@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "layer": "express",
+  "repo": "hackathon-starter",
+  "origin": "sahat/hackathon-starter",
+  "sha": "73faf8c249d050da6d3ec6c7779fd2b6d3d88159",
+  "edge_kind": "HANDLES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "route:GET /",
+      "dst": "fn:controllers/home.js#index",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /account",
+      "dst": "fn:controllers/user.js#getAccount",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /account/2fa/totp/setup",
+      "dst": "fn:controllers/user.js#getTotpSetup",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /account/unlink/:provider",
+      "dst": "fn:controllers/user.js#getOauthUnlink",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /account/verify",
+      "dst": "fn:controllers/user.js#getVerifyEmail",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /account/verify/:token",
+      "dst": "fn:controllers/user.js#getVerifyEmailToken",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /ai",
+      "dst": "fn:controllers/ai.js#getAi",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /ai/ai-agent",
+      "dst": "fn:controllers/ai-agent.js#getAIAgent",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /ai/llm-camera",
+      "dst": "fn:controllers/ai.js#getLLMCamera",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /ai/llm-classifier",
+      "dst": "fn:controllers/ai.js#getLLMClassifier",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /ai/rag",
+      "dst": "fn:controllers/ai.js#getRag",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /api",
+      "dst": "fn:controllers/api.js#getApi",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /api/chart",
+      "dst": "fn:controllers/api.js#getChart",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /api/facebook",
+      "dst": "fn:controllers/api.js#getFacebook",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /api/foursquare",
+      "dst": "fn:controllers/api.js#getFoursquare",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /api/giphy",
+      "dst": "fn:controllers/api.js#getGiphy",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /api/github",
+      "dst": "fn:controllers/api.js#getGithub",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /api/google-maps",
+      "dst": "fn:controllers/api.js#getGoogleMaps",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /api/google/drive",
+      "dst": "fn:controllers/api.js#getGoogleDrive",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /api/google/sheets",
+      "dst": "fn:controllers/api.js#getGoogleSheets",
+      "kind": "HANDLES"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    {
+      "note": "swap from gothinkster: anonymous last handlers skipped",
+      "src": null,
+      "dst": null
+    }
+  ]
+}

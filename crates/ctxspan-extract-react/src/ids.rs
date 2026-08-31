@@ -12,6 +12,23 @@ pub fn file_id(file_path: &str) -> String {
   format!("file:{file_path}")
 }
 
+/// Bare npm specifier (`react-error-boundary`, `@scope/pkg`). Not `./`, `@/`, or `/`.
+pub fn is_package_specifier(specifier: &str) -> bool {
+  if specifier.is_empty() || specifier.starts_with('.') || specifier.starts_with('/') {
+    return false;
+  }
+  if specifier.starts_with("@/") {
+    return false;
+  }
+  if specifier.starts_with('@') {
+    let rest = &specifier[1..];
+    let mut parts = rest.split('/');
+    return parts.next().is_some_and(|s| !s.is_empty())
+      && parts.next().is_some_and(|s| !s.is_empty());
+  }
+  specifier.split('/').next().is_some_and(|s| !s.is_empty())
+}
+
 pub fn strip_ts_extension(path: &str) -> String {
   for ext in [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"] {
     if let Some(stripped) = path.strip_suffix(ext) {
@@ -77,6 +94,14 @@ pub fn indexed_file_paths(files: &[PathBuf]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn package_specifiers() {
+    assert!(is_package_specifier("react-error-boundary"));
+    assert!(is_package_specifier("@apollo/client"));
+    assert!(!is_package_specifier("./UserCard"));
+    assert!(!is_package_specifier("@/components/Button"));
+  }
 
   #[test]
   fn builds_ids() {

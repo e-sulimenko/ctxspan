@@ -4,7 +4,7 @@ mod common;
 use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 
-use common::{cleanup_work_dir, isolated_work_dir, repo_root};
+use common::{cleanup_work_dir, ctxspan_cmd, isolated_work_dir, repo_root};
 
 #[test]
 fn incremental_second_index_skips_files() {
@@ -13,28 +13,24 @@ fn incremental_second_index_skips_files() {
   let fixture = workspace.join("fixtures/rust-mini");
   let golden = workspace.join("fixtures/golden/v0.1-rust.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("skipped"))
     .stdout(predicate::str::contains("Indexed 0 files"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
@@ -50,27 +46,23 @@ fn force_rebuilds_graph() {
   let fixture = workspace.join("fixtures/rust-mini");
   let golden = workspace.join("fixtures/golden/v0.1-rust.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", "--force", fixture.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("skipped 0"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()

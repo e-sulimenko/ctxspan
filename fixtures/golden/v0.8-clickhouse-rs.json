@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "description": "v0.8-clickhouse-rs: clickhouse:: Client.query SELECT → ch_table READS; MergeTree DDL in .rs",
+  "nodes": [
+    {
+      "id": "ch_table:analytics.events",
+      "kind": "ch_table",
+      "name": "events"
+    },
+    {
+      "id": "ch_table:analytics.extra",
+      "kind": "ch_table",
+      "name": "extra"
+    },
+    {
+      "id": "fn:demo::list_events",
+      "kind": "fn",
+      "name": "list_events",
+      "path": "src/main.rs"
+    }
+  ],
+  "edges": [
+    {
+      "src": "fn:demo::list_events",
+      "dst": "ch_table:analytics.events",
+      "kind": "READS",
+      "min_confidence": 0.7
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

@@ -3,9 +3,12 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
-use ctxspan_config::{default_config_path, Config, CTXSPAN_DIR};
+use ctxspan_config::{
+  find_repo_config_yaml, find_repo_root_with_ctxspan, home_ctxspan_dir, repo_graph_db, Config,
+  CTXSPAN_DIR,
+};
 use ctxspan_core::{
-  indexer, GoldenGraph, GraphStore, IndexOptions, MultiGraph, DEFAULT_BLAST_RADIUS_DEPTH,
+  indexer, GoldenGraph, GraphMeta, GraphStore, IndexOptions, MultiGraph, DEFAULT_BLAST_RADIUS_DEPTH,
   DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, DEFAULT_ROUTE_TO_DATA_DEPTH, MAX_NEIGHBORS_DEPTH,
 };
 use ctxspan_extract_clickhouse::ClickHouseExtractor;
@@ -20,6 +23,7 @@ use ctxspan_extract_nextjs::NextJsExtractor;
 use ctxspan_extract_prisma::PrismaExtractor;
 use ctxspan_extract_rabbitmq::RabbitMqExtractor;
 use ctxspan_extract_react::ReactComponentsExtractor;
+use ctxspan_extract_redux::ReduxExtractor;
 use ctxspan_extract_rust::{AxumRoutesExtractor, RustExtractor};
 use ctxspan_extract_sequelize::SequelizeExtractor;
 use ctxspan_extract_sql::{PgQueriesExtractor, SqlMigrationsExtractor};
@@ -33,7 +37,7 @@ use ctxspan_extract_typeorm::TypeOrmExtractor;
   about = "Graph knowledge base for code and systems (MCP)"
 )]
 pub struct Cli {
-  /// Path to config (repeatable; default: .ctxspan/ctxspan.yaml in current repo)
+  /// Path to config (repeatable; fixtures / tests). Default: walk-up `.ctxspan` + home yaml.
   #[arg(long, global = true, action = clap::ArgAction::Append)]
   pub config: Vec<PathBuf>,
 
@@ -43,7 +47,7 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
-  /// Create .ctxspan/ directory and ctxspan.yaml
+  /// Create repo `.ctxspan/` (graph.db after index) and `~/.ctxspan/ctxspan.yaml` if missing
   Init {
     /// Repository root (where .ctxspan/ will be created)
     #[arg(default_value = ".")]
@@ -111,28 +115,56 @@ pub enum Command {
   Check { file: PathBuf },
 }
 
-fn resolve_config_paths(explicit: &[PathBuf], cwd: &Path) -> Vec<PathBuf> {
-  if explicit.is_empty() {
-    vec![default_config_path(cwd)]
-  } else {
-    explicit.to_vec()
+fn resolve_metas(explicit: &[PathBuf], cwd: &Path) -> Result<Vec<GraphMeta>> {
+  if !explicit.is_empty() {
+    return explicit.iter().map(GraphMeta::from_config_yaml).collect();
   }
+  Ok(vec![discover_meta(cwd)?])
 }
 
-fn require_single_config<'a>(paths: &'a [PathBuf], command: &str) -> Result<&'a PathBuf> {
-  if paths.len() > 1 {
+fn discover_meta(cwd: &Path) -> Result<GraphMeta> {
+  if let Some(yaml) = find_repo_config_yaml(cwd) {
+    return GraphMeta::from_config_yaml(&yaml);
+  }
+  let root = find_repo_root_with_ctxspan(cwd).ok_or_else(|| {
+    anyhow::anyhow!(
+      "no {CTXSPAN_DIR}/ found (walked from {}); run `ctxspan init` first",
+      cwd.display()
+    )
+  })?;
+  let root = fs::canonicalize(&root)
+    .with_context(|| format!("resolve repository root {}", root.display()))?;
+  let home_dir = home_ctxspan_dir();
+  let settings = Config::ensure_home_yaml(&home_dir, false)?;
+  let graph_db = repo_graph_db(&root);
+  Ok(GraphMeta {
+    root,
+    config: settings,
+    graph_db,
+  })
+}
+
+fn require_single_meta<'a>(metas: &'a [GraphMeta], command: &str) -> Result<&'a GraphMeta> {
+  if metas.len() > 1 {
     bail!(
       "{command} accepts one --config (one repository); got {} configs",
-      paths.len()
+      metas.len()
     );
   }
-  Ok(&paths[0])
+  Ok(&metas[0])
+}
+
+fn load_index_settings(meta: &GraphMeta) -> Result<Config> {
+  if meta.config.exists() {
+    Config::load(&meta.config)
+  } else {
+    Ok(Config::template())
+  }
 }
 
 pub fn run() -> Result<()> {
   let cli = Cli::parse();
   let cwd = std::env::current_dir()?;
-  let config_paths = resolve_config_paths(&cli.config, &cwd);
 
   match &cli.command {
     Command::Init { path, force } => {
@@ -142,47 +174,56 @@ pub fn run() -> Result<()> {
           cli.config.len()
         );
       }
-      let config_path = Config::init_at(path, *force)?;
-      println!("Created {CTXSPAN_DIR}/ (config: {})", config_path.display());
+      let home = Config::init_at(path, *force)?;
+      println!(
+        "Created {CTXSPAN_DIR}/ (graph.db after index; home config: {})",
+        home.display()
+      );
       println!("Next: ctxspan index");
       Ok(())
     }
-    Command::Index { path, force } => {
-      let config_path = require_single_config(&config_paths, "index")?;
-      run_index(config_path, path, *force)
+    other => {
+      let metas = resolve_metas(&cli.config, &cwd)?;
+      match other {
+        Command::Init { .. } => unreachable!(),
+        Command::Index { path, force } => {
+          let meta = require_single_meta(&metas, "index")?;
+          run_index(meta, path, *force)
+        }
+        Command::Check { file } => {
+          let meta = require_single_meta(&metas, "check")?;
+          run_check(meta, file)
+        }
+        Command::Find { name } => run_find(&metas, name),
+        Command::Callers { name } => run_callers(&metas, name),
+        Command::Callees { name } => run_callees(&metas, name),
+        Command::References { name } => run_references(&metas, name),
+        Command::Stats => run_stats(&metas),
+        Command::Coverage => run_coverage(&metas),
+        Command::Neighbors {
+          name,
+          depth,
+          edge_kinds,
+        } => run_neighbors(&metas, name, *depth, edge_kinds),
+        Command::BlastRadius {
+          name,
+          depth,
+          edge_kinds,
+        } => run_blast_radius(&metas, name, *depth, edge_kinds),
+        Command::EnvUsage { name } => run_env_usage(&metas, name),
+        Command::RouteToData {
+          name,
+          depth,
+          edge_kinds,
+        } => run_route_to_data(&metas, name, *depth, edge_kinds),
+        Command::Serve => ctxspan_mcp::serve_metas(metas),
+      }
     }
-    Command::Check { file } => {
-      let config_path = require_single_config(&config_paths, "check")?;
-      run_check(config_path, file)
-    }
-    Command::Find { name } => run_find(&config_paths, name),
-    Command::Callers { name } => run_callers(&config_paths, name),
-    Command::Callees { name } => run_callees(&config_paths, name),
-    Command::References { name } => run_references(&config_paths, name),
-    Command::Stats => run_stats(&config_paths),
-    Command::Coverage => run_coverage(&config_paths),
-    Command::Neighbors {
-      name,
-      depth,
-      edge_kinds,
-    } => run_neighbors(&config_paths, name, *depth, edge_kinds),
-    Command::BlastRadius {
-      name,
-      depth,
-      edge_kinds,
-    } => run_blast_radius(&config_paths, name, *depth, edge_kinds),
-    Command::EnvUsage { name } => run_env_usage(&config_paths, name),
-    Command::RouteToData {
-      name,
-      depth,
-      edge_kinds,
-    } => run_route_to_data(&config_paths, name, *depth, edge_kinds),
-    Command::Serve => ctxspan_mcp::serve(&config_paths),
   }
 }
 
-fn open_graphs(config_paths: &[PathBuf]) -> Result<MultiGraph> {
-  MultiGraph::open(config_paths)
+fn open_graphs(metas: &[GraphMeta]) -> Result<MultiGraph> {
+  MultiGraph::open_metas(metas.to_vec())
 }
 
 fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
@@ -190,38 +231,38 @@ fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
   Ok(())
 }
 
-fn run_find(config_paths: &[PathBuf], name: &str) -> Result<()> {
-  let mut graphs = open_graphs(config_paths)?;
+fn run_find(metas: &[GraphMeta], name: &str) -> Result<()> {
+  let mut graphs = open_graphs(metas)?;
   print_json(&graphs.find(name, DEFAULT_LIMIT, None)?)
 }
 
-fn run_callers(config_paths: &[PathBuf], name: &str) -> Result<()> {
-  let mut graphs = open_graphs(config_paths)?;
+fn run_callers(metas: &[GraphMeta], name: &str) -> Result<()> {
+  let mut graphs = open_graphs(metas)?;
   print_json(&graphs.callers(name, DEFAULT_LIMIT, None)?)
 }
 
-fn run_callees(config_paths: &[PathBuf], name: &str) -> Result<()> {
-  let mut graphs = open_graphs(config_paths)?;
+fn run_callees(metas: &[GraphMeta], name: &str) -> Result<()> {
+  let mut graphs = open_graphs(metas)?;
   print_json(&graphs.callees(name, DEFAULT_LIMIT, None)?)
 }
 
-fn run_references(config_paths: &[PathBuf], name: &str) -> Result<()> {
-  let mut graphs = open_graphs(config_paths)?;
+fn run_references(metas: &[GraphMeta], name: &str) -> Result<()> {
+  let mut graphs = open_graphs(metas)?;
   print_json(&graphs.references(name, DEFAULT_LIMIT, None)?)
 }
 
-fn run_stats(config_paths: &[PathBuf]) -> Result<()> {
-  let mut graphs = open_graphs(config_paths)?;
+fn run_stats(metas: &[GraphMeta]) -> Result<()> {
+  let mut graphs = open_graphs(metas)?;
   print_json(&graphs.stats(None)?)
 }
 
-fn run_coverage(config_paths: &[PathBuf]) -> Result<()> {
-  let mut graphs = open_graphs(config_paths)?;
+fn run_coverage(metas: &[GraphMeta]) -> Result<()> {
+  let mut graphs = open_graphs(metas)?;
   print_json(&graphs.coverage(DEFAULT_LIMIT, None)?)
 }
 
 fn run_neighbors(
-  config_paths: &[PathBuf],
+  metas: &[GraphMeta],
   name: &str,
   depth: usize,
   edge_kinds: &[String],
@@ -229,7 +270,7 @@ fn run_neighbors(
   if depth > MAX_NEIGHBORS_DEPTH {
     bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
   }
-  let mut graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(metas)?;
   let kinds = if edge_kinds.is_empty() {
     None
   } else {
@@ -239,7 +280,7 @@ fn run_neighbors(
 }
 
 fn run_blast_radius(
-  config_paths: &[PathBuf],
+  metas: &[GraphMeta],
   name: &str,
   depth: usize,
   edge_kinds: &[String],
@@ -247,7 +288,7 @@ fn run_blast_radius(
   if depth > MAX_NEIGHBORS_DEPTH {
     bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
   }
-  let mut graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(metas)?;
   let kinds = if edge_kinds.is_empty() {
     None
   } else {
@@ -256,13 +297,13 @@ fn run_blast_radius(
   print_json(&graphs.blast_radius(name, depth, kinds, DEFAULT_LIMIT, None)?)
 }
 
-fn run_env_usage(config_paths: &[PathBuf], name: &str) -> Result<()> {
-  let mut graphs = open_graphs(config_paths)?;
+fn run_env_usage(metas: &[GraphMeta], name: &str) -> Result<()> {
+  let mut graphs = open_graphs(metas)?;
   print_json(&graphs.env_usage(name, DEFAULT_LIMIT, None)?)
 }
 
 fn run_route_to_data(
-  config_paths: &[PathBuf],
+  metas: &[GraphMeta],
   name: &str,
   depth: usize,
   edge_kinds: &[String],
@@ -270,7 +311,7 @@ fn run_route_to_data(
   if depth > MAX_NEIGHBORS_DEPTH {
     bail!("depth {depth} exceeds maximum {MAX_NEIGHBORS_DEPTH}");
   }
-  let mut graphs = open_graphs(config_paths)?;
+  let mut graphs = open_graphs(metas)?;
   let kinds = if edge_kinds.is_empty() {
     None
   } else {
@@ -279,24 +320,16 @@ fn run_route_to_data(
   print_json(&graphs.route_to_data(name, depth, kinds, DEFAULT_LIMIT, None)?)
 }
 
-fn run_check(config_path: &Path, golden_path: &Path) -> Result<()> {
-  if !config_path.exists() {
-    bail!(
-      "config not found at {}; run `ctxspan init` first",
-      config_path.display()
-    );
-  }
-  let config = Config::load(config_path)?;
-  let graph_path = config.graph_db_path(config_path);
-  if !graph_path.is_file() {
+fn run_check(meta: &GraphMeta, golden_path: &Path) -> Result<()> {
+  if !meta.graph_db.is_file() {
     bail!(
       "graph database not found at {}; run `ctxspan index` first",
-      graph_path.display()
+      meta.graph_db.display()
     );
   }
 
-  let store = GraphStore::open(&graph_path)
-    .with_context(|| format!("open graph database {}", graph_path.display()))?;
+  let store = GraphStore::open(&meta.graph_db)
+    .with_context(|| format!("open graph database {}", meta.graph_db.display()))?;
   let golden = GoldenGraph::load(golden_path)?;
   let report = golden.check(&store)?;
   if report.passed {
@@ -311,25 +344,21 @@ fn run_check(config_path: &Path, golden_path: &Path) -> Result<()> {
   }
 }
 
-fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
-  if !config_path.exists() {
-    bail!(
-      "config not found at {}; run `ctxspan init` first",
-      config_path.display()
-    );
-  }
-
+fn run_index(meta: &GraphMeta, path: &PathBuf, force: bool) -> Result<()> {
   let start = std::time::Instant::now();
 
-  let config = Config::load(config_path)?;
+  let config = load_index_settings(meta)?;
   let repo_root = if path.as_os_str() == "." {
-    config.repo_root(config_path)?
+    meta.root.clone()
   } else {
     fs::canonicalize(path).with_context(|| format!("resolve repository root {}", path.display()))?
   };
 
   let plan = indexer::plan(&repo_root, &config.ignore)?;
-  let graph_path = config.graph_db_path(config_path);
+  let graph_path = meta.graph_db.clone();
+  if let Some(parent) = graph_path.parent() {
+    fs::create_dir_all(parent).ok();
+  }
   let options = IndexOptions {
     force,
     incremental: config.index.incremental,
@@ -357,6 +386,7 @@ fn run_index(config_path: &PathBuf, path: &PathBuf, force: bool) -> Result<()> {
       &RabbitMqExtractor,
       &ClickHouseExtractor,
       &FastifyExtractor,
+      &ReduxExtractor,
     ],
     &graph_path,
     options,

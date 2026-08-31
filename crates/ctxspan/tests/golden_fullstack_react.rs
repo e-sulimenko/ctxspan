@@ -4,7 +4,7 @@ mod common;
 use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 
-use common::{cleanup_work_dir, isolated_work_dir, repo_root};
+use common::{cleanup_work_dir, ctxspan_cmd, isolated_work_dir, repo_root};
 
 #[test]
 fn golden_fullstack_react() {
@@ -13,20 +13,17 @@ fn golden_fullstack_react() {
   let fixture = workspace.join("fixtures/fullstack-slice");
   let golden = workspace.join("fixtures/golden/v0.3-react.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
@@ -41,20 +38,17 @@ fn references_fullstack_usercard() {
   let work = isolated_work_dir("references-fullstack-react");
   let fixture = workspace.join("fixtures/fullstack-slice");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["references", "component:src/UserCard.tsx#UserCard"])
     .assert()
     .success()
@@ -64,8 +58,7 @@ fn references_fullstack_usercard() {
     .stdout(predicate::str::contains("RENDERS"))
     .stdout(predicate::str::contains("react-components"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "UserCard"])
     .assert()
     .success()
@@ -73,8 +66,7 @@ fn references_fullstack_usercard() {
       "component:src/UserCard.tsx#UserCard",
     ));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "RegisterForm"])
     .assert()
     .success()
@@ -82,8 +74,7 @@ fn references_fullstack_usercard() {
       "component:src/RegisterForm.tsx#RegisterForm",
     ));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "createUser"])
     .assert()
     .success()

@@ -4,7 +4,7 @@ mod common;
 use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 
-use common::{cleanup_work_dir, isolated_work_dir, repo_root};
+use common::{cleanup_work_dir, ctxspan_cmd, isolated_work_dir, repo_root};
 
 #[test]
 fn route_to_data_data_slice_post_users() {
@@ -12,20 +12,17 @@ fn route_to_data_data_slice_post_users() {
   let work = isolated_work_dir("route-to-data");
   let fixture = workspace.join("fixtures/data-slice");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["route-to-data", "POST /api/users"])
     .assert()
     .success()
@@ -44,20 +41,17 @@ fn route_to_data_fullstack_express_post_users() {
   let work = isolated_work_dir("route-to-data-express");
   let fixture = workspace.join("fixtures/fullstack-slice");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["route-to-data", "POST /api/users"])
     .assert()
     .success()
@@ -79,20 +73,17 @@ fn route_to_data_fullstack_nestjs_post_users() {
   let work = isolated_work_dir("route-to-data-nestjs");
   let fixture = workspace.join("fixtures/fullstack-slice");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["route-to-data", "POST /users"])
     .assert()
     .success()
@@ -113,20 +104,17 @@ fn route_to_data_fullstack_graphql_query_users() {
   let work = isolated_work_dir("route-to-data-graphql");
   let fixture = workspace.join("fixtures/fullstack-slice");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["route-to-data", "gql:Query.users"])
     .assert()
     .success()

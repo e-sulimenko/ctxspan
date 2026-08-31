@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "description": "v0.8-redux: createSlice name + useSelector(state.counter) → slice:counter READS",
+  "nodes": [
+    {
+      "id": "slice:counter",
+      "kind": "slice",
+      "name": "counter"
+    },
+    {
+      "id": "fn:src/Counter.tsx#Counter",
+      "kind": "fn",
+      "name": "Counter",
+      "path": "src/Counter.tsx"
+    }
+  ],
+  "edges": [
+    {
+      "src": "fn:src/Counter.tsx#Counter",
+      "dst": "slice:counter",
+      "kind": "READS",
+      "min_confidence": 0.7
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

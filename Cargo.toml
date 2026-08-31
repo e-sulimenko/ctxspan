@@ -21,6 +21,7 @@ resolver = "2"
     "crates/ctxspan-extract-rabbitmq",
     "crates/ctxspan-extract-clickhouse",
     "crates/ctxspan-extract-fastify",
+    "crates/ctxspan-extract-redux",
     "crates/ctxspan-mcp",
 ]
 

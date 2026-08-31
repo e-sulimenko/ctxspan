@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "layer": "nest",
+  "repo": "vendure",
+  "origin": "vendurehq/vendure",
+  "sha": "6406196ac0e181ca1d18c16402001fe5d0a74344",
+  "edge_kind": "HANDLES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "route:GET /products",
+      "dst": "fn:packages/dev-server/test-plugins/rest-plugin.ts#ProductsController.findAll",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /run-job",
+      "dst": "fn:packages/core/e2e/fixtures/test-plugins/with-job-queue.ts#TestController.runJob",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /run-job/subscribe",
+      "dst": "fn:packages/core/e2e/fixtures/test-plugins/with-job-queue.ts#TestController.runJobAndSubscribe",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /run-job/subscribe-all-updates",
+      "dst": "fn:packages/core/e2e/fixtures/test-plugins/with-job-queue.ts#TestController.runJobAndSubscribeAllUpdates",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /run-job/subscribe-timeout",
+      "dst": "fn:packages/core/e2e/fixtures/test-plugins/with-job-queue.ts#TestController.runJobAndSubscribeTimeout",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /test/bad",
+      "dst": "fn:packages/core/e2e/fixtures/test-plugins/with-rest-controller.ts#TestController.badRoute",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /test/public",
+      "dst": "fn:packages/core/e2e/fixtures/test-plugins/with-rest-controller.ts#TestController.publicRoute",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /test/restricted",
+      "dst": "fn:packages/core/e2e/fixtures/test-plugins/with-rest-controller.ts#TestController.restrictedRoute",
+      "kind": "HANDLES"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    "HEALTH_CHECK_ROUTE ident path skip"
+  ]
+}

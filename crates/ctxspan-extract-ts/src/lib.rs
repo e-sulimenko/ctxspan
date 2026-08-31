@@ -245,6 +245,18 @@ mod tests {
   }
 
   #[test]
+  fn cjs_exports_assignment_is_fn() {
+    let result = extract_repo(&[(
+      "controllers/home.js",
+      "exports.index = (req, res) => { res.end(); };\n",
+    )]);
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:controllers/home.js#index"));
+  }
+
+  #[test]
   fn imports_between_modules() {
     let result = extract_repo(&[
       (

@@ -3,13 +3,71 @@
 > **Живой документ.** Обновлять в конце каждой сессии разработки (человеком или агентом).  
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
-**Обновлено:** 2026-08-30  
-**Текущая версия:** v0.6 (фаза закрыта)  
-**Фаза:** [V0.6.md](V0.6.md) чеклист #1–#8 закрыт 2026-08-30; [V0.5.md](V0.5.md) #1–#9 закрыт
+**Обновлено:** 2026-08-31  
+**Текущая версия:** v0.8  
+**Фаза:** [V0.8.md](V0.8.md) **закрыта 2026-08-31** — live крупные стеки. v0.7 [закрыта](V0.7.md): **ГОТОВО К ПРОДАКШЕНУ.**
 
 ---
 
 ## Сделано
+
+### v0.8 — закрыта 2026-08-31 — live крупные стеки
+
+- [x] [V0.8.md](V0.8.md) + указатели AGENTS / DEV / project.mdc
+- [x] Клон `/Users/erik/projects/ctxspan-large-oss/` (SHA ниже). Swap Express: Habitica — кастомный `{ method, url, handler }` без `app.get`; запасной [NodeBB/NodeBB](https://github.com/NodeBB/NodeBB). Apollo starter: redux + apollo-client v2 + `useSelector`.
+- [x] Index + ворота + precision ≥ 0.80 (goldens `fixtures/golden/v0.8-large-*.json`)
+- [x] Extractors: pg-queries `prepare_typed` + impl; ClickHouse `.rs`; redux `slice:`; Apollo `.graphql` + `graphql()` HOC; Prisma UTF-8 comment
+- [x] `scripts/large_stack_acceptance.sh` exit 0 (SKIP: PeerDB CH-Go, Langfuse Nest, Habitica Express DSL)
+
+Клон 2026-08-31 (`--depth 1`):
+
+| Стек | Каталог | Origin | SHA | Index |
+|------|---------|--------|-----|-------|
+| Rust+PG | `peerdb` | PeerDB-io/peerdb | `4d7b5c05c3a91ebf1a45816f6e51461e53f8ba12` | 400 files, 1966 / 4198, 6.3 s |
+| Nest+PG | `vendure` | vendurehq/vendure | `6406196ac0e181ca1d18c16402001fe5d0a74344` | 2994 files, 16162 / 46365, 205 s |
+| PG+CH | `langfuse` | langfuse/langfuse | `3b0a8a049aac7fdb49de4fdb27fa528e589a54d4` | 5008 files, 24675 / 67482, 407 s |
+| Mongo (не Express HANDLES) | `habitica` | HabitRPG/habitica | `368bcef413e00f6c58d07dde8af14ef411282be4` | 1224 files, 4097 / 8163, 39 s |
+| Express+Mongo | `nodebb` | NodeBB/NodeBB | `30b70ab4320e9430dbf65c53974c1e4613eed013` | 933 files, 3715 / 3572, 47 s |
+| React+Apollo+Redux | `apollo-universal-starter-kit` | sysgears/apollo-universal-starter-kit | `ec9d80d3a8444a40ae9076d175111e5b8130fa12` | 751 files, 2902 / 4648, 7.3 s |
+
+Grep до index: PeerDB — PG migrations + clickhouse в Go (не TS client / не `clickhouse::`); Vendure — Nest/TypeORM/GQL, CH 0; Langfuse — Prisma+CH SQL+`@clickhouse/client`, Nest 0; Habitica — mongoose, Express DSL; Apollo kit — `redux`/`useSelector`, `apollo-client` v2 / `@apollo/react-hooks`.
+
+Ворота: PeerDB R1–R3 (497 CALLS, 17 PG RW); R4 skip. Vendure 8 HANDLES + 75 PG RW + 409 RESOLVES. Langfuse 344 PG RW + 5 ch_table RW. NodeBB 5 HANDLES + 15 collection RW. Apollo 261 component / 64 RENDERS / 6 CALLS→gql / `slice:counter`.
+
+### v0.7 — закрыта 2026-08-31 — ГОТОВО К ПРОДАКШЕНУ
+
+- [x] Домашний `~/.ctxspan/ctxspan.yaml`; нет `languages`; `graph.db` только в репо; `serve` без `--config`; walk-up не принимает home yaml за корень `$HOME` (ADR-031)
+- [x] Live 9 слоёв на `/Users/erik/projects/ctxspan-prod-oss/` (SHA в таблице #3). Swap: Rust `programatik29` 404 → `launchbadge/realworld-axum-sqlx`; Express gothinkster anon handlers → `sahat/hackathon-starter`
+- [x] Extractor: Nest `@Controller({ path })`; CJS `exports.fn` + `require` member HANDLES; unique `export const X = gql`; mongoose unique model name + `findById`; **React:** `import` из npm-пакета не unique-name RENDERS (ErrorBoundary, precision 1.00)
+- [x] Precision ≥ 0.80 на срезе до 20 рёбер: `fixtures/golden/v0.7-prod-*.json`
+- [x] `scripts/prod_acceptance.sh` exit 0 (включая `serve` из подпапки без `--config`)
+
+### v0.7 — задача #2
+
+- [x] Поле `languages` удалено; `~/.ctxspan/ctxspan.yaml` — один yaml (`version`, `ignore`, `index.incremental`); `graph.db` только в репо
+- [x] `init` не пишет yaml в репо; `serve`/`index` без `--config` — walk-up к `.ctxspan/`; E2E `home_config.rs` (два репо + serve из подпапки)
+- [x] ADR-031; CONFIG.md mcp.json без `--config`
+
+### v0.7 — задача #3
+
+Клон `/Users/erik/projects/ctxspan-prod-oss/` (вне git graph-ai), `init` без per-repo yaml. **Swap Rust:** `programatik29/realworld-axum-sqlx` → 404; аналог того же стека [launchbadge/realworld-axum-sqlx](https://github.com/launchbadge/realworld-axum-sqlx).
+
+| Слой | Каталог | Origin | SHA |
+|------|---------|--------|-----|
+| Rust | `realworld-axum-sqlx` | launchbadge/realworld-axum-sqlx | `f1b25654773228297e35c292f357d33b7121a101` |
+| Nest + Postgres | `nestjs-boilerplate` | brocoders/nestjs-boilerplate | `9620f159eefe38f47747d02ab162852367c5472c` |
+| Express (не зачёт) | `node-express-realworld-example-app` | gothinkster/… (anon handlers, skip) | `30b68e1e881462b2f4164ea09ab4c4f5699c7b0b` |
+| Express + Mongo | `hackathon-starter` | sahat/hackathon-starter | `73faf8c249d050da6d3ec6c7779fd2b6d3d88159` |
+| React | `bulletproof-react` | alan2207/bulletproof-react | `9506629ed003a561c6627735480cce4994244bb4` |
+| GraphQL | `nestjs-prisma-starter` | notiz-dev/nestjs-prisma-starter | `225e5a906865df237a681c1ad228a3ecf2909326` |
+| Apollo | `fullstack-tutorial` | apollographql/fullstack-tutorial | `fca98dec747244a6cd08e3611f826db01617e208` |
+| Mongo | *(тот же `hackathon-starter`)* | | |
+| ClickHouse | `clickhouse-js` | ClickHouse/clickhouse-js | `847809e6425a18f96fa208ed4e29da7615da3f65` |
+
+### v0.7 — задача #1
+
+- [x] [V0.7.md](V0.7.md): бинарный контракт, out-of-scope, запрет fixture/старых репо
+- [x] Указатели AGENTS / DEV / STATUS / project.mdc
 
 ### v0.6 — задача #8
 
@@ -641,24 +699,13 @@ OQ-22: 587 рёбер, cold index 0.22 с → триггер A (cold serve &gt; 
 
 ## В работе
 
-_Ничего._
+v0.8 live-тест крупных стеков ([V0.8.md](V0.8.md)).
 
 ---
 
 ## Дальше
 
-Чеклист **v0.6** ([V0.6.md](V0.6.md)) #1–#8 ✅. Не начинать embeddings / HTTP MCP / tsc / OQ-22 без явной просьбы.
-
-| # | Задача | Статус |
-|---|--------|--------|
-| 1 | V0.6.md + STATUS | ✅ |
-| 2 | serve reload petgraph + `serve_started_at` | ✅ |
-| 3 | coverage CLI/MCP (дыры HANDLES/READS/RESOLVES) | ✅ |
-| 4 | замер CALLS rust-mini / HANDLES fullstack | ✅ |
-| 5 | `route:` не затирать path | ✅ |
-| 6 | P1 ClickHouse live или fixture-дыра | ✅ |
-| 7 | P1 Mongo live или fixture | ✅ |
-| 8 | P1 Apollo codegen Documents | ✅ |
+Чеклист [V0.8.md](V0.8.md) закрыт. Не embeddings / HTTP MCP / tsc / OQ-22 / v0.9 без явной просьбы.
 
 ---
 
@@ -692,6 +739,12 @@ _Ничего._
 | Scope v0.4.1 | [V0.4.1.md](V0.4.1.md): unique `KafkaTopics.x`; `@InjectModel`; чеклист закрыт 2026-08-30 |
 | Scope v0.5 | [V0.5.md](V0.5.md) закрыта 2026-08-30: #2–#7 код; #8 spike без crate; #9 без кода |
 | Scope v0.6 | [V0.6.md](V0.6.md) чеклист #1–#8 закрыт 2026-08-30: P0 свежесть/coverage/замер/route path; P1 CH/Mongo/Apollo; не embeddings |
+| Scope v0.8 | [V0.8.md](V0.8.md) закрыта 2026-08-31: live крупные стеки; redux slice; CH в `.rs` |
+| Home yaml | `~/.ctxspan/ctxspan.yaml`; нет `languages`; graph.db в репо; walk-up не берёт home yaml как `$HOME`. ADR-031 |
+| Nest object Controller | `@Controller({ path: 'lit' })` → литерал path; `version` не в id |
+| CJS Express | `exports.fn =` → `fn:`; `require('./x').method` HANDLES |
+| Apollo gql const | unique `export const Name = gql` без суффикса Document; `${}` skip |
+| Mongo unique model | unique `mongoose.model('User')` → `User.find*` в любом файле |
 | Serve petgraph reload | SQLite — источник правды; petgraph — кэш; reload если MAX(indexed_at) ≠ на загрузке. ADR-029. Не OQ-22 lazy |
 | Dual `route:` path | `path` узла — первый extractor; HANDLES multi. ADR-030 |
 | Mongo mongoose | `model`/`Schema` `{ collection: 'lit' }` или имя модели as-is (не pluralize); unique in-file `User.find()`; ident / `collection(name)` / `${}` skip |
@@ -727,21 +780,21 @@ _Ничего._
 
 ## Последняя сессия
 
-**Дата:** 2026-08-30
+**Дата:** 2026-08-31
 
-**v0.6 #8:** unique `export const *Document = gql` в индексе → seed `gql:` + `useQuery(UsersDocument)` CALLS. Fixture `v0.6-apollo`, golden `v0.6-apollo.json`, E2E `golden_v06_apollo`. MissingDocument без export — нет `gql:Query.missing`. Чеклист v0.6 #1–#8 закрыт. Embeddings не начинали.
+Разъяснение v0.8 пользователю (не новый код): live-клон крупных OSS, дыры extractor, фиксы, явные skip. MCP после рестарта: `serve_started_at` = `memory_loaded_at` 22:27 MSK; graph-ai 2366 / 4749.
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
 | **Использован** | да |
-| **Этап** | оба |
-| **Index** | graph-ai **2191 / 4384** (`gql` 3; UsersPage → `gql:Query.users`) |
-| **Tools** | `find` gql_from_arg / parse_gql_op_id / collect_const_object_members; `callees` gql_from_arg; `neighbors` parse_gql_op_id |
-| **Оценка** | частично |
-| **Улучшить** | MCP не знает про ещё не проиндексированный `*Document` resolve; после правки extractor нужен `index .` + Restart, иначе `find` видит старый `gql_from_arg` без DocumentSymbols |
-| **Рекомендации** | хотелось бы `find` по паттерну `*Document` / список unique-name таблиц extractor (ApiPath / KafkaTopics / *Document) без чтения исходника |
+| **Этап** | оба (проверка графа после рестарта MCP) |
+| **Index** | graph-ai **2366 / 4749**; `indexed_at` 18:53 MSK; `serve_started_at` = `memory_loaded_at` 22:27 MSK |
+| **Tools** | `stats`, `find` (`ReduxExtractor`, `file_looks_like_clickhouse_rs`, `match_keyword_at`), `callers`, `callees` |
+| **Оценка** | удовлетворительно: новый процесс; crate/fn v0.8 в графе; callers `file_looks_like_clickhouse_rs` → `collect_rust_ch` |
+| **Улучшить** | MCP не видит graph.db чужих клонов (large-oss) — ворота только CLI; хотелось `root` на другой sqlite без второго serve |
+| **Рекомендации** | tool «сравнить два graph.db» (prod-oss vs large-oss) или `stats --config` из MCP без ручного sqlite; `callees` на helper без исходящих CALLS даёт пустой список (ожидаемо, но хотелось бы «leaf» в ответе) |
 
 ---
 
@@ -749,6 +802,16 @@ _Ничего._
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-08-31 | MCP полный рестарт: serve_started_at = memory_loaded_at 22:27; find v0.8 extractors живые |
+| 2026-08-31 | v0.8 закрыта: large OSS + redux/CH-.rs/prepare_typed/Apollo .graphql; acceptance exit 0 |
+| 2026-08-31 | Reload снова: граф 2269/4463 живой; serve_started_at всё ещё 30.08 23:58 |
+| 2026-08-31 | React RENDERS: skip unique-name при import из npm-пакета; precision 80% → 100% |
+| 2026-08-31 | Канвасы готовности: v0.7 AND + precision; история экспертных баллов 30–31.08 |
+| 2026-08-31 | Аудит после reload: контракт v0.7 зелёный; mcp.json ещё `--config`; serve-процесс от 30.08 |
+| 2026-08-31 | Linux musl binary `dist/ctxspan` для WSL (x86_64 static-pie, ~14 MiB) |
+| 2026-08-31 | Уточнение: P0/P1 = продакшен-режим ядра, не порог 85 по 9 слоям; чеклист закрыт с fixture-escape на CH/Mongo |
+| 2026-08-30 | MCP после перезапуска окна: coverage + serve_started_at живые; dual HANDLES; UsersPage→gql |
+| 2026-08-30 | Reload MCP: sqlite 2191/4384 живой; serve-процесс старый (нет coverage / serve_started_at) |
 | 2026-08-30 | v0.6 #8: unique *Document → gql + CALLS; чеклист #1–#8 закрыт |
 | 2026-08-30 | v0.6 #7: mongoose в mongodb-queries; fixture users+orders; live app нет |
 | 2026-08-30 | v0.6 #6: live CH SELECT 1 / interpol skip; fixture this._connection.query + command DDL |

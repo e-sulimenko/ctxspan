@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "layer": "rust",
+  "repo": "peerdb",
+  "origin": "PeerDB-io/peerdb",
+  "sha": "4d7b5c05c3a91ebf1a45816f6e51461e53f8ba12",
+  "edge_kind": "CALLS",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "fn:analyzer::PeerCursorAnalyzer.analyze",
+      "dst": "fn:value::Value.to_string",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:analyzer::analyze_peerdb_stmt",
+      "dst": "fn:analyzer::parse_db_options",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:analyzer::analyze_peerdb_stmt",
+      "dst": "fn:analyzer::qrep::process_options",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:analyzer::analyze_peerdb_stmt",
+      "dst": "fn:pt::DbType.from",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:analyzer::analyze_peerdb_stmt",
+      "dst": "fn:value::Value.to_string",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:analyzer::check_execute_peer",
+      "dst": "fn:value::Value.to_string",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:analyzer::parse_db_options",
+      "dst": "fn:value::Value.to_string",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:analyzer::qrep::process_options",
+      "dst": "fn:value::Value.to_string",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:catalog::Catalog.create_qrep_flow_job_entry",
+      "dst": "fn:catalog::Catalog.get_peer_id_i32",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:catalog::Catalog.decrypt",
+      "dst": "fn:catalog::Catalog.decrypt",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:catalog::Catalog.decrypt",
+      "dst": "fn:catalog::Catalog.env_enc_key",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:catalog::Catalog.env_enc_key",
+      "dst": "fn:catalog::kms_decrypt",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_config",
+      "dst": "fn:catalog::Catalog.decrypt",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_peer",
+      "dst": "fn:catalog::Catalog.get_config",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_peers",
+      "dst": "fn:catalog::Catalog.get_config",
+      "kind": "CALLS"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    "ch_table READS|WRITES: ClickHouse DDL in Go flow, not .rs clickhouse::"
+  ]
+}

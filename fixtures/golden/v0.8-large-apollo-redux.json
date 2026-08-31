@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "layer": "redux",
+  "repo": "apollo-universal-starter-kit",
+  "origin": "sysgears/apollo-universal-starter-kit",
+  "sha": "ec9d80d3a8444a40ae9076d175111e5b8130fa12",
+  "edge_kind": "READS",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "fn:modules/counter/client-react/reduxCounter/containers/ReduxCounter.tsx#ReduxCounter",
+      "dst": "slice:counter",
+      "kind": "READS"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    "createSlice not in this repo (classic combineReducers + useSelector)"
+  ]
+}

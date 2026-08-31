@@ -9,8 +9,8 @@ use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::{
-  component_id, file_id, hook_id, indexed_file_paths, resolve_module_file, resolve_relative_module,
-  strip_ts_extension,
+  component_id, file_id, hook_id, indexed_file_paths, is_package_specifier, resolve_module_file,
+  resolve_relative_module, strip_ts_extension,
 };
 use crate::parse::{is_ts_file, parse_source};
 
@@ -81,6 +81,8 @@ impl Extractor for ReactComponentsExtractor {
 struct FileFacts {
   file_path: String,
   imports: HashMap<String, (String, String)>,
+  /// Local names from `import … from 'pkg'` — unique-name must not bind these.
+  package_bindings: HashSet<String>,
   lazy_bindings: HashMap<String, String>,
   components: Vec<ComponentFacts>,
   hooks: Vec<String>,
@@ -97,6 +99,7 @@ fn collect_file(root: TsNode, source: &str, file_path: &str, indexed: &[String])
   let mut facts = FileFacts {
     file_path: file_path.to_owned(),
     imports: HashMap::new(),
+    package_bindings: HashSet::new(),
     lazy_bindings: HashMap::new(),
     components: Vec::new(),
     hooks: Vec::new(),
@@ -108,6 +111,7 @@ fn collect_file(root: TsNode, source: &str, file_path: &str, indexed: &[String])
     file_path,
     indexed,
     &mut facts.imports,
+    &mut facts.package_bindings,
     &mut react_lazy_names,
   );
   collect_lazy_bindings(
@@ -374,6 +378,7 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
           hook_name,
           &file.file_path,
           &file.imports,
+          &file.package_bindings,
           &hooks_by_path_name,
           &hooks_by_name,
         ) else {
@@ -397,7 +402,14 @@ fn resolve_render_target(
   by_name: &HashMap<String, Vec<String>>,
   components_in_file: &HashMap<String, Vec<(String, String)>>,
 ) -> Option<String> {
-  if let Some(id) = resolve_symbol(name, &file.file_path, &file.imports, by_path_name, by_name) {
+  if let Some(id) = resolve_symbol(
+    name,
+    &file.file_path,
+    &file.imports,
+    &file.package_bindings,
+    by_path_name,
+    by_name,
+  ) {
     return Some(id);
   }
   let target_file = file.lazy_bindings.get(name)?;
@@ -430,6 +442,7 @@ fn resolve_symbol(
   name: &str,
   file_path: &str,
   imports: &HashMap<String, (String, String)>,
+  package_bindings: &HashSet<String>,
   by_path_name: &HashMap<(String, String), String>,
   by_name: &HashMap<String, Vec<String>>,
 ) -> Option<String> {
@@ -443,6 +456,9 @@ fn resolve_symbol(
     if let Some(id) = by_path_name.get(&(target_file.clone(), name.to_owned())) {
       return Some(id.clone());
     }
+  }
+  if package_bindings.contains(name) {
+    return None;
   }
   let matches = by_name.get(name)?;
   if matches.len() == 1 {
@@ -458,6 +474,7 @@ fn collect_imports(
   file_path: &str,
   indexed: &[String],
   imports: &mut HashMap<String, (String, String)>,
+  package_bindings: &mut HashSet<String>,
   react_lazy_names: &mut HashSet<String>,
 ) {
   if node.kind() == "import_statement" {
@@ -469,6 +486,8 @@ fn collect_imports(
         if let Some(target) = resolve_module_file(&module, indexed) {
           collect_import_bindings(node, source, &target, imports);
         }
+      } else if is_package_specifier(&specifier) {
+        collect_import_local_names(node, source, package_bindings);
       }
     }
   }
@@ -479,6 +498,7 @@ fn collect_imports(
       file_path,
       indexed,
       imports,
+      package_bindings,
       react_lazy_names,
     );
   }
@@ -610,6 +630,34 @@ fn dynamic_import_specifier(node: TsNode, source: &str) -> Option<String> {
 fn import_source(node: TsNode, source: &str) -> Option<String> {
   let src = node.child_by_field_name("source")?;
   string_literal_text(src, source)
+}
+
+fn collect_import_local_names(node: TsNode, source: &str, names: &mut HashSet<String>) {
+  match node.kind() {
+    "import_specifier" => {
+      let Some(exported) = node
+        .child_by_field_name("name")
+        .map(|n| node_text(n, source))
+      else {
+        return;
+      };
+      let local = node
+        .child_by_field_name("alias")
+        .map(|n| node_text(n, source))
+        .unwrap_or(exported);
+      names.insert(local);
+    }
+    "identifier" => {
+      if node.parent().is_some_and(|p| p.kind() == "import_clause") {
+        names.insert(node_text(node, source));
+      }
+    }
+    _ => {
+      for i in 0..node.named_child_count() {
+        collect_import_local_names(node.named_child(i).unwrap(), source, names);
+      }
+    }
+  }
 }
 
 fn collect_import_bindings(
@@ -955,6 +1003,52 @@ export function RegisterForm() { return <UserCard /> }
     assert!(edge(
       &result,
       "component:src/RegisterForm.tsx#RegisterForm",
+      "component:src/UserCard.tsx#UserCard",
+      "RENDERS",
+    )
+    .is_some());
+  }
+
+  #[test]
+  fn skips_package_import_unique_name() {
+    let result = extract_files(&[
+      (
+        "apps/vite/root.tsx",
+        "export function ErrorBoundary() { return <div /> }\n",
+      ),
+      (
+        "apps/next/layout.tsx",
+        "import { ErrorBoundary } from 'react-error-boundary'\nexport function Layout() { return <ErrorBoundary><div /></ErrorBoundary> }\n",
+      ),
+    ]);
+    assert!(has_node(
+      &result,
+      "component:apps/vite/root.tsx#ErrorBoundary",
+    ));
+    assert!(edge(
+      &result,
+      "component:apps/next/layout.tsx#Layout",
+      "component:apps/vite/root.tsx#ErrorBoundary",
+      "RENDERS",
+    )
+    .is_none());
+  }
+
+  #[test]
+  fn unique_name_without_package_import_still_renders() {
+    let result = extract_files(&[
+      (
+        "src/UserCard.tsx",
+        "export function UserCard() { return <div /> }\n",
+      ),
+      (
+        "src/App.tsx",
+        "export function App() { return <UserCard /> }\n",
+      ),
+    ]);
+    assert!(edge(
+      &result,
+      "component:src/App.tsx#App",
       "component:src/UserCard.tsx#UserCard",
       "RENDERS",
     )

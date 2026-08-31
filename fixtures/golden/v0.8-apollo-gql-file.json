@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "description": "v0.8-apollo: export default as COUNTER_QUERY from .graphql + useQuery → CALLS gql:",
+  "nodes": [
+    {
+      "id": "gql:Query.serverCounter",
+      "kind": "gql",
+      "name": "Query.serverCounter"
+    },
+    {
+      "id": "component:src/Counter.tsx#ServerCounter",
+      "kind": "component",
+      "name": "ServerCounter",
+      "path": "src/Counter.tsx"
+    }
+  ],
+  "edges": [
+    {
+      "src": "component:src/Counter.tsx#ServerCounter",
+      "dst": "gql:Query.serverCounter",
+      "kind": "CALLS",
+      "min_confidence": 0.6
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}

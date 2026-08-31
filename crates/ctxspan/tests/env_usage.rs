@@ -4,7 +4,7 @@ mod common;
 use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 
-use common::{cleanup_work_dir, isolated_work_dir, repo_root};
+use common::{cleanup_work_dir, ctxspan_cmd, isolated_work_dir, repo_root};
 
 #[test]
 fn env_usage_data_slice_jwt_secret() {
@@ -12,20 +12,17 @@ fn env_usage_data_slice_jwt_secret() {
   let work = isolated_work_dir("env-usage");
   let fixture = workspace.join("fixtures/data-slice");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["env-usage", "JWT_SECRET"])
     .assert()
     .success()
@@ -61,20 +58,17 @@ export default Schema
   )
   .unwrap();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["env-usage", "LOG_LEVEL"])
     .assert()
     .success()
@@ -82,8 +76,7 @@ export default Schema
     .stdout(predicate::str::contains("changeme").not())
     .stdout(predicate::str::contains("\"value\"").not());
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["env-usage", "NODE_ENV"])
     .assert()
     .success()

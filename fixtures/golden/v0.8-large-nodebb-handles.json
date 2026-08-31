@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "layer": "express",
+  "repo": "nodebb",
+  "origin": "NodeBB/NodeBB",
+  "sha": "30b70ab4320e9430dbf65c53974c1e4613eed013",
+  "edge_kind": "HANDLES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "route:GET /",
+      "dst": "fn:install/web.js#welcome",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /ping",
+      "dst": "fn:install/web.js#ping",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /sping",
+      "dst": "fn:install/web.js#ping",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /testdb",
+      "dst": "fn:install/web.js#testDatabase",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /",
+      "dst": "fn:install/web.js#install",
+      "kind": "HANDLES"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    "Habitica custom {method,url,handler} DSL \u2014 not Express app.get"
+  ]
+}

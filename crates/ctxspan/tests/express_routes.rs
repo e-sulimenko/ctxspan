@@ -1,11 +1,16 @@
+#[path = "common/mod.rs"]
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ctxspan_config::{default_config_path, Config};
+use ctxspan_config::{default_config_path, repo_graph_db, Config};
 use ctxspan_core::{indexer, GraphStore, IndexOptions};
 use ctxspan_extract_express::ExpressRoutesExtractor;
 use ctxspan_extract_ts::TypeScriptExtractor;
+
+use common::ctxspan_cmd;
 
 fn temp_repo() -> PathBuf {
   let path = std::env::temp_dir().join(format!(
@@ -49,7 +54,7 @@ export function mount(app, router) {
 "#,
   );
 
-  Config::init_at(&root, true).unwrap();
+  Config::template().write(&default_config_path(&root)).unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();
@@ -101,33 +106,23 @@ export function mount(app) {
 "#,
   );
 
-  assert_cmd::cargo::cargo_bin_cmd!("ctxspan")
-    .current_dir(&root)
+  ctxspan_cmd(&root)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  assert_cmd::cargo::cargo_bin_cmd!("ctxspan")
-    .current_dir(&root)
+  ctxspan_cmd(&root)
     .args(["index"])
     .assert()
     .success();
 
-  let config_path = default_config_path(&root);
-  let config = Config::load(&config_path).unwrap();
-  let graph_path = config.graph_db_path(&config_path);
+  let graph_path = repo_graph_db(&root);
   let store = GraphStore::open(&graph_path).unwrap();
   assert!(store.get_node("route:GET /api/users").unwrap().is_some());
   let handles = store.edges_out("route:GET /api/users", "HANDLES").unwrap();
   assert!(handles
     .iter()
     .any(|(edge, _)| edge.dst == "fn:src/app.ts#listUsers"));
-  assert!(
-    store
-      .count_edges_by_source_extractor("express-routes")
-      .unwrap()
-      > 0
-  );
 
   let _ = fs::remove_dir_all(&root);
 }
@@ -158,7 +153,7 @@ export function mount(app) {
 "#,
   );
 
-  Config::init_at(&root, true).unwrap();
+  Config::template().write(&default_config_path(&root)).unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();

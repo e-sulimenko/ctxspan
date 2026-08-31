@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "layer": "mongo",
+  "repo": "habitica",
+  "origin": "HabitRPG/habitica",
+  "sha": "368bcef413e00f6c58d07dde8af14ef411282be4",
+  "edge_kind": "READS|WRITES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "fn:website/server/libs/challenges/handleGetMembersForChallenge.js#handleGetMembersForChallenge",
+      "dst": "collection:Challenge",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:website/server/libs/challenges/index.js#createChallengeQuery",
+      "dst": "collection:Challenge",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:website/server/libs/tasks/index.js#getChallengeFromTask",
+      "dst": "collection:Challenge",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:website/server/libs/payments/stripe/subscriptions.js#checkSubData",
+      "dst": "collection:Coupon",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:website/server/controllers/top-level/email.js#emailUnsubscribe",
+      "dst": "collection:EmailUnsubscription",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:website/server/libs/auth/index.js#registerLocal",
+      "dst": "collection:EmailUnsubscription",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:website/server/libs/auth/social.js#loginSocial",
+      "dst": "collection:EmailUnsubscription",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:website/server/libs/invites/index.js#inviteByEmail",
+      "dst": "collection:EmailUnsubscription",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:migrations/archive/2018/migrate-chat.js#moveGroupChatToModel",
+      "dst": "collection:Group",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:migrations/archive/2022/team-tasks-v2.js#processTeams",
+      "dst": "collection:Group",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:migrations/archive/2023/20230808_guild_gems.js#processGroups",
+      "dst": "collection:Group",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:migrations/groups/add-unlimited-subscription.js#addUnlimitedSubscription",
+      "dst": "collection:Group",
+      "kind": "READS"
+    }
+  ],
+  "fp": [],
+  "fn": []
+}

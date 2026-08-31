@@ -32,6 +32,7 @@ ctxspan-extract-nextjs = { path = "../ctxspan-extract-nextjs" }
 ctxspan-extract-rabbitmq = { path = "../ctxspan-extract-rabbitmq" }
 ctxspan-extract-clickhouse = { path = "../ctxspan-extract-clickhouse" }
 ctxspan-extract-fastify = { path = "../ctxspan-extract-fastify" }
+ctxspan-extract-redux = { path = "../ctxspan-extract-redux" }
 ctxspan-mcp = { path = "../ctxspan-mcp" }
 serde.workspace = true
 serde_json.workspace = true

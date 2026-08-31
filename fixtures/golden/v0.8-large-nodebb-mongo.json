@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "layer": "mongo",
+  "repo": "nodebb",
+  "origin": "NodeBB/NodeBB",
+  "sha": "30b70ab4320e9430dbf65c53974c1e4613eed013",
+  "edge_kind": "READS|WRITES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "fn:src/database/mongo/list.js#listPush",
+      "dst": "collection:objects",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/database/mongo/list.js#listPush",
+      "dst": "collection:objects",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/mongo/sets.js#bulkSetRemove",
+      "dst": "collection:objects",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/mongo/sorted/add.js#sortedSetAddBulk",
+      "dst": "collection:objects",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/mongo/sorted/intersect.js#countSets",
+      "dst": "collection:objects",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/mongo/sorted/intersect.js#intersectSingle",
+      "dst": "collection:objects",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/mongo/sorted/intersect.js#intersectBatch",
+      "dst": "collection:objects",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/mongo/sorted/intersect.js#intersectAggregate",
+      "dst": "collection:objects",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/mongo/sorted/union.js#getSortedSetUnion",
+      "dst": "collection:objects",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/mongo/sorted.js#getSortedSetRange",
+      "dst": "collection:objects",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/mongo/sorted.js#getSortedSetRank",
+      "dst": "collection:objects",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/mongo/sorted.js#getSortedSetsMembersWithScores",
+      "dst": "collection:objects",
+      "kind": "READS"
+    }
+  ],
+  "fp": [],
+  "fn": []
+}

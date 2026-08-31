@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "layer": "postgres",
+  "repo": "peerdb",
+  "origin": "PeerDB-io/peerdb",
+  "sha": "4d7b5c05c3a91ebf1a45816f6e51461e53f8ba12",
+  "edge_kind": "READS|WRITES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "fn:catalog::Catalog.create_qrep_flow_job_entry",
+      "dst": "column:public.flows.description",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:catalog::Catalog.create_qrep_flow_job_entry",
+      "dst": "column:public.flows.destination_peer",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:catalog::Catalog.create_qrep_flow_job_entry",
+      "dst": "column:public.flows.name",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:catalog::Catalog.create_qrep_flow_job_entry",
+      "dst": "column:public.flows.query_string",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:catalog::Catalog.create_qrep_flow_job_entry",
+      "dst": "column:public.flows.source_peer",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:catalog::Catalog.create_qrep_flow_job_entry",
+      "dst": "table:public.flows",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_peer",
+      "dst": "column:public.peers.enc_key_id",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_peer",
+      "dst": "column:public.peers.name",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_peer",
+      "dst": "column:public.peers.options",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_peer",
+      "dst": "column:public.peers.type",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_peer_id_i32",
+      "dst": "column:public.peers.id",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_peers",
+      "dst": "column:public.peers.enc_key_id",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_peers",
+      "dst": "column:public.peers.name",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_peers",
+      "dst": "column:public.peers.options",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:catalog::Catalog.get_peers",
+      "dst": "column:public.peers.type",
+      "kind": "READS"
+    }
+  ],
+  "fp": [],
+  "fn": []
+}

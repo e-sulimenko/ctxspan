@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "layer": "postgres",
+  "repo": "nestjs-boilerplate",
+  "origin": "brocoders/nestjs-boilerplate",
+  "sha": "9620f159eefe38f47747d02ab162852367c5472c",
+  "edge_kind": "READS|WRITES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "fn:src/database/seeds/relational/role/role-seed.service.ts#RoleSeedService.run",
+      "dst": "table:public.role",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/seeds/relational/role/role-seed.service.ts#RoleSeedService.run",
+      "dst": "table:public.role",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/database/seeds/relational/status/status-seed.service.ts#StatusSeedService.run",
+      "dst": "table:public.status",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/seeds/relational/status/status-seed.service.ts#StatusSeedService.run",
+      "dst": "table:public.status",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/database/seeds/relational/user/user-seed.service.ts#UserSeedService.run",
+      "dst": "table:public.user",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/database/seeds/relational/user/user-seed.service.ts#UserSeedService.run",
+      "dst": "table:public.user",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/files/infrastructure/persistence/relational/repositories/file.repository.ts#FileRelationalRepository.create",
+      "dst": "table:public.file",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/files/infrastructure/persistence/relational/repositories/file.repository.ts#FileRelationalRepository.findById",
+      "dst": "table:public.file",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/files/infrastructure/persistence/relational/repositories/file.repository.ts#FileRelationalRepository.findByIds",
+      "dst": "table:public.file",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/session/infrastructure/persistence/relational/repositories/session.repository.ts#SessionRelationalRepository.create",
+      "dst": "table:public.session",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/session/infrastructure/persistence/relational/repositories/session.repository.ts#SessionRelationalRepository.deleteById",
+      "dst": "table:public.session",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/session/infrastructure/persistence/relational/repositories/session.repository.ts#SessionRelationalRepository.deleteByUserId",
+      "dst": "table:public.session",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/session/infrastructure/persistence/relational/repositories/session.repository.ts#SessionRelationalRepository.deleteByUserIdWithExclude",
+      "dst": "table:public.session",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/session/infrastructure/persistence/relational/repositories/session.repository.ts#SessionRelationalRepository.findById",
+      "dst": "table:public.session",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/session/infrastructure/persistence/relational/repositories/session.repository.ts#SessionRelationalRepository.update",
+      "dst": "table:public.session",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/session/infrastructure/persistence/relational/repositories/session.repository.ts#SessionRelationalRepository.update",
+      "dst": "table:public.session",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/session/infrastructure/persistence/relational/repositories/session.repository.ts#SessionRelationalRepository.updateByHash",
+      "dst": "table:public.session",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:src/session/infrastructure/persistence/relational/repositories/session.repository.ts#SessionRelationalRepository.updateByHash",
+      "dst": "table:public.session",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/users/infrastructure/persistence/relational/repositories/user.repository.ts#UsersRelationalRepository.create",
+      "dst": "table:public.user",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:src/users/infrastructure/persistence/relational/repositories/user.repository.ts#UsersRelationalRepository.findByEmail",
+      "dst": "table:public.user",
+      "kind": "READS"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    {
+      "note": "dynamic QueryBuilder ident skip",
+      "src": null,
+      "dst": null
+    }
+  ]
+}

@@ -32,3 +32,10 @@ pub fn is_ts_file(path: &Path) -> bool {
     Some("ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs")
   )
 }
+
+pub fn is_graphql_file(path: &Path) -> bool {
+  matches!(
+    path.extension().and_then(|e| e.to_str()),
+    Some("graphql" | "gql")
+  )
+}

@@ -558,8 +558,34 @@ fn resolve_path_arg(
     },
     "template_string" => resolve_template_string(node, source, file_root, symbols),
     "member_expression" => resolve_member_path(node, source, symbols),
+    "object" => object_controller_path(node, source),
     _ => PathArg::Unresolved,
   }
+}
+
+fn object_controller_path(object: TsNode, source: &str) -> PathArg {
+  for i in 0..object.named_child_count() {
+    let child = object.named_child(i).unwrap();
+    if child.kind() != "pair" {
+      continue;
+    }
+    let Some(key) = child.child_by_field_name("key") else {
+      continue;
+    };
+    let key_text = node_text(key, source);
+    let key_text = key_text.trim_matches(|c| c == '"' || c == '\'');
+    if key_text != "path" {
+      continue;
+    }
+    let Some(value) = child.child_by_field_name("value") else {
+      return PathArg::Unresolved;
+    };
+    if let Some(literal) = string_literal_text(value, source) {
+      return PathArg::Literal(literal);
+    }
+    return PathArg::Unresolved;
+  }
+  PathArg::Missing
 }
 
 fn resolve_member_path(node: TsNode, source: &str, symbols: &PathSymbols) -> PathArg {
@@ -773,6 +799,31 @@ export class UsersController {
       &result,
       "route:GET /users/:id",
       "fn:src/users.controller.ts#UsersController.findOne"
+    ));
+  }
+
+  #[test]
+  fn controller_object_path_literal() {
+    let seed = vec![seed_fn(
+      "fn:src/auth.controller.ts#AuthController.login",
+      "AuthController.login",
+      "src/auth.controller.ts",
+    )];
+    let source = r#"
+@Controller({
+  path: 'auth',
+  version: '1',
+})
+export class AuthController {
+  @Post('email/login')
+  login() {}
+}
+"#;
+    let result = extract_with_seed(&[("src/auth.controller.ts", source)], &seed);
+    assert!(handles(
+      &result,
+      "route:POST /auth/email/login",
+      "fn:src/auth.controller.ts#AuthController.login"
     ));
   }
 

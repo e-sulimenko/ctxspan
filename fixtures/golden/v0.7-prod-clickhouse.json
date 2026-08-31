@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "layer": "clickhouse",
+  "repo": "clickhouse-js",
+  "origin": "ClickHouse/clickhouse-js",
+  "sha": "847809e6425a18f96fa208ed4e29da7615da3f65",
+  "edge_kind": "READS|WRITES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "fn:packages/client-common/__tests__/integration/abort_request.test.ts#assertActiveQueries",
+      "dst": "ch_table:system.processes",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:packages/client-common/__tests__/integration/query_log.test.ts#assertQueryLog",
+      "dst": "ch_table:system.query_log",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:packages/client-common/__tests__/utils/parametrized.ts#getHeadersTestParams",
+      "dst": "ch_table:default.foo",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:packages/client-node/__tests__/integration/node_socket_handling.test.ts#insert",
+      "dst": "ch_table:default.test",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:packages/client-node/__tests__/unit/node_client_headers.test.ts#query",
+      "dst": "ch_table:system.numbers",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:tests/e2e/install/src/integration.ts#main",
+      "dst": "ch_table:system.numbers",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:tests/e2e/install/src/integration.ts#main",
+      "dst": "ch_table:default.table_that_does_not_exist_e2e",
+      "kind": "READS"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    {
+      "note": "ident / ${} query skip",
+      "src": null,
+      "dst": null
+    }
+  ]
+}

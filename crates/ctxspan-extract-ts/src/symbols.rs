@@ -49,6 +49,9 @@ fn walk_node(
     "lexical_declaration" | "variable_declaration" => {
       walk_variable_declarations(node, source, file_path, parent_mod_id, out);
     }
+    "assignment_expression" => {
+      walk_cjs_export_assignment(node, source, file_path, parent_mod_id, out);
+    }
     _ => {}
   }
 
@@ -148,6 +151,52 @@ fn walk_class_body(
         push_fn(out, file_path, &method_name, parent_mod_id);
       }
     }
+  }
+}
+
+fn walk_cjs_export_assignment(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  parent_mod_id: &str,
+  out: &mut SymbolExtract,
+) {
+  let Some(left) = node.child_by_field_name("left") else {
+    return;
+  };
+  let Some(right) = node.child_by_field_name("right") else {
+    return;
+  };
+  if !is_function_like(right) {
+    return;
+  }
+  if let Some(name) = cjs_export_name(left, source) {
+    push_fn(out, file_path, &name, parent_mod_id);
+  }
+}
+
+fn cjs_export_name(left: TsNode, source: &str) -> Option<String> {
+  if left.kind() != "member_expression" {
+    return None;
+  }
+  let object = left.child_by_field_name("object")?;
+  let property = left.child_by_field_name("property")?;
+  let prop = node_text(property, source);
+  if prop.is_empty() {
+    return None;
+  }
+  match object.kind() {
+    "identifier" if node_text(object, source) == "exports" => Some(prop),
+    "member_expression" => {
+      let inner_obj = object.child_by_field_name("object")?;
+      let inner_prop = object.child_by_field_name("property")?;
+      if node_text(inner_obj, source) == "module" && node_text(inner_prop, source) == "exports" {
+        Some(prop)
+      } else {
+        None
+      }
+    }
+    _ => None,
   }
 }
 

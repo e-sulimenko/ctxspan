@@ -2,7 +2,7 @@
 
 План модулей, которые достают узлы и рёбра из кода и конфигов.  
 **Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-Scope текущей версии: [V0.6.md](V0.6.md) закрыта (#1–#8). [V0.5.md](V0.5.md) закрыта. **v0.4** / **v0.4.1** закрыты.
+Scope текущей версии: [V0.7.md](V0.7.md). [V0.6.md](V0.6.md) закрыта (#1–#8). [V0.5.md](V0.5.md) закрыта. **v0.4** / **v0.4.1** закрыты.
 
 Общий trait (черновик):
 
@@ -72,7 +72,7 @@ trait Extractor {
 
 **Источники:**
 - Node: `pool.query('SELECT ... FROM users')`, `client.query(...)`
-- Rust: `query("…")` / `.query("…")` со строковым литералом SQL (не `sqlx::query!` — v0.4+)
+- Rust: `query("…")` / `.query("…")` / `.prepare_typed("…")` / `.prepare` / `.query_opt` / `.execute` / `.batch_execute` со строковым литералом SQL (не `sqlx::query!` — v0.4+). Методы в `impl` резолвятся по unique `Type.method`.
 - SQL-строковые литералы в `.ts` / `.js` / `.rs`
 
 **Уверенность:** 0.7–0.9 (парсинг SQL строк — эвристика)
@@ -205,9 +205,9 @@ trait Extractor {
 - `component={UserCard}` (PascalCase identifier) — 0.85
 - `React.lazy(() => import('./UserCard'))` / `lazy(...)` из `'react'`, если binding используется как JSX-тег или `component={Card}` — 0.85
 
-**Не видит:** HOC без JSX-тега и без `component={Ident}`; render props без JSX-тега; `component={userCard}` / `component="UserCard"` / html-теги (`div`); `React.lazy(() => import('./missing'))` без компонента в модуле; built-in `useState` / `useEffect` / …
+**Не видит:** HOC без JSX-тега и без `component={Ident}`; render props без JSX-тега; `component={userCard}` / `component="UserCard"` / html-теги (`div`); `React.lazy(() => import('./missing'))` без компонента в модуле; built-in `useState` / `useEffect` / …; JSX-имя из `import … from 'pkg'` (unique-name на чужой `component:#Name` в монорепо не эмитим).
 
-Живёт в `ctxspan-extract-react` (`ReactComponentsExtractor`), после graphql. Компонент — PascalCase + JSX (class — `extends Component`); хук — `use` + заглавная. Резолв RENDERS: same-file, иначе unique name; для lazy — unique (или stem) `component:` в целевом файле.
+Живёт в `ctxspan-extract-react` (`ReactComponentsExtractor`), после graphql. Компонент — PascalCase + JSX (class — `extends Component`); хук — `use` + заглавная. Резолв RENDERS: same-file, иначе relative import, иначе unique name; npm-пакет — skip.
 
 ---
 
@@ -223,8 +223,9 @@ trait Extractor {
 - identifier `{ url, method }` (orval `apiClient({ url, method })`; method default GET)
 - static template `` `/api/x` `` (без `${}`)
 - 1–5 hop: identifier-вызов unique `getX` / `useGetX`, который уже CALLS `route`/`gql` → CALLS с caller (`component` / `hook` / `fn`), confidence 0.65
-- `gql`/`graphql` tagged template и `useQuery`/`useMutation`/`useSubscription`/`useLazyQuery`/`useSuspenseQuery` (inline или same-file const) → `gql:Query.field` по первому полю в `{ … }`
+- `gql`/`graphql` tagged template и `useQuery`/`useMutation`/`useSubscription`/`useLazyQuery`/`useSuspenseQuery`/`graphql` HOC (inline или same-file const) → `gql:Query.field` по первому полю в `{ … }`
 - unique-name `useQuery(UsersDocument)` и те же хуки: `export const UsersDocument = gql`…`` в другом индексируемом файле (codegen `.documents.ts` в репо), как `ApiPath.x` / `KafkaTopics.x`
+- unique `export { default as NAME } from './x.graphql'` / `import NAME from './x.graphql'` — операция из файла (первое поле `query`/`mutation`/`subscription`) → `useQuery(NAME)` / `graphql(NAME)`
 
 **Уверенность:** 0.70 если path литерал совпал с существующим `route` или именем операции `gql`; 0.65 для hop `useGetX` → route.
 
@@ -311,11 +312,19 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 
 ### clickhouse
 
-**Что:** `.sql` `CREATE TABLE … ENGINE = *MergeTree*` → `ch_table:` / `ch_column:` + CONTAINS; `CREATE MATERIALIZED VIEW` → `ch_mv:` + READS source. `@clickhouse/client` `insert({ table })` WRITES; `this.member.query`/`command`/`exec`({ query }) READS/WRITES; `command` `{ query: CREATE TABLE … MergeTree }` литерал → `ch_table`/`ch_column` как `.sql`. БД без qualifier — `default`. Unique `Type.member`.
+**Что:** `.sql` `CREATE TABLE … ENGINE = *MergeTree*` → `ch_table:` / `ch_column:` + CONTAINS; `CREATE MATERIALIZED VIEW` → `ch_mv:` + READS source. `@clickhouse/client` `insert({ table })` WRITES; `this.member.query`/`command`/`exec`({ query }) READS/WRITES; `command` `{ query: CREATE TABLE … MergeTree }` литерал → `ch_table`/`ch_column` как `.sql`. `.rs` с `clickhouse::` / `use clickhouse` / `MergeTree`: `client.query("SELECT … FROM db.t")` READS/WRITES; DDL MergeTree в строке. БД без qualifier — `default`. Unique `Type.member`.
 
-**Не видит:** PostgreSQL `CREATE TABLE` без ENGINE; `pool.query('SELECT')` (pg-queries); ident / `${}`. sql-migrations не эмитит MergeTree как `table:`.
+**Не видит:** PostgreSQL `CREATE TABLE` без ENGINE; `pool.query('SELECT')` в файле без clickhouse crate (pg-queries); ident / `${}`. sql-migrations не эмитит MergeTree как `table:`. Go ClickHouse — вне скоупа.
 
 **Уверенность:** CONTAINS 0.95, READS 0.80, WRITES 0.85.
+
+### redux (v0.8)
+
+**Что:** `createSlice({ name: 'counter' })` / литеральные ключи `combineReducers` / `configureStore({ reducer })` → `slice:counter`. `useSelector((state) => state.counter…)` → READS `slice:counter` с enclosing `fn`/`component`.
+
+**Не видит:** ident / computed `state[name]`; `connect()` mapState без `useSelector`.
+
+**Уверенность:** READS 0.80.
 
 ### fastify
 
@@ -365,6 +374,7 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 | 18 | rabbitmq | v0.5 |
 | 19 | clickhouse | v0.5 |
 | 20 | fastify | v0.5 |
+| 21 | redux | v0.8 |
 
 ---
 

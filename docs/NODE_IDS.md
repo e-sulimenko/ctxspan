@@ -213,7 +213,7 @@ READS/WRITES: seed `fn` → `collection:`. Native `.collection('lit')` и mongoo
 | `ch_column` | `db.table.col` | `ch_column:analytics.events.user_id` |
 | `ch_mv` | `db.view_name` | `ch_mv:analytics.events_daily_mv` |
 
-Без qualifier БД → `default` (не `public`). Schema: `CREATE TABLE … ENGINE = *MergeTree*` + колонки + CONTAINS 0.95 (`.sql` **или** `this.member.command`/`query`/`exec` `{ query: литерал }`); `CREATE MATERIALIZED VIEW` → `ch_mv` + READS source table. Client: `insert({ table: '…' })` WRITES; `this.member.query`/`command`/`exec`({ query: SQL }) READS/WRITES. Unique `Type.member`. Ident / `${}` / `pool.query('SELECT')` / PG `CREATE TABLE` без ENGINE — skip.
+Без qualifier БД → `default` (не `public`). Schema: `CREATE TABLE … ENGINE = *MergeTree*` + колонки + CONTAINS 0.95 (`.sql` **или** `this.member.command`/`query`/`exec` `{ query: литерал }` **или** строка в `.rs` при `clickhouse::` / `use clickhouse` / `MergeTree` в файле); `CREATE MATERIALIZED VIEW` → `ch_mv` + READS source table. Client: `insert({ table: '…' })` WRITES; `this.member.query`/`command`/`exec`({ query: SQL }) READS/WRITES; Rust `client.query("SELECT … FROM db.t")` на файле clickhouse-rs. Unique `Type.member`. Ident / `${}` / PG `pool.query('SELECT')` без `clickhouse::` — skip.
 
 Уверенность: READS 0.80; WRITES 0.85. Extractor `clickhouse`.
 
@@ -257,6 +257,14 @@ Bare ident / интерполяция / env prefix / неоднозначный 
 Если routing key пустой: `binding:events→email.send@`.
 
 amqplib (литерал или unique `Type.member`): `assertExchange` / `assertQueue` / `bindQueue` → узлы; `publish` → PUBLISHES fn→exchange; `sendToQueue` → PUBLISHES fn→queue; `consume` → CONSUMES fn→queue. `bindQueue` → BINDS exchange→queue (0.90). Ident / `${}` — skip.
+
+### Redux (v0.8)
+
+| kind | Формат | Пример |
+|------|--------|--------|
+| `slice` | имя из `createSlice({ name })` / ключ `combineReducers` / `state.x` в `useSelector` | `slice:counter` |
+
+Рёбра: `fn`/`component` -[READS]-> `slice:` из `useSelector((state) => state.counter…)`. `createSlice({ name: 'counter' })` и литеральные ключи `combineReducers` / `configureStore({ reducer })` тоже эмитят `slice:`. Ident / computed / `${}` — skip. Extractor `redux`. Не путать с `hook:`.
 
 Уверенность PUBLISHES/CONSUMES 0.80. Extractor `rabbitmq`.
 

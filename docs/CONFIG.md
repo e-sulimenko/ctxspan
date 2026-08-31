@@ -1,43 +1,47 @@
 # Конфиг и данные — `.ctxspan/`
 
-> **Продукт:** ctxspan. Как `.cursor/` — отдельная служебная папка в корне репозитория.
+> **Продукт:** ctxspan. Настройки — дома; граф — в каждом репозитории.
 
 ```
+~/.ctxspan/
+  ctxspan.yaml      # один yaml: version, ignore, index.incremental
 my-repo/
   .ctxspan/
-    ctxspan.yaml    # конфиг
-    graph.db        # граф после index (SQLite)
+    graph.db        # граф после index (SQLite); yaml в репо init не пишет
   src/
 ```
 
 Инициализация:
 
 ```bash
-ctxspan init          # создать .ctxspan/ctxspan.yaml; дописать .ctxspan/ в .gitignore
-ctxspan init --force  # перезаписать конфиг
-ctxspan index
+ctxspan init          # ~/.ctxspan/ctxspan.yaml если нет; <repo>/.ctxspan/; .gitignore
+ctxspan init --force  # перезаписать домашний yaml
+ctxspan index         # walk-up до .ctxspan/; graph.db в этом репо
 ```
 
-Путь к конфигу по умолчанию: **`.ctxspan/ctxspan.yaml`**.  
-Переопределение: `ctxspan --config /path/to/ctxspan.yaml index`.  
-Несколько графов (отдельные `graph.db`, без склейки id): `ctxspan --config a.yaml --config b.yaml find Foo`. `index` / `init` / `check` принимают только один `--config`.
+`CTXSPAN_HOME` перекрывает каталог домашнего `.ctxspan` (тесты).
+
+`--config` — только CLI / тесты / fixtures (layout yaml рядом с `graph.db`). В mcp.json флага нет. Несколько графов: `ctxspan --config a.yaml --config b.yaml find Foo`. `index` / `init` / `check` принимают только один `--config`.
+
+Нет `graph.db` → `serve` ошибка (`ctxspan init` / `index`), не пустой сервер.
 
 ---
 
-## Минимальная схема (v0.1)
+## Домашний yaml (v0.7)
 
 ```yaml
 version: 1
-root: ..
 ignore:
   - target/
   - "**/node_modules/"
   - .ctxspan/
-languages:
-  - rust
+index:
+  incremental: true
 ```
 
-`root: ..` — корень репозитория **относительно** `.ctxspan/` (родительская директория).
+Поля **`languages` нет** (удалено: indexer его не читал). Отсев деревьев — `ignore` + `.gitignore` репо. Поля **`root` в домашнем файле нет**: корень = репозиторий, в котором лежит `.ctxspan/graph.db`.
+
+Старый `<repo>/.ctxspan/ctxspan.yaml` (fixtures, `--config`) может содержать `root: ..` — корень относительно каталога yaml.
 
 ---
 
@@ -46,11 +50,12 @@ languages:
 | Поле | Default | Комментарий |
 |------|---------|-------------|
 | `version` | `1` | Обязательно |
-| `root` | `..` | Repo root относительно `.ctxspan/` |
 | `ignore` | см. init | Плюс `.gitignore` при index. Не игнорьте `**/graphql/**` / `modules/**`, если нужен клиентский `gql` / `useQuery` |
-| `languages` | `[rust]` | v0.1 — только rust |
+| `index.incremental` | `true` | `index --force` игнорирует hash-кэш |
 
-**Граф:** всегда `.ctxspan/graph.db` (рядом с конфигом). Отдельного поля `output` нет.
+**Граф:** всегда `<repo>/.ctxspan/graph.db`. Не класть db рядом с домашним yaml: id узлов без префикса репо. Отдельного поля `output` нет.
+
+Fixture `--config`: `graph.db` рядом с yaml внутри `.ctxspan/`.
 
 ---
 
@@ -70,45 +75,25 @@ ctxspan stats
 
 ## MCP в Cursor
 
-Подключение (путь к бинарнику и конфигу — **абсолютные**; `cwd` в Cursor может игнорироваться):
+Подключение: **без `--config`**. Если Cursor подставляет чужой cwd — `"cwd": "${workspaceFolder}"`.
 
 ```json
 {
   "mcpServers": {
     "ctxspan": {
-      "command": "/path/to/ctxspan",
-      "args": [
-        "serve",
-        "--config",
-        "/path/to/repo/.ctxspan/ctxspan.yaml"
-      ]
+      "command": "/absolute/path/to/ctxspan",
+      "args": ["serve"],
+      "cwd": "${workspaceFolder}"
     }
   }
 }
 ```
 
-Несколько репозиториев — повторить `--config` (каждый SQLite свой; id **не** префиксируются именем репо):
+`serve` без `--config`: walk-up от cwd до `.ctxspan/graph.db`; настройки из `~/.ctxspan/ctxspan.yaml`. Несколько репозиториев в одном процессе — по-прежнему `--config` на CLI/fixtures (каждый SQLite свой; id **не** префиксируются именем репо). В продакшен-mcp.json этого нет: один workspace = один graph.db.
 
-```json
-{
-  "mcpServers": {
-    "ctxspan": {
-      "command": "/path/to/ctxspan",
-      "args": [
-        "serve",
-        "--config",
-        "/abs/graph-ai/.ctxspan/ctxspan.yaml",
-        "--config",
-        "/abs/lola-core/.ctxspan/ctxspan.yaml"
-      ]
-    }
-  }
-}
-```
+`find` / `callers` / `route_to_data` ищут по всем загруженным графам. Одно имя в нескольких репо → `partial` + `candidates` с полем `root`. Опциональный параметр MCP `root` — подстрока или точный путь — сужает граф.
 
-`find` / `callers` / `route_to_data` ищут по всем графам. Одно имя в нескольких репо → `partial` + `candidates` с полем `root` (абсолютный путь репо). Опциональный параметр MCP `root` — подстрока или точный путь — сужает граф. Один `--config`: JSON как раньше (нет `root` / `graphs`).
-
-Перед `serve`: `ctxspan init` и `ctxspan index` в **каждом** репо.
+Перед `serve`: `ctxspan init` и `ctxspan index` в **этом** репо.
 
 **После `ctxspan index` рестарт MCP не нужен.** Долгоживущий `serve` перед запросом сравнивает `MAX(file_hashes.indexed_at)` с тем, что было при последней сборке petgraph, и перечитывает граф. `blast_radius` / `route_to_data` / `neighbors` видят новые узлы без Restart.
 
@@ -150,7 +135,7 @@ index:
   incremental: true   # default; skip unchanged files on re-index
 
 # extractors: [typescript, sql-migrations, pg-queries, mongodb-queries, env-vars, axum-routes, express-routes, nestjs-routes, graphql, react-components, sequelize, kafkajs, prisma, typeorm, nextjs, rabbitmq, clickhouse, fastify]
-# v0.5: prisma … fastify; MCP: несколько --config
+# v0.5: prisma … fastify; MCP: serve без --config (walk-up); --config для fixtures
 # mcp: { result_limit: 50 }
 ```
 
@@ -162,6 +147,7 @@ index:
 
 ## Связанные документы
 
+- [V0.7.md](V0.7.md)
 - [V0.1.md](V0.1.md)
 - [V0.2.md](V0.2.md)
 - [V0.3.md](V0.3.md)

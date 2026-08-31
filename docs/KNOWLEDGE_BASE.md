@@ -40,6 +40,7 @@
 | **v0.4** | Sequelize, kafkajs, MCP multi-root | ✅ ([V0.4.md](V0.4.md)) |
 | **v0.5** | Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Fastify | ✅ закрыта; OpenAPI/embeddings без crate |
 | **v0.6** | P0 serve reload / coverage; P1 CH/Mongo/Apollo | ✅ ([V0.6.md](V0.6.md)) |
+| **v0.7** | Контракт продакшена | ([V0.7.md](V0.7.md)) |
 
 Старт с Rust (v0.1), целевой продуктовый стек — Node/TS full-stack (v0.2–v0.3). Остальное — плагинами или v0.4+.
 
@@ -430,6 +431,14 @@ Repo `graph-ai` — до финализации. **Перед релизом** �
 **Почему:** Next.js и Fastify (и Express) эмитят один и тот же `route:` id; last-write `path` оставлял только файл последнего extractor в CLI. Рёбра HANDLES не делят PK с узлом.
 
 **Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.6.md](V0.6.md) #5, ADR-023, ADR-026.
+
+### ADR-031: один yaml дома, `graph.db` в репо, без `languages` (v0.7)
+
+**Решение:** Поле `languages` удалено (indexer его не читал). Настройки — `~/.ctxspan/ctxspan.yaml` (`CTXSPAN_HOME` в тестах): `version`, `ignore`, `index.incremental`. Нет `root` в домашнем файле. `ctxspan init` создаёт `<repo>/.ctxspan/` и gitignore, yaml в репо не пишет. `graph.db` только `<repo>/.ctxspan/graph.db` — id узлов без префикса репо, один sqlite на все проекты смешает графы. `serve` / `index` без `--config`: walk-up от cwd до `.ctxspan/` репозитория; yaml из дома. Walk-up **не** принимает `~/.ctxspan/ctxspan.yaml` за конфиг репо (иначе корень = `$HOME`). `--config` остаётся для CLI, fixtures и тестов, в mcp.json его нет. Старый `<repo>/.ctxspan/ctxspan.yaml` (если есть) по-прежнему открывается walk-up / `--config`.
+
+**Почему:** мёртвый `[rust]` путал; yaml в каждом репо мешал одному mcp.json; общий db недопустим из‑за коллизий id (ADR-020 multi-graph).
+
+**Связано:** [V0.7.md](V0.7.md), [CONFIG.md](CONFIG.md), ADR-020.
 
 ## Ссылки
 

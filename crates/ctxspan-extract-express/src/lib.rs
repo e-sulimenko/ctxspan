@@ -79,7 +79,7 @@ impl Extractor for ExpressRoutesExtractor {
     let mut edges = Vec::new();
     for facts in &all_facts {
       for route in &facts.routes {
-        let Some(fn_id) = resolver.resolve(&facts.file_path, &route.handler) else {
+        let Some(fn_id) = resolver.resolve_handler(facts, &route.handler) else {
           continue;
         };
         let paths = mounted_route_paths(
@@ -128,6 +128,20 @@ impl HandlerResolver {
       by_path_name,
       by_name,
     }
+  }
+
+  fn resolve_handler(&self, facts: &FileFacts, handler: &str) -> Option<String> {
+    if let Some((object, method)) = handler.split_once('.') {
+      if let Some(target) = facts.default_imports.get(object) {
+        if let Some(id) = self
+          .by_path_name
+          .get(&(target.clone(), method.to_owned()))
+        {
+          return Some(id.clone());
+        }
+      }
+    }
+    self.resolve(&facts.file_path, handler)
   }
 
   fn resolve(&self, file_path: &str, handler: &str) -> Option<String> {
@@ -192,6 +206,13 @@ fn collect_facts(
     facts.default_export = Some(ident);
   }
   if let Some((ident, specifier)) = parse_default_import(node, source) {
+    if let Some(module_path) = resolve_relative_module(file_path, &specifier) {
+      if let Some(target) = resolve_module_file(&module_path, indexed_files) {
+        facts.default_imports.insert(ident, target);
+      }
+    }
+  }
+  if let Some((ident, specifier)) = parse_require_binding(node, source) {
     if let Some(module_path) = resolve_relative_module(file_path, &specifier) {
       if let Some(target) = resolve_module_file(&module_path, indexed_files) {
         facts.default_imports.insert(ident, target);
@@ -402,6 +423,27 @@ fn parse_default_import(node: TsNode, source: &str) -> Option<(String, String)> 
     _ => return None,
   };
   Some((node_text(ident_node, source), specifier))
+}
+
+fn parse_require_binding(node: TsNode, source: &str) -> Option<(String, String)> {
+  if node.kind() != "variable_declarator" {
+    return None;
+  }
+  let name = node.child_by_field_name("name")?;
+  if name.kind() != "identifier" {
+    return None;
+  }
+  let value = node.child_by_field_name("value")?;
+  if value.kind() != "call_expression" {
+    return None;
+  }
+  let function = value.child_by_field_name("function")?;
+  if function.kind() != "identifier" || node_text(function, source) != "require" {
+    return None;
+  }
+  let first = value.child_by_field_name("arguments")?.named_child(0)?;
+  let specifier = string_literal_text(first, source)?;
+  Some((node_text(name, source), specifier))
 }
 
 fn parse_mount_call(node: TsNode, source: &str) -> Option<(String, String, String)> {
@@ -828,6 +870,30 @@ export function routes(router) {
       &result,
       "route:GET /roles",
       "fn:src/controllers/user.ts#UserController.getRoles"
+    ));
+  }
+
+  #[test]
+  fn cjs_require_member_handler() {
+    let seed = vec![seed_fn(
+      "fn:controllers/home.js#index",
+      "index",
+      "controllers/home.js",
+    )];
+    let result = extract_with_seed(
+      &[
+        (
+          "app.js",
+          "const homeController = require('./controllers/home');\nfunction mount(app) { app.get('/', homeController.index); }\n",
+        ),
+        ("controllers/home.js", "exports.index = function () {}\n"),
+      ],
+      &seed,
+    );
+    assert!(handles(
+      &result,
+      "route:GET /",
+      "fn:controllers/home.js#index"
     ));
   }
 

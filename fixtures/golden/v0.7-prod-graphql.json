@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "layer": "graphql",
+  "repo": "nestjs-prisma-starter",
+  "origin": "notiz-dev/nestjs-prisma-starter",
+  "sha": "225e5a906865df237a681c1ad228a3ecf2909326",
+  "edge_kind": "RESOLVES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "gql:Mutation.changePassword",
+      "dst": "fn:src/users/users.resolver.ts#UsersResolver.changePassword",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Mutation.createPost",
+      "dst": "fn:src/posts/posts.resolver.ts#PostsResolver.createPost",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Mutation.login",
+      "dst": "fn:src/auth/auth.resolver.ts#AuthResolver.login",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Mutation.refreshToken",
+      "dst": "fn:src/auth/auth.resolver.ts#AuthResolver.refreshToken",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Mutation.signup",
+      "dst": "fn:src/auth/auth.resolver.ts#AuthResolver.signup",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Mutation.updateUser",
+      "dst": "fn:src/users/users.resolver.ts#UsersResolver.updateUser",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Query.hello",
+      "dst": "fn:src/app.resolver.ts#AppResolver.hello",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Query.helloWorld",
+      "dst": "fn:src/app.resolver.ts#AppResolver.helloWorld",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Query.me",
+      "dst": "fn:src/users/users.resolver.ts#UsersResolver.me",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Query.post",
+      "dst": "fn:src/posts/posts.resolver.ts#PostsResolver.post",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Query.publishedPosts",
+      "dst": "fn:src/posts/posts.resolver.ts#PostsResolver.publishedPosts",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Query.userPosts",
+      "dst": "fn:src/posts/posts.resolver.ts#PostsResolver.userPosts",
+      "kind": "RESOLVES"
+    },
+    {
+      "src": "gql:Subscription.postCreated",
+      "dst": "fn:src/posts/posts.resolver.ts#PostsResolver.postCreated",
+      "kind": "RESOLVES"
+    }
+  ],
+  "fp": [],
+  "fn": []
+}

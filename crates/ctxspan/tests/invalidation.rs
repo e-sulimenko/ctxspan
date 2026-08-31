@@ -1,11 +1,16 @@
+#[path = "common/mod.rs"]
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use ctxspan_config::{default_config_path, Config};
+use ctxspan_config::{default_config_path, repo_graph_db, Config};
 use ctxspan_core::{indexer, GraphStore, IndexOptions};
 use ctxspan_extract_rust::RustExtractor;
 use ctxspan_extract_ts::TypeScriptExtractor;
+
+use common::ctxspan_cmd;
 
 fn temp_repo() -> PathBuf {
   let path = std::env::temp_dir().join(format!(
@@ -55,7 +60,7 @@ fn index_repo(root: &Path) -> IndexOptions {
 fn invalidation_reindexes_dependent_when_callee_hash_changes() {
   let root = temp_repo();
   setup_repo(&root);
-  Config::init_at(&root, true).unwrap();
+  Config::template().write(&default_config_path(&root)).unwrap();
 
   index_repo(&root);
 
@@ -83,7 +88,7 @@ fn invalidation_reindexes_dependent_when_callee_hash_changes() {
 fn invalidation_removes_stale_call_to_renamed_callee() {
   let root = temp_repo();
   setup_repo(&root);
-  Config::init_at(&root, true).unwrap();
+  Config::template().write(&default_config_path(&root)).unwrap();
 
   index_repo(&root);
 
@@ -115,7 +120,7 @@ fn invalidation_removes_stale_call_to_renamed_callee() {
 fn invalidation_refreshes_calls_when_callee_keeps_wrapper() {
   let root = temp_repo();
   setup_repo(&root);
-  Config::init_at(&root, true).unwrap();
+  Config::template().write(&default_config_path(&root)).unwrap();
 
   index_repo(&root);
 
@@ -158,30 +163,25 @@ fn invalidation_e2e_via_cli() {
   let root = temp_repo();
   setup_repo(&root);
 
-  assert_cmd::cargo::cargo_bin_cmd!("ctxspan")
-    .current_dir(&root)
+  ctxspan_cmd(&root)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  assert_cmd::cargo::cargo_bin_cmd!("ctxspan")
-    .current_dir(&root)
+  ctxspan_cmd(&root)
     .args(["index"])
     .assert()
     .success();
 
   write(&root.join("src/helper.rs"), "pub fn persist_user() {}\n");
 
-  assert_cmd::cargo::cargo_bin_cmd!("ctxspan")
-    .current_dir(&root)
+  ctxspan_cmd(&root)
     .args(["index"])
     .assert()
     .success()
     .stdout(predicates::str::contains("Indexed 2 files"));
 
-  let config_path = default_config_path(&root);
-  let config = Config::load(&config_path).unwrap();
-  let graph_path = config.graph_db_path(&config_path);
+  let graph_path = repo_graph_db(&root);
   let store = GraphStore::open(&graph_path).unwrap();
   let edges = store.edges_out("fn:demo::handle", "CALLS").unwrap();
   assert!(!edges
@@ -204,7 +204,7 @@ fn setup_reexport_repo(root: &Path) {
 fn invalidation_reindexes_reexport_chain_two_hops() {
   let root = temp_repo();
   setup_reexport_repo(&root);
-  Config::init_at(&root, true).unwrap();
+  Config::template().write(&default_config_path(&root)).unwrap();
 
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();

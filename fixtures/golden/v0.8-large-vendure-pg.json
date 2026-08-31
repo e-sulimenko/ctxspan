@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "layer": "postgres",
+  "repo": "vendure",
+  "origin": "vendurehq/vendure",
+  "sha": "6406196ac0e181ca1d18c16402001fe5d0a74344",
+  "edge_kind": "READS|WRITES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "fn:packages/core/src/bootstrap.ts#validateDbTablesForWorker",
+      "dst": "table:public.Administrator",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:packages/core/src/data-import/providers/populator/populator.ts#Populator.createRequestContext",
+      "dst": "table:public.User",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:packages/core/src/plugin/default-cache-plugin/sql-cache-strategy.ts#SqlCacheStrategy.delete",
+      "dst": "table:public.CacheItem",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:packages/core/src/plugin/default-cache-plugin/sql-cache-strategy.ts#SqlCacheStrategy.get",
+      "dst": "table:public.CacheItem",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:packages/core/src/plugin/default-cache-plugin/sql-cache-strategy.ts#SqlCacheStrategy.get",
+      "dst": "table:public.CacheItem",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:packages/core/src/plugin/default-cache-plugin/sql-cache-strategy.ts#SqlCacheStrategy.set",
+      "dst": "table:public.CacheItem",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:packages/core/src/plugin/default-cache-plugin/sql-cache-strategy.ts#SqlCacheStrategy.set",
+      "dst": "table:public.CacheItem",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:packages/core/src/plugin/default-cache-plugin/sql-cache-strategy.ts#SqlCacheStrategy.set",
+      "dst": "table:public.CacheTag",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:packages/core/src/plugin/default-job-queue-plugin/sql-job-buffer-storage-strategy.ts#SqlJobBufferStorageStrategy.add",
+      "dst": "table:public.JobRecordBuffer",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:packages/core/src/plugin/default-job-queue-plugin/sql-job-queue-strategy.ts#SqlJobQueueStrategy.findManyById",
+      "dst": "table:public.JobRecord",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:packages/core/src/plugin/default-job-queue-plugin/sql-job-queue-strategy.ts#SqlJobQueueStrategy.findOne",
+      "dst": "table:public.JobRecord",
+      "kind": "READS"
+    },
+    {
+      "src": "fn:packages/core/src/plugin/default-job-queue-plugin/sql-job-queue-strategy.ts#SqlJobQueueStrategy.getNextAndSetAsRunning",
+      "dst": "table:public.JobRecord",
+      "kind": "WRITES"
+    }
+  ],
+  "fp": [],
+  "fn": []
+}

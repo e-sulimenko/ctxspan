@@ -58,8 +58,9 @@ graph-ai/
     ctxspan-extract-typeorm  # v0.5 typeorm ✅
     ctxspan-extract-nextjs   # v0.5 nextjs ✅
     ctxspan-extract-rabbitmq # v0.5 rabbitmq ✅
-    ctxspan-extract-clickhouse # v0.5 clickhouse ✅
+    ctxspan-extract-clickhouse # v0.5 clickhouse ✅; v0.8 .rs
     ctxspan-extract-fastify    # v0.5 fastify ✅
+    ctxspan-extract-redux      # v0.8 redux / toolkit ✅
     # http-client — в ctxspan-extract-ts (не отдельный crate)
   fixtures/
   docs/
@@ -90,8 +91,9 @@ Crates v0.3 **не добавлять в workspace**, пока не начата
 | **ctxspan-extract-typeorm** | lib | typeorm: @Entity → table/column; getRepository / InjectRepository → READS/WRITES |
 | **ctxspan-extract-nextjs** | lib | nextjs: App/Pages file path → route + HANDLES |
 | **ctxspan-extract-rabbitmq** | lib | rabbitmq: amqplib exchange/queue/binding + PUBLISHES/CONSUMES/BINDS |
-| **ctxspan-extract-clickhouse** | lib | clickhouse: MergeTree → ch_table/ch_column; MV; client insert/query READS/WRITES |
+| **ctxspan-extract-clickhouse** | lib | clickhouse: MergeTree → ch_table/ch_column; MV; TS client + `.rs` clickhouse-rs query |
 | **ctxspan-extract-fastify** | lib | fastify: get/post/route + register prefix → route HANDLES |
+| **ctxspan-extract-redux** | lib | redux: `createSlice` / `combineReducers` / `useSelector` → `slice:` + READS |
 | **ctxspan-mcp** | lib | rmcp server, tools → core query API |
 | **ctxspan** | bin | clap, subcommands, вызывает core / mcp |
 
@@ -175,7 +177,7 @@ pub struct GraphStore { ... } // rusqlite + load into petgraph for queries
 ### ctxspan-config
 
 - `Config::load(path) -> Config`
-- Defaults: `root=.`, `output=.graph`, `languages=[rust]`
+- Home yaml: `~/.ctxspan/ctxspan.yaml` (`version`, `ignore`, `index.incremental`). Нет `languages`. `graph.db` только в `<repo>/.ctxspan/`.
 - Без зависимости от extractors.
 
 ### ctxspan-extract-rust

@@ -5,7 +5,7 @@ use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 use serde_json::Value;
 
-use common::{cleanup_work_dir, isolated_work_dir, repo_root};
+use common::{cleanup_work_dir, ctxspan_cmd, isolated_work_dir, repo_root};
 
 #[test]
 fn golden_rust_mini() {
@@ -14,27 +14,23 @@ fn golden_rust_mini() {
   let fixture = workspace.join("fixtures/rust-mini");
   let golden = workspace.join("fixtures/golden/v0.1-rust.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("OK"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["stats"])
     .assert()
     .success()
@@ -43,23 +39,20 @@ fn golden_rust_mini() {
     .stdout(predicate::str::contains("\"serve_started_at\":"))
     .stdout(predicate::str::contains("\"memory_loaded_at\":"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["callers", "b"])
     .assert()
     .success()
     .stdout(predicate::str::contains("\"confidence\":"))
     .stdout(predicate::str::contains("fn:rust_mini::a"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "S.m"])
     .assert()
     .success()
     .stdout(predicate::str::contains("\"fn_role\":\"method\""));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "entry"])
     .assert()
     .success()
@@ -75,34 +68,29 @@ fn golden_v04_orm_kafka() {
   let fixture = workspace.join("fixtures/v0.4-slice");
   let golden = workspace.join("fixtures/golden/v0.4-orm-kafka.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("OK"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "user.created"])
     .assert()
     .success()
     .stdout(predicate::str::contains("topic:user.created"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "conversations"])
     .assert()
     .success()
@@ -118,27 +106,23 @@ fn golden_v05_prisma() {
   let fixture = workspace.join("fixtures/v0.5-prisma");
   let golden = workspace.join("fixtures/golden/v0.5-prisma.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("OK"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "users"])
     .assert()
     .success()
@@ -154,27 +138,23 @@ fn golden_v05_typeorm() {
   let fixture = workspace.join("fixtures/v0.5-typeorm");
   let golden = workspace.join("fixtures/golden/v0.5-typeorm.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("OK"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "users"])
     .assert()
     .success()
@@ -190,27 +170,23 @@ fn golden_v05_nextjs() {
   let fixture = workspace.join("fixtures/v0.5-nextjs");
   let golden = workspace.join("fixtures/golden/v0.5-nextjs.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("OK"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "GET /api/users"])
     .assert()
     .success()
@@ -226,27 +202,23 @@ fn golden_v05_rabbitmq() {
   let fixture = workspace.join("fixtures/v0.5-rabbitmq");
   let golden = workspace.join("fixtures/golden/v0.5-rabbitmq.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("OK"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "email.send"])
     .assert()
     .success()
@@ -262,56 +234,48 @@ fn golden_v05_clickhouse() {
   let fixture = workspace.join("fixtures/v0.5-clickhouse");
   let golden = workspace.join("fixtures/golden/v0.5-clickhouse.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("OK"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "events"])
     .assert()
     .success()
     .stdout(predicate::str::contains("ch_table:analytics.events"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "extra"])
     .assert()
     .success()
     .stdout(predicate::str::contains("ch_table:analytics.extra"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["blast-radius", "ch_table:analytics.events"])
     .assert()
     .success()
     .stdout(predicate::str::contains("insertEvent"))
     .stdout(predicate::str::contains("listViaMember"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["blast-radius", "ch_table:analytics.extra"])
     .assert()
     .success()
     .stdout(predicate::str::contains("ch_table:analytics.extra"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "users"])
     .assert()
     .success()
@@ -327,34 +291,29 @@ fn golden_v05_fastify() {
   let fixture = workspace.join("fixtures/v0.5-fastify");
   let golden = workspace.join("fixtures/golden/v0.5-fastify.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("OK"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["find", "GET /api/users"])
     .assert()
     .success()
     .stdout(predicate::str::contains("route:GET /api/users"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["route-to-data", "GET /api/users"])
     .assert()
     .success()
@@ -370,42 +329,36 @@ fn golden_v06_mongo() {
   let fixture = workspace.join("fixtures/v0.6-mongo");
   let golden = workspace.join("fixtures/golden/v0.6-mongo.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("OK"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["blast-radius", "collection:orders"])
     .assert()
     .success()
     .stdout(predicate::str::contains("createOrder"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["blast-radius", "collection:users"])
     .assert()
     .success()
     .stdout(predicate::str::contains("listUsers"))
     .stdout(predicate::str::contains("findUserNative"));
 
-  let coverage = cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  let coverage = ctxspan_cmd(&work)
     .arg("coverage")
     .output()
     .expect("coverage");
@@ -441,42 +394,36 @@ fn golden_v06_apollo() {
   let fixture = workspace.join("fixtures/v0.6-apollo");
   let golden = workspace.join("fixtures/golden/v0.6-apollo.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
     .stdout(predicate::str::contains("OK"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["callees", "component:src/UsersPage.tsx#UsersPage"])
     .assert()
     .success()
     .stdout(predicate::str::contains("gql:Query.users"));
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["route-to-data", "gql:Query.users"])
     .assert()
     .success()
     .stdout(predicate::str::contains("UsersPage"))
     .stdout(predicate::str::contains("gql:Query.users"));
 
-  let find_missing = cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  let find_missing = ctxspan_cmd(&work)
     .args(["find", "gql:Query.missing"])
     .output()
     .expect("find gql:Query.missing");
@@ -497,8 +444,7 @@ fn golden_v06_apollo() {
     "MissingDocument must not seed gql:Query.missing: {find_json}"
   );
 
-  let callees_missing = cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  let callees_missing = ctxspan_cmd(&work)
     .args(["callees", "component:src/MissingPage.tsx#MissingPage"])
     .output()
     .expect("callees MissingPage");

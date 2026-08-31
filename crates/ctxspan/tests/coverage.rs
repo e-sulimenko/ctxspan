@@ -4,25 +4,22 @@ mod common;
 use assert_cmd::cargo::cargo_bin_cmd;
 use serde_json::Value;
 
-use common::{cleanup_work_dir, isolated_work_dir, repo_root};
+use common::{cleanup_work_dir, ctxspan_cmd, isolated_work_dir, repo_root};
 
 fn init_and_index(work: &std::path::Path, fixture: &std::path::Path) {
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(work)
+  ctxspan_cmd(work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(work)
+  ctxspan_cmd(work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 }
 
 fn coverage_json(work: &std::path::Path) -> Value {
-  let output = cargo_bin_cmd!("ctxspan")
-    .current_dir(work)
+  let output = ctxspan_cmd(work)
     .arg("coverage")
     .output()
     .expect("run ctxspan coverage");

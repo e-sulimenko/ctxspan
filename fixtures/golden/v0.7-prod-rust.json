@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "layer": "rust",
+  "repo": "realworld-axum-sqlx",
+  "origin": "launchbadge/realworld-axum-sqlx",
+  "sha": "f1b25654773228297e35c292f357d33b7121a101",
+  "edge_kind": "CALLS",
+  "precision": 0.95,
+  "tp": [
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::article_by_id",
+      "dst": "fn:realworld-axum-sqlx::http::articles::ArticleFromQuery.into_article",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::comments::add_comment",
+      "dst": "fn:realworld-axum-sqlx::http::articles::comments::CommentFromQuery.into_comment",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::create_article",
+      "dst": "fn:realworld-axum-sqlx::http::articles::ArticleFromQuery.into_article",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::create_article",
+      "dst": "fn:realworld-axum-sqlx::http::articles::slugify",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::create_article",
+      "dst": "fn:realworld-axum-sqlx::http::error::Error.unprocessable_entity",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::create_article",
+      "dst": "fn:realworld-axum-sqlx::http::error::Result.on_constraint",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::favorite_article",
+      "dst": "fn:realworld-axum-sqlx::http::articles::article_by_id",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::get_article",
+      "dst": "fn:realworld-axum-sqlx::http::articles::ArticleFromQuery.into_article",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::unfavorite_article",
+      "dst": "fn:realworld-axum-sqlx::http::articles::article_by_id",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::update_article",
+      "dst": "fn:realworld-axum-sqlx::http::articles::ArticleFromQuery.into_article",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::update_article",
+      "dst": "fn:realworld-axum-sqlx::http::error::Error.unprocessable_entity",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::articles::update_article",
+      "dst": "fn:realworld-axum-sqlx::http::error::Result.on_constraint",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::error::Error.into_response",
+      "dst": "fn:realworld-axum-sqlx::http::error::Error.status_code",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::extractor::MaybeAuthUser.from_request",
+      "dst": "fn:realworld-axum-sqlx::http::extractor::AuthUser.from_authorization",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::profiles::follow_user",
+      "dst": "fn:realworld-axum-sqlx::http::error::Result.on_constraint",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::serve",
+      "dst": "fn:realworld-axum-sqlx::http::api_router",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::users::create_user",
+      "dst": "fn:realworld-axum-sqlx::http::error::Error.unprocessable_entity",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::users::create_user",
+      "dst": "fn:realworld-axum-sqlx::http::error::Result.on_constraint",
+      "kind": "CALLS"
+    },
+    {
+      "src": "fn:realworld-axum-sqlx::http::users::create_user",
+      "dst": "fn:realworld-axum-sqlx::http::extractor::AuthUser.to_jwt",
+      "kind": "CALLS"
+    }
+  ],
+  "fp": [
+    {
+      "src": "fn:realworld-axum-sqlx::http::error::Error.into_response",
+      "dst": "fn:realworld-axum-sqlx::http::error::Error.into_response",
+      "kind": "CALLS"
+    }
+  ],
+  "fn": [
+    {
+      "note": "sqlx::query! macros skipped",
+      "src": null,
+      "dst": null
+    }
+  ]
+}

@@ -51,7 +51,7 @@ fn index_pg_query_writes_column() {
     "export async function createUser(pool) { await pool.query('INSERT INTO users (user_id) VALUES ($1)'); }",
   );
 
-  Config::init_at(&root, true).unwrap();
+  Config::template().write(&default_config_path(&root)).unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();
@@ -90,7 +90,7 @@ fn query(_: &str) {}
 fn main() {}"#,
   );
 
-  Config::init_at(&root, true).unwrap();
+  Config::template().write(&default_config_path(&root)).unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();
@@ -104,6 +104,49 @@ fn main() {}"#,
   assert!(writes
     .iter()
     .any(|(edge, _)| { edge.dst == "column:public.users.user_id" }));
+
+  let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn index_rust_prepare_typed_impl_reads_column() {
+  let root = temp_repo();
+  write(
+    &root.join("Cargo.toml"),
+    "[package]\nname = \"catalog\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+  );
+  write(
+    &root.join("migrations/001_peers.sql"),
+    "CREATE TABLE public.peers (id INTEGER, name TEXT);",
+  );
+  write(
+    &root.join("src/lib.rs"),
+    r#"
+pub struct Catalog { pg: i32 }
+impl Catalog {
+    pub async fn get_peer_id_i32(&self) {
+        self.pg.prepare_typed("SELECT id FROM public.peers WHERE name = $1", &[]);
+    }
+}
+"#,
+  );
+
+  Config::template().write(&default_config_path(&root)).unwrap();
+  let config_path = default_config_path(&root);
+  let config = Config::load(&config_path).unwrap();
+  let repo_root = config.repo_root(&config_path).unwrap();
+  let graph_path = config.graph_db_path(&config_path);
+
+  let plan = indexer::plan(&repo_root, &config.ignore).unwrap();
+  indexer::run(&plan, EXTRACTORS, &graph_path, IndexOptions::default()).unwrap();
+
+  let store = GraphStore::open(&graph_path).unwrap();
+  let reads = store
+    .edges_out("fn:catalog::Catalog.get_peer_id_i32", "READS")
+    .unwrap();
+  assert!(reads
+    .iter()
+    .any(|(edge, _)| edge.dst == "column:public.peers.id"));
 
   let _ = fs::remove_dir_all(&root);
 }

@@ -1,6 +1,7 @@
 mod ids;
 mod parse;
 mod query;
+mod rust_parse;
 mod schema;
 
 use std::collections::HashSet;
@@ -13,6 +14,7 @@ use tree_sitter::Node as TsNode;
 use crate::ids::{column_id, mv_id, parse_qualified, table_id};
 use crate::parse::{is_sql_file, is_ts_file, parse_source};
 use crate::query::{parse_ch_query, READS, WRITES};
+use crate::rust_parse::{is_rust_file, parse_rust_source};
 use crate::schema::parse_ch_sql;
 
 pub const CONFIDENCE_READS: f32 = 0.80;
@@ -40,6 +42,13 @@ impl Extractor for ClickHouseExtractor {
       .map(|n| n.id.clone())
       .collect();
 
+    let seed_fns: Vec<Node> = ctx
+      .seed_nodes
+      .iter()
+      .filter(|n| n.kind == "fn")
+      .cloned()
+      .collect();
+
     let mut parsed_ts = Vec::new();
     let mut nodes = Vec::new();
     let mut edges = Vec::new();
@@ -58,6 +67,20 @@ impl Extractor for ClickHouseExtractor {
           fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
         let tree = parse_source(&source, &file_path)?;
         parsed_ts.push((file_path, source, tree));
+        continue;
+      }
+      if is_rust_file(relative) {
+        let source =
+          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
+        let tree = parse_rust_source(&source)?;
+        collect_rust_ch(
+          tree.root_node(),
+          &source,
+          &file_path,
+          &seed_fns,
+          &mut nodes,
+          &mut edges,
+        );
       }
     }
 
@@ -441,6 +464,202 @@ fn emit_access(
   push_edge(edges, caller, target_id, kind, confidence);
 }
 
+const RUST_CH_METHODS: &[&str] = &["query", "execute", "insert", "command", "exec"];
+
+fn collect_rust_ch(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  seed_fns: &[Node],
+  nodes: &mut Vec<Node>,
+  edges: &mut Vec<Edge>,
+) {
+  if !file_looks_like_clickhouse_rs(source) {
+    return;
+  }
+  walk_rust_ch(node, source, file_path, seed_fns, nodes, edges);
+}
+
+fn file_looks_like_clickhouse_rs(source: &str) -> bool {
+  let upper = source.to_uppercase();
+  source.contains("clickhouse::")
+    || source.contains("use clickhouse")
+    || upper.contains("MERGETREE")
+}
+
+fn walk_rust_ch(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  seed_fns: &[Node],
+  nodes: &mut Vec<Node>,
+  edges: &mut Vec<Edge>,
+) {
+  if node.kind() == "call_expression" {
+    apply_rust_ch_call(node, source, file_path, seed_fns, nodes, edges);
+  }
+  for i in 0..node.named_child_count() {
+    walk_rust_ch(
+      node.named_child(i).unwrap(),
+      source,
+      file_path,
+      seed_fns,
+      nodes,
+      edges,
+    );
+  }
+}
+
+fn apply_rust_ch_call(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  seed_fns: &[Node],
+  nodes: &mut Vec<Node>,
+  edges: &mut Vec<Edge>,
+) {
+  let Some(function) = node.child_by_field_name("function") else {
+    return;
+  };
+  if !is_rust_ch_callee(function, source) {
+    return;
+  }
+  let Some(args) = node.child_by_field_name("arguments") else {
+    return;
+  };
+  let mut sql = None;
+  for i in 0..args.named_child_count() {
+    let arg = args.named_child(i).unwrap();
+    if let Some(text) = rust_string_literal_text(arg, source) {
+      sql = Some(text);
+      break;
+    }
+  }
+  let Some(sql) = sql else {
+    return;
+  };
+  let accesses = parse_ch_query(&sql);
+  if accesses.is_empty() {
+    emit_sql(&sql, file_path, nodes, edges);
+    return;
+  }
+  let Some(caller) = enclosing_rust_fn_id(node, source, file_path, seed_fns) else {
+    emit_sql(&sql, file_path, nodes, edges);
+    return;
+  };
+  for access in accesses {
+    emit_access(
+      access.kind,
+      &access.target_id,
+      &caller,
+      file_path,
+      nodes,
+      edges,
+    );
+  }
+}
+
+fn is_rust_ch_callee(node: TsNode, source: &str) -> bool {
+  let name = match node.kind() {
+    "identifier" => node_text(node, source),
+    "field_expression" => node
+      .child_by_field_name("field")
+      .map(|n| node_text(n, source))
+      .unwrap_or_default(),
+    _ => return false,
+  };
+  RUST_CH_METHODS.contains(&name.as_str())
+}
+
+fn rust_string_literal_text(node: TsNode, source: &str) -> Option<String> {
+  match node.kind() {
+    "string_literal" => Some(unquote_rust(&node_text(node, source))),
+    "raw_string_literal" => {
+      let text = node_text(node, source);
+      if let Some(rest) = text.strip_prefix('r') {
+        let hashes = rest.chars().take_while(|c| *c == '#').count();
+        let start = 1 + hashes;
+        let end = text.len().saturating_sub(hashes);
+        if end > start {
+          return Some(text[start..end].to_owned());
+        }
+      }
+      None
+    }
+    _ => None,
+  }
+}
+
+fn unquote_rust(s: &str) -> String {
+  let s = s.trim();
+  if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
+    return s[1..s.len() - 1].to_owned();
+  }
+  s.to_owned()
+}
+
+fn enclosing_rust_fn_id(
+  mut node: TsNode,
+  source: &str,
+  file_path: &str,
+  seed_fns: &[Node],
+) -> Option<String> {
+  while let Some(parent) = node.parent() {
+    node = parent;
+    if node.kind() != "function_item" {
+      continue;
+    }
+    let name = node
+      .child_by_field_name("name")
+      .map(|n| node_text(n, source))?;
+    return resolve_rust_fn(seed_fns, file_path, &name);
+  }
+  None
+}
+
+fn resolve_rust_fn(seed_fns: &[Node], file_path: &str, name: &str) -> Option<String> {
+  let in_file: Vec<&Node> = seed_fns
+    .iter()
+    .filter(|n| n.path.as_deref() == Some(file_path) && rust_fn_matches(n, name))
+    .collect();
+  if in_file.len() == 1 {
+    return Some(in_file[0].id.clone());
+  }
+  let matches: Vec<&Node> = seed_fns
+    .iter()
+    .filter(|n| rust_fn_matches(n, name))
+    .collect();
+  if matches.len() == 1 {
+    Some(matches[0].id.clone())
+  } else {
+    None
+  }
+}
+
+fn rust_fn_matches(node: &Node, short_name: &str) -> bool {
+  let Some(full) = rust_fn_name(node) else {
+    return false;
+  };
+  if full == short_name {
+    return true;
+  }
+  full
+    .rsplit_once('.')
+    .map(|(_, n)| n == short_name)
+    .unwrap_or(false)
+}
+
+fn rust_fn_name(node: &Node) -> Option<String> {
+  if let Some(name) = node.name.clone() {
+    return Some(name);
+  }
+  let id = node.id.strip_prefix("fn:")?;
+  if let Some((_, name)) = id.rsplit_once('#') {
+    return Some(name.to_owned());
+  }
+  id.rsplit("::").next().map(str::to_owned)
+}
+
 fn enclosing_fn_id(
   mut node: TsNode,
   source: &str,
@@ -698,5 +917,50 @@ mod tests {
     assert!(result.edges.iter().any(|e| {
       e.kind == "WRITES" && e.src == "fn:src/write.ts#write" && e.dst == "ch_table:analytics.events"
     }));
+  }
+
+  #[test]
+  fn rust_clickhouse_client_query_reads_table() {
+    let result = extract_with_seed(
+      &[(
+        "src/main.rs",
+        r#"
+use clickhouse::Client;
+async fn list_events(client: Client) {
+    client.query("SELECT user_id FROM analytics.events").fetch_all().await;
+}
+async fn migrate(client: Client) {
+    client.query("CREATE TABLE analytics.extra (id UInt64) ENGINE = MergeTree ORDER BY id").execute().await;
+}
+"#,
+      )],
+      &["fn:demo::list_events", "fn:demo::migrate"],
+    );
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "READS"
+        && e.src == "fn:demo::list_events"
+        && e.dst == "ch_table:analytics.events"
+    }));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "ch_table:analytics.extra"));
+  }
+
+  #[test]
+  fn rust_postgres_query_is_not_clickhouse() {
+    let result = extract_with_seed(
+      &[(
+        "src/lib.rs",
+        r#"
+async fn get_peer(pg: Client) {
+    pg.query("SELECT id FROM public.peers WHERE name = $1", &[]).await;
+}
+"#,
+      )],
+      &["fn:demo::get_peer"],
+    );
+    assert!(!result.nodes.iter().any(|n| n.id.starts_with("ch_table:")));
+    assert!(result.edges.is_empty());
   }
 }

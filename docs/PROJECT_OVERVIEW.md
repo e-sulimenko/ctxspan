@@ -2,7 +2,7 @@
 
 > Полное описание проекта для людей, которые не знакомы с деталями разработки, но должны понять: что это, зачем нужно, какие преимущества даёт и как будет работать.
 >
-> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.1–v0.6 закрыты ([v0.6](V0.6.md) #1–#8).
+> **Рабочее имя продукта:** ctxspan. **Репозиторий на GitHub:** graph-ai. **Статус:** v0.8 закрыта — live крупные стеки ([V0.8.md](V0.8.md)). v0.7 закрыта — **готово к продакшену**.
 
 ---
 
@@ -1089,7 +1089,8 @@ topic:user.created
 > **v0.4** ✅: Sequelize, kafkajs, MCP multi-root, incoming `route_to_data`.  
 > **v0.4.1** ✅: unique `KafkaTopics.x`, `@InjectModel`.  
 > **v0.5** ✅: Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Fastify; OpenAPI spike без crate ([V0.5.md](V0.5.md)).  
-> **v0.6** (текущая): P0 свежесть serve / coverage / замер / route path; P1 ClickHouse / Mongo / Apollo codegen ([V0.6.md](V0.6.md)). Не embeddings / HTTP MCP.
+> **v0.8** закрыта 2026-08-31: live крупные стеки ([V0.8.md](V0.8.md)). **v0.7** закрыта 2026-08-31: готово к продакшену. Не embeddings / HTTP MCP.  
+> **v0.6** ✅: P0 свежесть serve / coverage / замер / route path; P1 ClickHouse / Mongo / Apollo codegen ([V0.6.md](V0.6.md)).
 
 ### Языки, фреймворки и данные по версиям
 

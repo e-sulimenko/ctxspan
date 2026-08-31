@@ -179,15 +179,28 @@ fn extract_rust_query_sql(node: TsNode, source: &str) -> Option<String> {
   None
 }
 
+const RUST_SQL_METHODS: &[&str] = &[
+  "query",
+  "query_one",
+  "query_opt",
+  "query_raw",
+  "execute",
+  "execute_raw",
+  "prepare",
+  "prepare_typed",
+  "batch_execute",
+];
+
 fn is_rust_query_callee(node: TsNode, source: &str) -> bool {
-  match node.kind() {
-    "identifier" => node_text(node, source) == "query",
+  let name = match node.kind() {
+    "identifier" => node_text(node, source),
     "field_expression" => node
       .child_by_field_name("field")
-      .map(|n| node_text(n, source) == "query")
-      .unwrap_or(false),
-    _ => false,
-  }
+      .map(|n| node_text(n, source))
+      .unwrap_or_default(),
+    _ => return false,
+  };
+  RUST_SQL_METHODS.contains(&name.as_str())
 }
 
 fn rust_string_literal_text(node: TsNode, source: &str) -> Option<String> {
@@ -229,20 +242,35 @@ fn enclosing_rust_fn_id(
 }
 
 fn resolve_rust_fn(seed_fns: &[Node], file_path: &str, name: &str) -> Option<String> {
-  for node in seed_fns {
-    if node.path.as_deref() == Some(file_path) && rust_fn_name(node).as_deref() == Some(name) {
-      return Some(node.id.clone());
-    }
+  let in_file: Vec<&Node> = seed_fns
+    .iter()
+    .filter(|n| n.path.as_deref() == Some(file_path) && rust_fn_matches(n, name))
+    .collect();
+  if in_file.len() == 1 {
+    return Some(in_file[0].id.clone());
   }
   let matches: Vec<&Node> = seed_fns
     .iter()
-    .filter(|n| rust_fn_name(n).as_deref() == Some(name))
+    .filter(|n| rust_fn_matches(n, name))
     .collect();
   if matches.len() == 1 {
     Some(matches[0].id.clone())
   } else {
     None
   }
+}
+
+fn rust_fn_matches(node: &Node, short_name: &str) -> bool {
+  let Some(full) = rust_fn_name(node) else {
+    return false;
+  };
+  if full == short_name {
+    return true;
+  }
+  full
+    .rsplit_once('.')
+    .map(|(_, n)| n == short_name)
+    .unwrap_or(false)
 }
 
 fn rust_fn_name(node: &Node) -> Option<String> {
@@ -507,6 +535,52 @@ fn query(_: &str) {}"#,
       e.kind == "WRITES"
         && e.src == "fn:data_slice::create_user"
         && e.dst == "column:public.users.user_id"
+    }));
+  }
+
+  #[test]
+  fn rust_prepare_typed_impl_method_reads_column() {
+    let seed = vec![
+      Node {
+        id: "fn:catalog::Catalog.get_peer_id_i32".to_owned(),
+        kind: "fn".to_owned(),
+        name: Some("Catalog.get_peer_id_i32".to_owned()),
+        path: Some("src/lib.rs".to_owned()),
+      },
+      Node {
+        id: "column:public.peers.id".to_owned(),
+        kind: "column".to_owned(),
+        name: None,
+        path: None,
+      },
+      Node {
+        id: "table:public.peers".to_owned(),
+        kind: "table".to_owned(),
+        name: None,
+        path: None,
+      },
+    ];
+    let result = extract_with_seed(
+      &[(
+        "src/lib.rs",
+        r#"
+struct Catalog { pg: Client }
+impl Catalog {
+    pub async fn get_peer_id_i32(&self, peer_name: &str) {
+        let stmt = self.pg.prepare_typed(
+            "SELECT id FROM public.peers WHERE name = $1",
+            &[],
+        );
+    }
+}
+"#,
+      )],
+      &seed,
+    );
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "READS"
+        && e.src == "fn:catalog::Catalog.get_peer_id_i32"
+        && e.dst == "column:public.peers.id"
     }));
   }
 }

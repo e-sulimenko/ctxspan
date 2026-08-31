@@ -1,10 +1,10 @@
 # ctxspan
 
-> **Repo:** `graph-ai` · **Product:** ctxspan (working name) · **v0.3:** full-stack graph (Express, NestJS, GraphQL, React, UI → API) on top of v0.2
+> **Repo:** `graph-ai` · **Product:** ctxspan (working name) · **v0.7:** production-ready CLI + MCP stdio on 9 live OSS layers
 
 Code and system knowledge graph for AI agents. Index a repository, query callers/callees and impact (`blast_radius`), follow HTTP/GraphQL routes to data (`route_to_data`), expose the graph via MCP in Cursor.
 
-Scope and release criteria: [docs/V0.3.md](docs/V0.3.md) (v0.2: [docs/V0.2.md](docs/V0.2.md); v0.1: [docs/V0.1.md](docs/V0.1.md)).
+Scope: [docs/V0.7.md](docs/V0.7.md) (closed: [docs/V0.6.md](docs/V0.6.md) … [docs/V0.1.md](docs/V0.1.md)).
 
 ## Requirements
 
@@ -37,7 +37,7 @@ ctxspan route-to-data "POST /api/users"
 ctxspan env-usage JWT_SECRET
 ```
 
-`.ctxspan/` holds config and `graph.db`. Add `.ctxspan/` to your project's `.gitignore` (or let `ctxspan init` remind you).
+`.ctxspan/` holds `graph.db` (created by `init`; yaml lives in `~/.ctxspan/ctxspan.yaml`). `init` appends `.ctxspan/` to `.gitignore`.
 
 Full rebuild: `ctxspan index --force`.
 
@@ -75,34 +75,30 @@ cargo run -p ctxspan -- --config fixtures/fullstack-slice/.ctxspan/ctxspan.yaml 
 
 ## MCP in Cursor
 
-After `ctxspan init` and `ctxspan index`, add to Cursor MCP settings (`mcp.json`). Use **absolute** paths for the binary and config (Cursor may ignore `cwd`):
+After `ctxspan init` and `ctxspan index` in the repo, add to Cursor MCP settings (`mcp.json`). No `--config`. If Cursor uses another cwd, set `"cwd": "${workspaceFolder}"`.
 
 ```json
 {
   "mcpServers": {
     "ctxspan": {
       "command": "/absolute/path/to/ctxspan",
-      "args": [
-        "serve",
-        "--config",
-        "/absolute/path/to/repo/.ctxspan/ctxspan.yaml"
-      ]
+      "args": ["serve"],
+      "cwd": "${workspaceFolder}"
     }
   }
 }
 ```
 
-- Run `ctxspan index` before `serve`. After re-indexing or adding tools, reload MCP. If the tool list is stale, fully quit Cursor (**Cmd+Q**) and reopen.
-- Tools (9): `find`, `callers`, `callees`, `references`, `neighbors`, `blast_radius`, `env_usage`, `route_to_data`, `stats` (JSON, same as CLI).
-- `route_to_data` accepts Express/NestJS `route:METHOD path`, Axum routes, or `gql:Query.name` / `gql:Mutation.name`.
-- Edges include `confidence` and `provenance.extractor`. `blast_radius` also returns `advisory` and `partial` when truncated.
-- More detail: [docs/CONFIG.md](docs/CONFIG.md) (MCP section).
+- Run `ctxspan index` before `serve`. After re-indexing, MCP reloads petgraph without Restart. A **new binary** still needs process restart (**Cmd+Q**).
+- Tools (10): `find`, `callers`, `callees`, `references`, `neighbors`, `blast_radius`, `env_usage`, `route_to_data`, `coverage`, `stats`.
+- `blast_radius` is **advisory only** — it never reports that a change is safe.
+- More detail: [docs/CONFIG.md](docs/CONFIG.md).
 
 ## CLI commands
 
 | Command | Purpose |
 |---------|---------|
-| `init [PATH]` | Create `.ctxspan/ctxspan.yaml` |
+| `init [PATH]` | Create repo `.ctxspan/` and `~/.ctxspan/ctxspan.yaml` if missing |
 | `index [PATH]` | Scan repo and build graph (`--force` = full rebuild) |
 | `find NAME` | Find symbol by name |
 | `callers NAME` | Who calls this function |
@@ -116,7 +112,11 @@ After `ctxspan init` and `ctxspan index`, add to Cursor MCP settings (`mcp.json`
 | `serve` | MCP server (stdio) |
 | `check FILE.json` | Compare graph to golden JSON |
 
-Global flag: `--config path/to/ctxspan.yaml` (default: `.ctxspan/ctxspan.yaml`).
+Global flag: `--config path/to/ctxspan.yaml` (CLI / fixtures / tests). Default: walk-up to repo `.ctxspan/` + home yaml. Not used in mcp.json.
+
+## Claimed stack (v0.7)
+
+Nine layers on live public OSS (not a complete graph of every table/route): Rust/Axum, NestJS, Express, Postgres (TypeORM READS/WRITES), React, GraphQL RESOLVES, Apollo `useQuery`/`useMutation`, Mongo/mongoose, ClickHouse. Skip: ident / `${}` paths, anonymous Express handlers, `blast_radius` never says “safe”.
 
 ## Extractors
 
@@ -160,7 +160,8 @@ See [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).
 | [AGENTS.md](AGENTS.md) | Entry point for AI agents |
 | [docs/STATUS.md](docs/STATUS.md) | Current status and roadmap |
 | [docs/CONFIG.md](docs/CONFIG.md) | `ctxspan.yaml` and MCP setup |
-| [docs/V0.3.md](docs/V0.3.md) | v0.3 scope and done criteria |
+| [docs/V0.7.md](docs/V0.7.md) | Production contract (9 live layers) |
+| [docs/V0.6.md](docs/V0.6.md) | Closed v0.6 |
 | [docs/V0.2.md](docs/V0.2.md) | Closed v0.2 system graph |
 | [docs/V0.1.md](docs/V0.1.md) | Closed v0.1 baseline |
 | [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | Vision, architecture, full roadmap |

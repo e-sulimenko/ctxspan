@@ -6,7 +6,7 @@ use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::fn_id;
-use crate::parse::{is_ts_file, parse_source};
+use crate::parse::{is_graphql_file, is_ts_file, parse_source};
 
 pub const CONFIDENCE: f32 = 0.70;
 pub const CONFIDENCE_PROPAGATED: f32 = 0.65;
@@ -26,6 +26,7 @@ const GQL_HOOKS: &[&str] = &[
   "useSubscription",
   "useLazyQuery",
   "useSuspenseQuery",
+  "graphql",
 ];
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -45,15 +46,22 @@ impl Extractor for HttpClientExtractor {
     let seed_ids: HashSet<String> = ctx.seed_nodes.iter().map(|n| n.id.clone()).collect();
     let routes = RouteIndex::from_seed(&ctx.seed_nodes);
 
+    let mut graphql_ops: HashMap<String, Option<String>> = HashMap::new();
     let mut parsed = Vec::new();
     for relative in &ctx.files {
+      let absolute = repo_root.join(relative);
+      let file_path = relative.to_string_lossy().replace('\\', "/");
+      if is_graphql_file(relative) {
+        let source =
+          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
+        graphql_ops.insert(file_path, parse_gql_op_id(&source));
+        continue;
+      }
       if !is_ts_file(relative) {
         continue;
       }
-      let absolute = repo_root.join(relative);
       let source =
         fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
-      let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
       parsed.push((file_path, source, tree));
     }
@@ -61,6 +69,13 @@ impl Extractor for HttpClientExtractor {
     let mut documents = DocumentSymbols::default();
     for (file_path, source, tree) in &parsed {
       collect_document_symbols(tree.root_node(), source, file_path, &mut documents);
+      collect_graphql_file_bindings(
+        tree.root_node(),
+        source,
+        file_path,
+        &graphql_ops,
+        &mut documents,
+      );
     }
 
     let nodes = seed_gql_from_documents(&documents, &seed_ids);
@@ -107,7 +122,7 @@ impl Extractor for HttpClientExtractor {
   }
 }
 
-/// Unique `export const NameDocument = gql`…`` across indexed files.
+/// Unique `export const Name = gql`…`` across indexed files (`*Document` or other unique name).
 /// Two different templates for the same name stay unresolved — no fake `gql:`.
 #[derive(Debug, Default)]
 struct DocumentSymbols {
@@ -357,10 +372,11 @@ fn parse_gql_call(
   let function = node.child_by_field_name("function")?;
   let name = callee_identifier(function, source)?;
   if GQL_TAGS.contains(&name.as_str()) {
-    let lit = gql_template_from_call(node, source)?;
-    return parse_gql_op_id(&lit);
+    if let Some(lit) = gql_template_from_call(node, source) {
+      return parse_gql_op_id(&lit);
+    }
   }
-  if GQL_HOOKS.contains(&name.as_str()) {
+  if GQL_HOOKS.contains(&name.as_str()) || name == "graphql" {
     let first = node.child_by_field_name("arguments")?.named_child(0)?;
     return gql_from_arg(first, source, file_root, documents);
   }
@@ -517,11 +533,9 @@ fn collect_document_symbols(
     if let Some(binding) = node.child_by_field_name("name") {
       if binding.kind() == "identifier" {
         let name = node_text(binding, source);
-        if name.ends_with("Document") {
-          if let Some(value) = node.child_by_field_name("value") {
-            if let Some(op) = gql_from_value(value, source) {
-              symbols.insert(name, op, file_path.to_owned());
-            }
+        if let Some(value) = node.child_by_field_name("value") {
+          if let Some(op) = gql_from_value(value, source) {
+            symbols.insert(name, op, file_path.to_owned());
           }
         }
       }
@@ -530,6 +544,154 @@ fn collect_document_symbols(
   for i in 0..node.named_child_count() {
     collect_document_symbols(node.named_child(i).unwrap(), source, file_path, symbols);
   }
+}
+
+fn collect_graphql_file_bindings(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  graphql_ops: &HashMap<String, Option<String>>,
+  symbols: &mut DocumentSymbols,
+) {
+  match node.kind() {
+    "import_statement" | "export_statement" => {
+      bind_graphql_module(node, source, file_path, graphql_ops, symbols);
+    }
+    _ => {}
+  }
+  for i in 0..node.named_child_count() {
+    collect_graphql_file_bindings(
+      node.named_child(i).unwrap(),
+      source,
+      file_path,
+      graphql_ops,
+      symbols,
+    );
+  }
+}
+
+fn bind_graphql_module(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  graphql_ops: &HashMap<String, Option<String>>,
+  symbols: &mut DocumentSymbols,
+) {
+  let Some(source_node) = node.child_by_field_name("source") else {
+    return;
+  };
+  let Some(spec) = string_literal_text(source_node, source) else {
+    return;
+  };
+  if !(spec.ends_with(".graphql") || spec.ends_with(".gql")) {
+    return;
+  }
+  let Some(resolved) = resolve_relative(file_path, &spec) else {
+    return;
+  };
+  let Some(Some(op)) = graphql_ops.get(&resolved) else {
+    return;
+  };
+  for name in graphql_binding_names_entry(node, source) {
+    symbols.insert(name, op.clone(), resolved.clone());
+  }
+}
+
+fn graphql_binding_names(node: TsNode, source: &str, names: &mut Vec<String>) {
+  if node.kind() == "import_statement" {
+    for i in 0..node.named_child_count() {
+      let child = node.named_child(i).unwrap();
+      if child.kind() == "string" {
+        continue;
+      }
+      collect_import_binding_names(child, source, names);
+    }
+    return;
+  }
+  walk_export_specifiers(node, source, names);
+}
+
+fn graphql_binding_names_entry(node: TsNode, source: &str) -> Vec<String> {
+  let mut names = Vec::new();
+  graphql_binding_names(node, source, &mut names);
+  names
+}
+
+fn collect_import_binding_names(node: TsNode, source: &str, names: &mut Vec<String>) {
+  match node.kind() {
+    "identifier" => {
+      let text = node_text(node, source);
+      if !text.is_empty() {
+        names.push(text);
+      }
+    }
+    "import_clause" | "named_imports" | "namespace_import" => {
+      for i in 0..node.named_child_count() {
+        collect_import_binding_names(node.named_child(i).unwrap(), source, names);
+      }
+    }
+    "import_specifier" => {
+      let name_node = node
+        .child_by_field_name("alias")
+        .or_else(|| node.child_by_field_name("name"))
+        .or_else(|| node.named_child(0));
+      if let Some(n) = name_node {
+        if n.kind() == "identifier" {
+          let text = node_text(n, source);
+          if !text.is_empty() && text != "default" {
+            names.push(text);
+          }
+        }
+      }
+    }
+    _ => {
+      for i in 0..node.named_child_count() {
+        collect_import_binding_names(node.named_child(i).unwrap(), source, names);
+      }
+    }
+  }
+}
+
+fn walk_export_specifiers(node: TsNode, source: &str, names: &mut Vec<String>) {
+  if node.kind() == "export_specifier" {
+    let alias = node.child_by_field_name("alias");
+    let name = node.child_by_field_name("name");
+    if let Some(alias) = alias {
+      let text = node_text(alias, source);
+      if !text.is_empty() {
+        names.push(text);
+      }
+      return;
+    }
+    if let Some(name) = name {
+      let text = node_text(name, source);
+      if !text.is_empty() && text != "default" {
+        names.push(text);
+      }
+    }
+    return;
+  }
+  for i in 0..node.named_child_count() {
+    walk_export_specifiers(node.named_child(i).unwrap(), source, names);
+  }
+}
+
+fn resolve_relative(from_file: &str, spec: &str) -> Option<String> {
+  if !spec.starts_with('.') {
+    return None;
+  }
+  let parent = from_file.rsplit_once('/').map(|(p, _)| p).unwrap_or("");
+  let mut parts: Vec<&str> = parent.split('/').filter(|s| !s.is_empty()).collect();
+  for seg in spec.split('/') {
+    match seg {
+      "." => {}
+      ".." => {
+        parts.pop();
+      }
+      s => parts.push(s),
+    }
+  }
+  Some(parts.join("/"))
 }
 
 fn is_export_const(declarator: TsNode) -> bool {
@@ -1259,6 +1421,48 @@ export function UserBadge() {
   }
 
   #[test]
+  fn export_const_gql_without_document_suffix() {
+    let seed = vec![
+      seed_node(
+        "fn:src/login.tsx#Login",
+        "fn",
+        "Login",
+        "src/login.tsx",
+      ),
+      seed_node(
+        "component:src/login.tsx#Login",
+        "component",
+        "Login",
+        "src/login.tsx",
+      ),
+    ];
+    let result = extract_with_seed(
+      &[(
+        "src/login.tsx",
+        r#"
+import { gql, useMutation } from '@apollo/client';
+export const LOGIN_USER = gql`
+  mutation Login($email: String!) {
+    login(email: $email) { id }
+  }
+`;
+export function Login() {
+  useMutation(LOGIN_USER);
+  return <span/>;
+}
+"#,
+      )],
+      &seed,
+    );
+    assert!(result.nodes.iter().any(|n| n.id == "gql:Mutation.login"));
+    assert!(calls(
+      &result,
+      "component:src/login.tsx#Login",
+      "gql:Mutation.login"
+    ));
+  }
+
+  #[test]
   fn gql_inline_tagged_template() {
     let seed = vec![
       fn_register(),
@@ -1280,6 +1484,77 @@ export function UserBadge() {
       &result,
       "fn:src/RegisterForm.ts#RegisterForm",
       "gql:Mutation.sendEmail"
+    ));
+  }
+
+  #[test]
+  fn graphql_hoc_and_graphql_file_document() {
+    let seed = vec![
+      seed_node(
+        "fn:src/ops.js#withUsers",
+        "fn",
+        "withUsers",
+        "src/ops.js",
+      ),
+      seed_node(
+        "fn:src/Counter.tsx#ServerCounter",
+        "fn",
+        "ServerCounter",
+        "src/Counter.tsx",
+      ),
+      seed_node(
+        "component:src/Counter.tsx#ServerCounter",
+        "component",
+        "ServerCounter",
+        "src/Counter.tsx",
+      ),
+      seed_node(
+        "gql:Query.users",
+        "gql",
+        "Query.users",
+        "schema.graphql",
+      ),
+      seed_node(
+        "gql:Query.serverCounter",
+        "gql",
+        "Query.serverCounter",
+        "schema.graphql",
+      ),
+    ];
+    let result = extract_with_seed(
+      &[
+        (
+          "src/graphql/UsersQuery.graphql",
+          "query Users {\n  users { id }\n}\n",
+        ),
+        (
+          "src/graphql/CounterQuery.graphql",
+          "query serverCounterQuery {\n  serverCounter { amount }\n}\n",
+        ),
+        (
+          "src/ops.js",
+          "import USERS_QUERY from './graphql/UsersQuery.graphql';\nconst withUsers = (Component) => graphql(USERS_QUERY, {})(Component);\n",
+        ),
+        (
+          "src/docs.ts",
+          "export { default as COUNTER_QUERY } from './graphql/CounterQuery.graphql';\n",
+        ),
+        (
+          "src/Counter.tsx",
+          "import { useQuery } from '@apollo/react-hooks';\nimport { COUNTER_QUERY } from './docs';\nexport function ServerCounter() {\n  useQuery(COUNTER_QUERY);\n  return null;\n}\n",
+        ),
+      ],
+      &seed,
+    );
+    assert!(calls(
+      &result,
+      "fn:src/ops.js#withUsers",
+      "gql:Query.users"
+    ));
+    assert!(calls(
+      &result,
+      "component:src/Counter.tsx#ServerCounter",
+      "gql:Query.serverCounter"
     ));
   }
 }

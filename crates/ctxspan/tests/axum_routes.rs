@@ -62,7 +62,7 @@ fn app() {
 "#,
   );
 
-  Config::init_at(&root, true).unwrap();
+  Config::template().write(&default_config_path(&root)).unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();

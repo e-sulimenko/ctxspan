@@ -4,7 +4,7 @@ mod common;
 use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 
-use common::{cleanup_work_dir, isolated_work_dir, repo_root};
+use common::{cleanup_work_dir, ctxspan_cmd, isolated_work_dir, repo_root};
 
 #[test]
 fn golden_fullstack() {
@@ -13,20 +13,17 @@ fn golden_fullstack() {
   let fixture = workspace.join("fixtures/fullstack-slice");
   let golden = workspace.join("fixtures/golden/v0.3-fullstack.json");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["check", golden.to_str().unwrap()])
     .assert()
     .success()
@@ -41,20 +38,17 @@ fn blast_radius_fullstack_column_to_ui() {
   let work = isolated_work_dir("blast-radius-fullstack");
   let fixture = workspace.join("fixtures/fullstack-slice");
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(&work)
+  ctxspan_cmd(&work)
     .args(["blast-radius", "column:public.users.user_id"])
     .assert()
     .success()

@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "layer": "nest",
+  "repo": "nestjs-boilerplate",
+  "origin": "brocoders/nestjs-boilerplate",
+  "sha": "9620f159eefe38f47747d02ab162852367c5472c",
+  "edge_kind": "HANDLES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "route:DELETE /auth/me",
+      "dst": "fn:src/auth/auth.controller.ts#AuthController.delete",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:DELETE /users/:id",
+      "dst": "fn:src/users/users.controller.ts#UsersController.remove",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /",
+      "dst": "fn:src/home/home.controller.ts#HomeController.appInfo",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /auth/me",
+      "dst": "fn:src/auth/auth.controller.ts#AuthController.me",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /files/:path",
+      "dst": "fn:src/files/infrastructure/uploader/local/files.controller.ts#FilesLocalController.download",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /users",
+      "dst": "fn:src/users/users.controller.ts#UsersController.findAll",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:GET /users/:id",
+      "dst": "fn:src/users/users.controller.ts#UsersController.findOne",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:PATCH /auth/me",
+      "dst": "fn:src/auth/auth.controller.ts#AuthController.update",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:PATCH /users/:id",
+      "dst": "fn:src/users/users.controller.ts#UsersController.update",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /auth/apple/login",
+      "dst": "fn:src/auth-apple/auth-apple.controller.ts#AuthAppleController.login",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /auth/email/confirm",
+      "dst": "fn:src/auth/auth.controller.ts#AuthController.confirmEmail",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /auth/email/confirm/new",
+      "dst": "fn:src/auth/auth.controller.ts#AuthController.confirmNewEmail",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /auth/email/login",
+      "dst": "fn:src/auth/auth.controller.ts#AuthController.login",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /auth/email/register",
+      "dst": "fn:src/auth/auth.controller.ts#AuthController.register",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /auth/facebook/login",
+      "dst": "fn:src/auth-facebook/auth-facebook.controller.ts#AuthFacebookController.login",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /auth/forgot/password",
+      "dst": "fn:src/auth/auth.controller.ts#AuthController.forgotPassword",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /auth/google/login",
+      "dst": "fn:src/auth-google/auth-google.controller.ts#AuthGoogleController.login",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /auth/logout",
+      "dst": "fn:src/auth/auth.controller.ts#AuthController.logout",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /auth/refresh",
+      "dst": "fn:src/auth/auth.controller.ts#AuthController.refresh",
+      "kind": "HANDLES"
+    },
+    {
+      "src": "route:POST /auth/reset/password",
+      "dst": "fn:src/auth/auth.controller.ts#AuthController.resetPassword",
+      "kind": "HANDLES"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    {
+      "note": "@Controller path ident / env skip",
+      "src": null,
+      "dst": null
+    }
+  ]
+}

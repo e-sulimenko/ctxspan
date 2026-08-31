@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "layer": "react",
+  "repo": "bulletproof-react",
+  "origin": "alan2207/bulletproof-react",
+  "sha": "9506629ed003a561c6627735480cce4994244bb4",
+  "edge_kind": "RENDERS",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "component:apps/nextjs-app/src/app/app/_components/dashboard-layout.tsx#DashboardLayout",
+      "dst": "component:apps/nextjs-app/src/app/app/_components/dashboard-layout.tsx#Layout",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/app/app/_components/dashboard-layout.tsx#Layout",
+      "dst": "component:apps/nextjs-app/src/app/app/_components/dashboard-layout.tsx#Logo",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/app/app/discussions/[discussionId]/page.tsx#DiscussionPage",
+      "dst": "component:apps/nextjs-app/src/app/app/discussions/[discussionId]/_components/discussion.tsx#Discussion",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/app/app/discussions/page.tsx#DiscussionsPage",
+      "dst": "component:apps/nextjs-app/src/app/app/discussions/_components/discussions.tsx#Discussions",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/app/app/layout.tsx#AppLayout",
+      "dst": "component:apps/nextjs-app/src/app/app/_components/dashboard-layout.tsx#DashboardLayout",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/app/app/page.tsx#DashboardPage",
+      "dst": "component:apps/nextjs-app/src/app/app/_components/dashboard-info.tsx#DashboardInfo",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/app/app/profile/_components/profile.tsx#Profile",
+      "dst": "component:apps/nextjs-app/src/app/app/profile/_components/profile.tsx#Entry",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/app/app/profile/page.tsx#ProfilePage",
+      "dst": "component:apps/nextjs-app/src/app/app/profile/_components/profile.tsx#Profile",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/app/app/users/page.tsx#UsersPage",
+      "dst": "component:apps/nextjs-app/src/app/app/users/_components/admin-guard.tsx#AdminGuard",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/app/app/users/page.tsx#UsersPage",
+      "dst": "component:apps/nextjs-app/src/app/app/users/_components/users.tsx#Users",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/app/auth/layout.tsx#AuthLayout",
+      "dst": "component:apps/nextjs-app/src/app/auth/_components/auth-layout.tsx#AuthLayout",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/app/public/discussions/[discussionId]/page.tsx#PublicDiscussionPage",
+      "dst": "component:apps/nextjs-app/src/app/app/discussions/[discussionId]/_components/discussion.tsx#Discussion",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/components/ui/dialog/__tests__/dialog.test.tsx#TestDialog",
+      "dst": "component:apps/nextjs-app/src/components/ui/dialog/dialog.tsx#DialogFooter",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/components/ui/dialog/__tests__/dialog.test.tsx#TestDialog",
+      "dst": "component:apps/nextjs-app/src/components/ui/dialog/dialog.tsx#DialogHeader",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/components/ui/dialog/confirmation-dialog/confirmation-dialog.tsx#ConfirmationDialog",
+      "dst": "component:apps/nextjs-app/src/components/ui/dialog/dialog.tsx#DialogFooter",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/components/ui/dialog/confirmation-dialog/confirmation-dialog.tsx#ConfirmationDialog",
+      "dst": "component:apps/nextjs-app/src/components/ui/dialog/dialog.tsx#DialogHeader",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/components/ui/dialog/dialog.stories.tsx#DemoDialog",
+      "dst": "component:apps/nextjs-app/src/components/ui/dialog/dialog.tsx#DialogFooter",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/components/ui/dialog/dialog.stories.tsx#DemoDialog",
+      "dst": "component:apps/nextjs-app/src/components/ui/dialog/dialog.tsx#DialogHeader",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/components/ui/drawer/__tests__/drawer.test.tsx#TestDrawer",
+      "dst": "component:apps/nextjs-app/src/components/ui/drawer/drawer.tsx#DrawerFooter",
+      "kind": "RENDERS"
+    },
+    {
+      "src": "component:apps/nextjs-app/src/components/ui/drawer/__tests__/drawer.test.tsx#TestDrawer",
+      "dst": "component:apps/nextjs-app/src/components/ui/drawer/drawer.tsx#DrawerHeader",
+      "kind": "RENDERS"
+    }
+  ],
+  "fp": [],
+  "fn": [
+    {
+      "note": "import { ErrorBoundary } from 'react-error-boundary' does not emit RENDERS (package skip); unique-name without a package import still binds",
+      "src": null,
+      "dst": null
+    }
+  ]
+}

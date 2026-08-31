@@ -6,20 +6,24 @@ use std::fs;
 use assert_cmd::cargo::cargo_bin_cmd;
 use predicates::prelude::*;
 
-use common::{cleanup_work_dir, isolated_work_dir, repo_root};
+use common::{cleanup_work_dir, ctxspan_cmd, isolated_work_dir, repo_root};
 
 fn init_and_index(work: &std::path::Path, fixture: &std::path::Path) {
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(work)
+  ctxspan_cmd(work)
     .args(["init", "--force"])
     .assert()
     .success();
 
-  cargo_bin_cmd!("ctxspan")
-    .current_dir(work)
+  ctxspan_cmd(work)
     .args(["index", fixture.to_str().unwrap()])
     .assert()
     .success();
+
+  // `--config` still uses fixture-layout yaml next to graph.db
+  let yaml = work.join(".ctxspan/ctxspan.yaml");
+  ctxspan_config::Config::template()
+    .write(&yaml)
+    .unwrap();
 }
 
 #[test]

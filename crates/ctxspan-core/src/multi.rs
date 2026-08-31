@@ -34,34 +34,47 @@ enum MultiResolve<'a> {
   NotFound,
 }
 
+impl GraphMeta {
+  pub fn from_config_yaml(config_path: &PathBuf) -> Result<Self> {
+    if !config_path.exists() {
+      bail!(
+        "config not found at {}; run `ctxspan init` first",
+        config_path.display()
+      );
+    }
+    let config_path = fs::canonicalize(config_path)
+      .with_context(|| format!("resolve config {}", config_path.display()))?;
+    let config = Config::load(&config_path)?;
+    let root = config.repo_root(&config_path)?;
+    let graph_db = config.graph_db_path(&config_path);
+    Ok(Self {
+      root,
+      config: config_path,
+      graph_db,
+    })
+  }
+}
+
 impl MultiGraph {
   pub fn open(config_paths: &[PathBuf]) -> Result<Self> {
     if config_paths.is_empty() {
       bail!("at least one --config is required");
     }
+    let metas = config_paths
+      .iter()
+      .map(GraphMeta::from_config_yaml)
+      .collect::<Result<Vec<_>>>()?;
+    Self::open_metas(metas)
+  }
 
-    let mut graphs = Vec::with_capacity(config_paths.len());
-    for config_path in config_paths {
-      if !config_path.exists() {
-        bail!(
-          "config not found at {}; run `ctxspan init` first",
-          config_path.display()
-        );
-      }
-      let config_path = fs::canonicalize(config_path)
-        .with_context(|| format!("resolve config {}", config_path.display()))?;
-      let config = Config::load(&config_path)?;
-      let root = config.repo_root(&config_path)?;
-      let graph_db = config.graph_db_path(&config_path);
-      let session = GraphSession::open(&graph_db)?;
-      graphs.push((
-        GraphMeta {
-          root,
-          config: config_path,
-          graph_db,
-        },
-        session,
-      ));
+  pub fn open_metas(metas: Vec<GraphMeta>) -> Result<Self> {
+    if metas.is_empty() {
+      bail!("at least one graph is required");
+    }
+    let mut graphs = Vec::with_capacity(metas.len());
+    for meta in metas {
+      let session = GraphSession::open(&meta.graph_db)?;
+      graphs.push((meta, session));
     }
     Ok(Self { graphs })
   }
@@ -617,8 +630,8 @@ mod tests {
   }
 
   fn write_graph(repo: &Path, nodes: Vec<Node>) -> PathBuf {
-    Config::init_at(repo, false).unwrap();
     let config_path = default_config_path(repo);
+    Config::template().write(&config_path).unwrap();
     let config = Config::load(&config_path).unwrap();
     let db = config.graph_db_path(&config_path);
     let mut store = GraphStore::open(&db).unwrap();

@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "layer": "clickhouse",
+  "repo": "langfuse",
+  "origin": "langfuse/langfuse",
+  "sha": "3b0a8a049aac7fdb49de4fdb27fa528e589a54d4",
+  "edge_kind": "READS|WRITES",
+  "precision": 1.0,
+  "tp": [
+    {
+      "src": "fn:packages/shared/src/server/data-deletion/ingestionFileDeletion.ts#softDeleteInClickhouse",
+      "dst": "ch_table:default.blob_storage_file_log",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:packages/shared/src/server/repositories/clickhouse.ts#upsertClickhouse",
+      "dst": "ch_table:default.blob_storage_file_log",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:worker/src/__tests__/batchProjectBlobCleaner.test.ts#insertBlobRefs",
+      "dst": "ch_table:default.blob_storage_file_log",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:worker/src/__tests__/batchProjectBlobCleaner.test.ts#softDeleteBlobRefs",
+      "dst": "ch_table:default.blob_storage_file_log",
+      "kind": "WRITES"
+    },
+    {
+      "src": "fn:worker/src/backgroundMigrations/backfillEventsFullFromDatasetRunItems.ts#BackfillEventsFullFromDatasetRunItems.insertEnrichedSpans",
+      "dst": "ch_table:default.events_full",
+      "kind": "WRITES"
+    }
+  ],
+  "fp": [],
+  "fn": []
+}

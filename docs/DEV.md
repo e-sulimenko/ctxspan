@@ -11,7 +11,7 @@
 | Что | Где |
 |-----|-----|
 | Текущий статус | [STATUS.md](STATUS.md) |
-| Scope версии | [V0.6.md](V0.6.md) (закрыта 2026-08-30; также: [V0.5.md](V0.5.md), [V0.4.1.md](V0.4.1.md), [V0.4.md](V0.4.md), [V0.3.2.md](V0.3.2.md), [V0.3.1.md](V0.3.1.md), [V0.3.md](V0.3.md), [V0.2.md](V0.2.md), [V0.1.md](V0.1.md)) |
+| Scope версии | [V0.8.md](V0.8.md) (large-stack live; также: [V0.7.md](V0.7.md) … [V0.1.md](V0.1.md)) |
 | Продукт и roadmap | [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) |
 | Архитектура | [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) |
 | История изменений кода | git log / PR |
@@ -23,8 +23,8 @@
 ## Workflow сессии
 
 ```
-1. Прочитать AGENTS.md → STATUS.md → V0.6.md
-2. Взять одну задачу из STATUS → «Дальше»
+1. Прочитать AGENTS.md → STATUS.md → V0.8.md
+2. Взять задачу из STATUS «Дальше» / V0.8.md.
 3. Реализовать минимальный diff
 4. cargo test / ctxspan check (когда есть)
 5. Если менялся граф: **`cargo run -p ctxspan -- index .`** + reload MCP в Cursor; проверить `find`/`stats`
@@ -57,7 +57,8 @@
 
 ```
 Прочитай AGENTS.md и docs/STATUS.md. 
-Выполни следующую незавершённую задачу из раздела «Дальше». 
+Выполни следующую незавершённую задачу из docs/V0.8.md / STATUS «Дальше».
+Не начинать embeddings / HTTP MCP / tsc / OQ-22 без явной просьбы.
 По завершении обнови docs/STATUS.md (включая блок Dogfooding ctxspan: Улучшить + Рекомендации).
 ```
 
@@ -77,15 +78,29 @@
 
 ## Definition of Done
 
-### v0.6 (закрыта)
+### v0.8 (текущая)
 
-Чеклист [V0.6.md](V0.6.md) #1–#8 закрыт 2026-08-30. Задача выполнялась, если:
+Чеклист [V0.8.md](V0.8.md). Задача выполнялась, если:
 
-1. Соответствует одному пункту [V0.6.md](V0.6.md); не тащить coverage+Apollo заодно.
-2. `cargo build` и `cargo test` проходят; golden v0.1–v0.5 без регрессии.
+1. Соответствует пункту V0.8; не закрывать слой v0.7-клоном или fixture.
+2. `cargo build` и `cargo test` проходят; golden v0.1–v0.7 без регрессии.
+3. Новые extractor: unit в crate **+** E2E в `crates/ctxspan/tests/`.
+4. Id узлов по [NODE_IDS.md](NODE_IDS.md).
+5. [STATUS.md](STATUS.md) обновлён: «Последняя сессия» и **Dogfooding ctxspan**.
+
+### v0.7 (закрыта 2026-08-31)
+
+Чеклист [V0.7.md](V0.7.md) закрыт. Новая работа — только по явной просьбе. Задача выполнялась, если:
+
+1. Соответствует одному пункту [V0.7.md](V0.7.md); не закрывать слой fixture.
+2. `cargo build` и `cargo test` проходят; golden v0.1–v0.6 без регрессии.
 3. **Новые тесты — только E2E чёрный ящик** (`crates/ctxspan/tests/`, CLI или JSON-RPC `serve`).
 4. Id узлов по [NODE_IDS.md](NODE_IDS.md). JSON MCP/stats — additive.
 5. [STATUS.md](STATUS.md) обновлён: задача отмечена, «Последняя сессия» и **«Dogfooding ctxspan»** заполнены.
+
+### v0.6 (закрыта)
+
+Чеклист [V0.6.md](V0.6.md) #1–#8 закрыт 2026-08-30.
 
 ### v0.5 (закрыта)
 
@@ -267,6 +282,8 @@ Fixture индексируется по **абсолютному пути**; `gr
 | v0.3 http-client subset | `ctxspan index fixtures/fullstack-slice && ctxspan check fixtures/golden/v0.3-http.json` |
 | v0.3 fullstack | `ctxspan index fixtures/fullstack-slice && ctxspan check fixtures/golden/v0.3-fullstack.json` |
 | Полная регрессия в CI | `cargo test -p ctxspan regression` |
+| v0.7 live gates | `scripts/prod_acceptance.sh` (клоны `ctxspan-prod-oss`) |
+| v0.8 large-stack | `scripts/large_stack_acceptance.sh` (клоны `ctxspan-large-oss`) |
 | Dogfooding | Локально index [mini-redis](https://github.com/tokio-rs/mini-redis), `.ctxspan/` в gitignore |
 | MCP | `ctxspan serve` + конфиг Cursor ([CONFIG.md](CONFIG.md)) |
 

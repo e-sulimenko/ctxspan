@@ -36,7 +36,7 @@ fn index_v05_fastify() {
   let work = isolated_work_dir("v05-fastify");
   copy_dir(&repo_root().join("fixtures/v0.5-fastify"), &work);
 
-  Config::init_at(&work, true).unwrap();
+  Config::template().write(&default_config_path(&work)).unwrap();
   let config_path = default_config_path(&work);
   let config = Config::load(&config_path).unwrap();
   let repo = config.repo_root(&config_path).unwrap();
