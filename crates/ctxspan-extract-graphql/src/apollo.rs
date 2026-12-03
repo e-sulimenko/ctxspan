@@ -1,4 +1,4 @@
-use ctxspan_core::{Edge, Node};
+use ctxspan_core::{line_number, Edge, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::{push_resolves, HandlerResolver};
@@ -105,7 +105,16 @@ fn collect_fields(
         let Some(fn_id) = resolver.resolve(file_path, &fn_name) else {
           continue;
         };
-        push_resolves(nodes, edges, op_type, &op_name, &fn_id, file_path);
+        let site = child.child_by_field_name("key").unwrap_or(child);
+        push_resolves(
+          nodes,
+          edges,
+          op_type,
+          &op_name,
+          &fn_id,
+          file_path,
+          line_number(site.start_position().row),
+        );
       }
       "shorthand_property_identifier" => {
         let fn_name = node_text(child, source);
@@ -115,7 +124,15 @@ fn collect_fields(
         let Some(fn_id) = resolver.resolve(file_path, &fn_name) else {
           continue;
         };
-        push_resolves(nodes, edges, op_type, &fn_name, &fn_id, file_path);
+        push_resolves(
+          nodes,
+          edges,
+          op_type,
+          &fn_name,
+          &fn_id,
+          file_path,
+          line_number(child.start_position().row),
+        );
       }
       _ => {}
     }

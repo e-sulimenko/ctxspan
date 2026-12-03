@@ -23,10 +23,7 @@ fn temp_repo() -> std::path::PathBuf {
 fn serve_fails_without_graph_db() {
   let repo = temp_repo();
 
-  ctxspan_cmd(&repo)
-    .arg("init")
-    .assert()
-    .success();
+  ctxspan_cmd(&repo).arg("init").assert().success();
 
   ctxspan_cmd(&repo)
     .arg("serve")
@@ -190,10 +187,7 @@ fn serve_reloads_petgraph_after_index() {
     .assert()
     .success();
 
-  ctxspan_cmd(&work)
-    .args(["index", "."])
-    .assert()
-    .success();
+  ctxspan_cmd(&work).args(["index", "."]).assert().success();
 
   let mut serve = ServeProcess::spawn(&work);
   serve.initialize();
@@ -221,10 +215,7 @@ fn serve_reloads_petgraph_after_index() {
   src.push_str("\npub fn after_reload_probe() {}\n");
   fs::write(&lib_rs, src).expect("append after_reload_probe");
 
-  ctxspan_cmd(&work)
-    .args(["index", "."])
-    .assert()
-    .success();
+  ctxspan_cmd(&work).args(["index", "."]).assert().success();
 
   let blast = serve.call_tool("blast_radius", json!({ "name": "after_reload_probe" }));
   let origin = blast.get("origin").and_then(|v| v.as_str()).unwrap_or("");

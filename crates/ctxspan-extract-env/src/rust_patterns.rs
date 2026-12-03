@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, Node};
+use ctxspan_core::{line_number, Edge, Node};
 use tree_sitter::{Node as TsNode, Parser};
 
 use crate::ids::env_id;
@@ -51,9 +51,9 @@ fn collect_rust_env_reads_node(
   edges: &mut Vec<Edge>,
 ) {
   if node.kind() == "call_expression" {
-    if let Some(env_name) = env_var_call(node, source) {
+    if let Some((env_name, line)) = env_var_call(node, source) {
       if let Some(caller_id) = enclosing_rust_fn_id(node, source, file_path, fn_by_path_name) {
-        push_env_read(nodes, edges, &caller_id, &env_name, file_path);
+        push_env_read(nodes, edges, &caller_id, &env_name, file_path, line);
       }
     }
   }
@@ -70,7 +70,7 @@ fn collect_rust_env_reads_node(
   }
 }
 
-fn env_var_call(node: TsNode, source: &str) -> Option<String> {
+fn env_var_call(node: TsNode, source: &str) -> Option<(String, u32)> {
   let function = node.child_by_field_name("function")?;
   if !is_env_var_callee(function, source) {
     return None;
@@ -79,7 +79,7 @@ fn env_var_call(node: TsNode, source: &str) -> Option<String> {
   for i in 0..args.named_child_count() {
     let arg = args.named_child(i).unwrap();
     if let Some(text) = string_literal_text(arg, source) {
-      return Some(text);
+      return Some((text, line_number(arg.start_position().row)));
     }
   }
   None
@@ -140,6 +140,7 @@ fn push_env_read(
   caller_id: &str,
   env_name: &str,
   file_path: &str,
+  line: u32,
 ) {
   let env_node_id = env_id(env_name);
   if !nodes.iter().any(|n| n.id == env_node_id) {
@@ -148,6 +149,7 @@ fn push_env_read(
       kind: "env".to_owned(),
       name: Some(env_name.to_owned()),
       path: Some(file_path.to_owned()),
+      line: Some(line),
     });
   }
   if edges
@@ -156,7 +158,7 @@ fn push_env_read(
   {
     return;
   }
-  edges.push(Edge::new(caller_id, env_node_id, "READS", CONFIDENCE));
+  edges.push(Edge::new(caller_id, env_node_id, "READS", CONFIDENCE).observed(file_path, line));
 }
 
 fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
@@ -204,6 +206,8 @@ mod tests {
       kind: "fn".to_owned(),
       name: Some("verify".to_owned()),
       path: Some("src/lib.rs".to_owned()),
+
+      line: None,
     }];
     let mut nodes = Vec::new();
     let mut edges = Vec::new();

@@ -27,6 +27,12 @@ pub struct NodeRef {
   pub name: Option<String>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub path: Option<String>,
+  /// 1-based line of this symbol in `path`.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub line: Option<u32>,
+  /// 1-based line of the CALLS site. Set on `callers` / `callees` only.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub call_line: Option<u32>,
   /// CALLS-edge confidence; set on `callers` / `callees` items only.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub confidence: Option<f32>,
@@ -41,6 +47,10 @@ pub struct NodeRef {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Provenance {
   pub extractor: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub file: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub line: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -63,6 +73,53 @@ pub struct FindResponse {
   pub query: String,
   pub partial: bool,
   pub matches: Vec<NodeRef>,
+}
+
+/// One graph that contains a shared topic, route, or env id.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SharedSite {
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub root: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub path: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub line: Option<u32>,
+}
+
+/// The same topic, route, or env id, listed once per graph. No cross-repo edges.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SharedName {
+  pub id: String,
+  pub kind: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
+  /// True when more than one loaded graph has this id.
+  pub matched: bool,
+  pub sites: Vec<SharedSite>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SharedResponse {
+  pub query: String,
+  pub partial: bool,
+  pub names: Vec<SharedName>,
+  /// Set when the query also matched nodes that are not a cross-graph name.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct BoundariesResponse {
+  #[serde(flatten)]
+  pub symbol: SymbolResponse,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub origin: Option<String>,
+  /// Modules outside this pkg, crate, or mod that IMPORT it.
+  pub imported_by: Vec<NodeRef>,
+  /// Pkgs and modules this origin IMPORTs that sit outside it.
+  pub imports: Vec<NodeRef>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub note: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -210,6 +267,11 @@ pub struct BlastRadiusResponse {
   pub nodes: Vec<NodeRef>,
   pub edges: Vec<SubgraphEdgeRef>,
   pub advisory: String,
+  /// Neighbors the walk saw past `limit` and did not return.
+  pub omitted_by_limit: usize,
+  /// Set when the origin has none of the static edges that would make an empty walk a real radius.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub unlinked: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -232,6 +294,9 @@ pub struct RouteToDataResponse {
   pub edge_kinds: Vec<String>,
   pub nodes: Vec<NodeRef>,
   pub edges: Vec<SubgraphEdgeRef>,
+  pub omitted_by_limit: usize,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub unlinked: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -286,7 +351,7 @@ impl GraphQuery {
         .edges_in(&id, "CALLS")?
         .into_iter()
         .take(limit)
-        .map(|(edge, node)| call_node_ref(node, edge.confidence))
+        .map(|(edge, node)| call_node_ref(node, edge.confidence, edge.source_line))
         .collect(),
       _ => Vec::new(),
     };
@@ -302,7 +367,7 @@ impl GraphQuery {
         .edges_out(&id, "CALLS")?
         .into_iter()
         .take(limit)
-        .map(|(edge, node)| call_node_ref(node, edge.confidence))
+        .map(|(edge, node)| call_node_ref(node, edge.confidence, edge.source_line))
         .collect(),
       _ => Vec::new(),
     };
@@ -510,7 +575,7 @@ pub fn blast_radius_with_memory(
   let resolved = resolve_symbol(store, name)?;
   let mut symbol = symbol_response(name, &resolved);
 
-  let (origin, nodes, edges, subgraph_partial) = match resolved {
+  let (origin, nodes, edges, subgraph_partial, omitted_by_limit) = match resolved {
     ResolveResult::Unique(id) => {
       let subgraph = memory.blast_radius(&id, depth, Some(&edge_kind_filter), limit)?;
       (
@@ -518,14 +583,19 @@ pub fn blast_radius_with_memory(
         subgraph.nodes.into_iter().map(node_ref).collect(),
         subgraph.edges.into_iter().map(subgraph_edge_ref).collect(),
         subgraph.partial,
+        subgraph.omitted,
       )
     }
-    _ => (None, Vec::new(), Vec::new(), false),
+    _ => (None, Vec::new(), Vec::new(), false, 0),
   };
 
-  let partial = symbol.partial || subgraph_partial;
+  let unlinked = match &origin {
+    Some(id) => unlinked_reason(store, id)?,
+    None => None,
+  };
+  let partial = symbol.partial || subgraph_partial || unlinked.is_some();
   symbol.partial = partial;
-  let summary = format!("possibly_affected: {} nodes", nodes.len());
+  let summary = impact_summary(nodes.len(), omitted_by_limit, unlinked.as_deref());
 
   Ok(BlastRadiusResponse {
     symbol,
@@ -536,6 +606,8 @@ pub fn blast_radius_with_memory(
     nodes,
     edges,
     advisory: BLAST_RADIUS_ADVISORY.to_owned(),
+    omitted_by_limit,
+    unlinked,
   })
 }
 
@@ -558,7 +630,7 @@ pub fn route_to_data_with_memory(
   let resolved = resolve_symbol(store, name)?;
   let mut symbol = symbol_response(name, &resolved);
 
-  let (origin, nodes, edges, subgraph_partial) = match resolved {
+  let (origin, nodes, edges, subgraph_partial, omitted_by_limit) = match resolved {
     ResolveResult::Unique(id) => {
       let subgraph = memory.route_to_data(&id, depth, Some(&edge_kind_filter), limit)?;
       (
@@ -566,12 +638,17 @@ pub fn route_to_data_with_memory(
         subgraph.nodes.into_iter().map(node_ref).collect(),
         subgraph.edges.into_iter().map(subgraph_edge_ref).collect(),
         subgraph.partial,
+        subgraph.omitted,
       )
     }
-    _ => (None, Vec::new(), Vec::new(), false),
+    _ => (None, Vec::new(), Vec::new(), false, 0),
   };
 
-  let partial = symbol.partial || subgraph_partial;
+  let unlinked = match &origin {
+    Some(id) => route_unlinked(store, id, &edges, omitted_by_limit > 0)?,
+    None => None,
+  };
+  let partial = symbol.partial || subgraph_partial || unlinked.is_some();
   symbol.partial = partial;
 
   Ok(RouteToDataResponse {
@@ -581,7 +658,92 @@ pub fn route_to_data_with_memory(
     edge_kinds: edge_kind_labels,
     nodes,
     edges,
+    omitted_by_limit,
+    unlinked,
   })
+}
+
+fn impact_summary(count: usize, omitted: usize, unlinked: Option<&str>) -> String {
+  let mut summary = format!("possibly_affected: {count} nodes");
+  if omitted > 0 {
+    summary.push_str(&format!("; omitted_by_limit: {omitted}"));
+  }
+  if let Some(note) = unlinked {
+    summary.push_str("; ");
+    summary.push_str(note);
+  }
+  summary
+}
+
+fn unlinked_reason(store: &GraphStore, id: &str) -> Result<Option<String>> {
+  let Some(node) = store.get_node(id)? else {
+    return Ok(None);
+  };
+  let incoming = |kind: &str| -> Result<usize> { Ok(store.edges_in(id, kind)?.len()) };
+  Ok(match node.kind.as_str() {
+    "column" | "table" | "collection" | "ch_table" | "ch_column" | "ch_mv" => {
+      if incoming("READS")? + incoming("WRITES")? == 0 {
+        Some(
+          "no static READS or WRITES on this node. Dynamic SQL, ident, and ORM calls are not in the graph."
+            .to_owned(),
+        )
+      } else {
+        None
+      }
+    }
+    "env" => {
+      if incoming("READS")? == 0 {
+        Some("no static READS on this env var.".to_owned())
+      } else {
+        None
+      }
+    }
+    "topic" | "queue" | "exchange" => {
+      if incoming("PUBLISHES")? + incoming("CONSUMES")? == 0 {
+        Some("no static PUBLISHES or CONSUMES on this node.".to_owned())
+      } else {
+        None
+      }
+    }
+    _ => None,
+  })
+}
+
+fn route_unlinked(
+  store: &GraphStore,
+  id: &str,
+  edges: &[SubgraphEdgeRef],
+  truncated: bool,
+) -> Result<Option<String>> {
+  let Some(node) = store.get_node(id)? else {
+    return Ok(None);
+  };
+  let outgoing = |kind: &str| -> Result<usize> { Ok(store.edges_out(id, kind)?.len()) };
+  if node.kind == "route" && outgoing("HANDLES")? == 0 {
+    return Ok(Some(
+      "no HANDLES from this route. Dynamic and anonymous handlers are not in the graph.".to_owned(),
+    ));
+  }
+  if node.kind == "gql" && outgoing("RESOLVES")? == 0 {
+    return Ok(Some("no RESOLVES from this operation.".to_owned()));
+  }
+  if truncated || !matches!(node.kind.as_str(), "route" | "gql") {
+    return Ok(None);
+  }
+  let has_data = edges.iter().any(|edge| {
+    matches!(
+      edge.kind.as_str(),
+      "READS" | "WRITES" | "PUBLISHES" | "CONSUMES"
+    )
+  });
+  if has_data {
+    Ok(None)
+  } else {
+    Ok(Some(
+      "no static READS, WRITES, PUBLISHES, or CONSUMES on this path. That is not proof the route touches no data."
+        .to_owned(),
+    ))
+  }
 }
 
 fn resolve_symbol(store: &GraphStore, name: &str) -> Result<ResolveResult> {
@@ -626,6 +788,8 @@ pub(crate) fn node_ref(node: Node) -> NodeRef {
     kind: node.kind,
     name: node.name,
     path: node.path,
+    line: node.line,
+    call_line: None,
     confidence: None,
     fn_role: None,
     root: None,
@@ -639,18 +803,22 @@ fn find_node_ref(node: Node) -> NodeRef {
     kind: node.kind,
     name: node.name,
     path: node.path,
+    line: node.line,
+    call_line: None,
     confidence: None,
     fn_role,
     root: None,
   }
 }
 
-fn call_node_ref(node: Node, confidence: f32) -> NodeRef {
+fn call_node_ref(node: Node, confidence: f32, call_line: Option<u32>) -> NodeRef {
   NodeRef {
     id: node.id,
     kind: node.kind,
     name: node.name,
     path: node.path,
+    line: node.line,
+    call_line,
     confidence: Some(confidence),
     fn_role: None,
     root: None,
@@ -677,8 +845,16 @@ fn fn_role_for(kind: &str, id: &str, name: Option<&str>) -> Option<String> {
   Some(if is_method { "method" } else { "free" }.to_owned())
 }
 
-fn provenance(extractor: Option<String>) -> Option<Provenance> {
-  extractor.map(|extractor| Provenance { extractor })
+fn provenance(
+  extractor: Option<String>,
+  file: Option<String>,
+  line: Option<u32>,
+) -> Option<Provenance> {
+  extractor.map(|extractor| Provenance {
+    extractor,
+    file,
+    line,
+  })
 }
 
 fn subgraph_edge_ref(edge: SubgraphEdge) -> SubgraphEdgeRef {
@@ -687,7 +863,7 @@ fn subgraph_edge_ref(edge: SubgraphEdge) -> SubgraphEdgeRef {
     dst: edge.dst,
     kind: edge.kind,
     confidence: edge.confidence,
-    provenance: provenance(edge.source_extractor),
+    provenance: provenance(edge.source_extractor, edge.source_path, edge.source_line),
   }
 }
 
@@ -703,7 +879,11 @@ fn edge_ref(incident: IncidentEdge) -> EdgeRef {
       EdgeDirection::Out => "out".to_owned(),
     },
     confidence: incident.edge.confidence,
-    provenance: provenance(incident.edge.source_extractor),
+    provenance: provenance(
+      incident.edge.source_extractor,
+      incident.edge.source_path,
+      incident.edge.source_line,
+    ),
   }
 }
 
@@ -734,30 +914,40 @@ mod tests {
           kind: "mod".to_owned(),
           name: Some("demo".to_owned()),
           path: Some("src/lib.rs".to_owned()),
+
+          line: None,
         },
         Node {
           id: "fn:demo::a".to_owned(),
           kind: "fn".to_owned(),
           name: Some("a".to_owned()),
           path: Some("src/lib.rs".to_owned()),
+
+          line: None,
         },
         Node {
           id: "fn:demo::b".to_owned(),
           kind: "fn".to_owned(),
           name: Some("b".to_owned()),
           path: Some("src/lib.rs".to_owned()),
+
+          line: None,
         },
         Node {
           id: "fn:demo::helper".to_owned(),
           kind: "fn".to_owned(),
           name: Some("helper".to_owned()),
           path: Some("src/other.rs".to_owned()),
+
+          line: None,
         },
         Node {
           id: "fn:other::helper".to_owned(),
           kind: "fn".to_owned(),
           name: Some("helper".to_owned()),
           path: Some("src/more.rs".to_owned()),
+
+          line: None,
         },
       ],
       edges: vec![
@@ -807,18 +997,24 @@ mod tests {
               kind: "fn".to_owned(),
               name: Some("b".to_owned()),
               path: Some("src/lib.rs".to_owned()),
+
+              line: None,
             },
             Node {
               id: "component:src/UserCard.tsx#UserCard".to_owned(),
               kind: "component".to_owned(),
               name: None,
               path: Some("src/UserCard.tsx".to_owned()),
+
+              line: None,
             },
             Node {
               id: "fn:src/user.ts#UserController.getRoles".to_owned(),
               kind: "fn".to_owned(),
               name: Some("UserController.getRoles".to_owned()),
               path: Some("src/user.ts".to_owned()),
+
+              line: None,
             },
           ],
           edges: vec![],
@@ -873,18 +1069,24 @@ mod tests {
               kind: "fn".to_owned(),
               name: Some("S.m".to_owned()),
               path: Some("src/lib.rs".to_owned()),
+
+              line: None,
             },
             Node {
               id: "fn:demo::drop".to_owned(),
               kind: "fn".to_owned(),
               name: Some("drop".to_owned()),
               path: Some("src/lib.rs".to_owned()),
+
+              line: None,
             },
             Node {
               id: "fn:file.ts#User.save".to_owned(),
               kind: "fn".to_owned(),
               name: Some("User.save".to_owned()),
               path: Some("file.ts".to_owned()),
+
+              line: None,
             },
           ],
           edges: vec![],
@@ -1068,18 +1270,24 @@ mod tests {
               kind: "column".to_owned(),
               name: Some("user_id".to_owned()),
               path: None,
+
+              line: None,
             },
             Node {
               id: "fn:demo::save_user".to_owned(),
               kind: "fn".to_owned(),
               name: Some("save_user".to_owned()),
               path: Some("src/lib.rs".to_owned()),
+
+              line: None,
             },
             Node {
               id: "route:POST /api/users".to_owned(),
               kind: "route".to_owned(),
               name: Some("POST /api/users".to_owned()),
               path: Some("src/lib.rs".to_owned()),
+
+              line: None,
             },
           ],
           edges: vec![
@@ -1110,6 +1318,9 @@ mod tests {
       Some("column:public.users.user_id")
     );
     assert_eq!(result.summary, "possibly_affected: 3 nodes");
+    assert_eq!(result.omitted_by_limit, 0);
+    assert!(result.unlinked.is_none());
+    assert!(!result.symbol.partial);
     assert!(result.nodes.iter().any(|n| n.id == "fn:demo::save_user"));
     assert!(result.nodes.iter().any(|n| n.id == "route:POST /api/users"));
     assert!(result
@@ -1142,18 +1353,24 @@ mod tests {
               kind: "column".to_owned(),
               name: Some("user_id".to_owned()),
               path: None,
+
+              line: None,
             },
             Node {
               id: "fn:demo::save_user".to_owned(),
               kind: "fn".to_owned(),
               name: Some("save_user".to_owned()),
               path: Some("src/lib.rs".to_owned()),
+
+              line: None,
             },
             Node {
               id: "route:POST /api/users".to_owned(),
               kind: "route".to_owned(),
               name: Some("POST /api/users".to_owned()),
               path: Some("src/lib.rs".to_owned()),
+
+              line: None,
             },
           ],
           edges: vec![
@@ -1180,6 +1397,125 @@ mod tests {
       .blast_radius("column:public.users.user_id", 2, None, 1)
       .unwrap();
     assert!(result.symbol.partial);
+    assert_eq!(result.omitted_by_limit, 1);
+    assert!(result.summary.contains("omitted_by_limit: 1"));
+    assert!(result.unlinked.is_none());
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn blast_radius_unlinked_column_is_partial() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![Node {
+            id: "column:public.users.email".to_owned(),
+            kind: "column".to_owned(),
+            name: Some("email".to_owned()),
+            path: None,
+            line: None,
+          }],
+          edges: vec![],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .blast_radius("column:public.users.email", 2, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert!(result.symbol.partial);
+    assert_eq!(result.omitted_by_limit, 0);
+    assert_eq!(result.nodes.len(), 1);
+    let note = result.unlinked.expect("unlinked");
+    assert!(note.contains("no static READS or WRITES"));
+    assert!(result.summary.contains(&note));
+    assert!(result.summary.starts_with("possibly_affected: 1 nodes"));
+    assert!(!result.summary.to_lowercase().contains("safe"));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn route_to_data_without_handler_is_unlinked() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![Node {
+            id: "route:GET /health".to_owned(),
+            kind: "route".to_owned(),
+            name: Some("GET /health".to_owned()),
+            path: Some("src/app.ts".to_owned()),
+            line: None,
+          }],
+          edges: vec![],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .route_to_data("GET /health", 2, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert!(result.symbol.partial);
+    let note = result.unlinked.expect("unlinked");
+    assert!(note.contains("no HANDLES"));
+    assert!(!note.to_lowercase().contains("safe"));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn route_to_data_handler_without_data_is_unlinked() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "route:GET /health".to_owned(),
+              kind: "route".to_owned(),
+              name: Some("GET /health".to_owned()),
+              path: Some("src/app.ts".to_owned()),
+              line: None,
+            },
+            Node {
+              id: "fn:src/app.ts#health".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("health".to_owned()),
+              path: Some("src/app.ts".to_owned()),
+              line: None,
+            },
+          ],
+          edges: vec![Edge::new(
+            "route:GET /health",
+            "fn:src/app.ts#health",
+            "HANDLES",
+            0.9,
+          )],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .route_to_data("GET /health", 2, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert!(result.symbol.partial);
+    let note = result.unlinked.expect("unlinked");
+    assert!(note.contains("not proof the route touches no data"));
 
     let _ = fs::remove_file(path);
   }
@@ -1198,18 +1534,24 @@ mod tests {
               kind: "env".to_owned(),
               name: Some("JWT_SECRET".to_owned()),
               path: Some(".env.example".to_owned()),
+
+              line: None,
             },
             Node {
               id: "fn:demo::verify_token".to_owned(),
               kind: "fn".to_owned(),
               name: Some("verify_token".to_owned()),
               path: Some("src/auth.ts".to_owned()),
+
+              line: None,
             },
             Node {
               id: "file:.env.example".to_owned(),
               kind: "file".to_owned(),
               name: Some(".env.example".to_owned()),
               path: Some(".env.example".to_owned()),
+
+              line: None,
             },
           ],
           edges: vec![
@@ -1253,18 +1595,24 @@ mod tests {
               kind: "route".to_owned(),
               name: Some("POST /api/users".to_owned()),
               path: Some("src/lib.rs".to_owned()),
+
+              line: None,
             },
             Node {
               id: "fn:demo::create_user".to_owned(),
               kind: "fn".to_owned(),
               name: Some("create_user".to_owned()),
               path: Some("src/lib.rs".to_owned()),
+
+              line: None,
             },
             Node {
               id: "column:public.users.user_id".to_owned(),
               kind: "column".to_owned(),
               name: Some("user_id".to_owned()),
               path: None,
+
+              line: None,
             },
           ],
           edges: vec![
@@ -1318,24 +1666,32 @@ mod tests {
               kind: "route".to_owned(),
               name: Some("POST /api/users".to_owned()),
               path: Some("src/app.ts".to_owned()),
+
+              line: None,
             },
             Node {
               id: "fn:src/users.ts#createUser".to_owned(),
               kind: "fn".to_owned(),
               name: Some("createUser".to_owned()),
               path: Some("src/users.ts".to_owned()),
+
+              line: None,
             },
             Node {
               id: "column:public.users.user_id".to_owned(),
               kind: "column".to_owned(),
               name: Some("user_id".to_owned()),
               path: None,
+
+              line: None,
             },
             Node {
               id: "component:src/RegisterForm.tsx#RegisterForm".to_owned(),
               kind: "component".to_owned(),
               name: Some("RegisterForm".to_owned()),
               path: Some("src/RegisterForm.tsx".to_owned()),
+
+              line: None,
             },
           ],
           edges: vec![

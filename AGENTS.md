@@ -91,7 +91,7 @@ cargo run -p ctxspan -- coverage  # дыры: route без HANDLES, table без
 cargo run -p ctxspan -- serve   # MCP stdio
 ```
 
-MCP (если `ctxspan` ready): `find` / `callers` / `callees` / `references` / `neighbors` / `blast_radius` / `env_usage` / `route_to_data` / **`coverage`** (дыры HANDLES/READS/RESOLVES — не гадать по пустому blast_radius) / `stats`.
+MCP (если `ctxspan` ready): `find` / `callers` / `callees` / `references` / `neighbors` / `blast_radius` / `env_usage` / `route_to_data` / **`coverage`** (дыры HANDLES/READS/RESOLVES — не гадать по пустому blast_radius) / `shared` (один `topic`/`route`/`env` в нескольких графах, базы не сливает) / `boundaries` (IMPORTS через границу `pkg`/`crate`/`mod`) / `stats`.
 
 ---
 

@@ -36,7 +36,9 @@ fn index_v05_nextjs() {
   let work = isolated_work_dir("v05-nextjs");
   copy_dir(&repo_root().join("fixtures/v0.5-nextjs"), &work);
 
-  Config::template().write(&default_config_path(&work)).unwrap();
+  Config::template()
+    .write(&default_config_path(&work))
+    .unwrap();
   let config_path = default_config_path(&work);
   let config = Config::load(&config_path).unwrap();
   let repo = config.repo_root(&config_path).unwrap();

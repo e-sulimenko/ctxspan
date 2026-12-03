@@ -100,12 +100,16 @@ pub fn find_repo_config_yaml(start: &Path) -> Option<PathBuf> {
 
 /// Walk-up: directory that contains `.ctxspan/` (yaml optional). Skips `~/.ctxspan`.
 pub fn find_repo_root_with_ctxspan(start: &Path) -> Option<PathBuf> {
-  walk_up(start, |d| d.join(CTXSPAN_DIR).is_dir() && !is_home_ctxspan_dir(d))
+  walk_up(start, |d| {
+    d.join(CTXSPAN_DIR).is_dir() && !is_home_ctxspan_dir(d)
+  })
 }
 
 /// Walk-up: `(repo_root, graph.db)` if `.ctxspan/graph.db` exists. Skips home db.
 pub fn find_repo_graph_db(start: &Path) -> Option<(PathBuf, PathBuf)> {
-  let root = walk_up(start, |d| repo_graph_db(d).is_file() && !is_home_ctxspan_dir(d))?;
+  let root = walk_up(start, |d| {
+    repo_graph_db(d).is_file() && !is_home_ctxspan_dir(d)
+  })?;
   let db = repo_graph_db(&root);
   Some((root, db))
 }

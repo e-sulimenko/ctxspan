@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::apollo::extract_apollo_resolvers;
@@ -200,14 +200,14 @@ fn extract_resolver_class(
     }
     let gql_op = method_gql_op_from(&pending_decorators, source, &method_name);
     pending_decorators.clear();
-    let Some((op_type, op_name)) = gql_op else {
+    let Some((op_type, op_name, line)) = gql_op else {
       continue;
     };
     let class_method = format!("{class_name}.{method_name}");
     let Some(fn_id) = resolver.resolve(file_path, &class_method) else {
       continue;
     };
-    push_resolves(nodes, edges, &op_type, &op_name, &fn_id, file_path);
+    push_resolves(nodes, edges, &op_type, &op_name, &fn_id, file_path, line);
   }
 }
 
@@ -215,7 +215,7 @@ fn method_gql_op_from(
   decorators: &[TsNode],
   source: &str,
   method_name: &str,
-) -> Option<(String, String)> {
+) -> Option<(String, String, u32)> {
   for decorator in decorators {
     let Some((name, arg)) = decorator_call(*decorator, source) else {
       continue;
@@ -225,10 +225,25 @@ fn method_gql_op_from(
     }
     if let Some(op_type) = gql_op_type(&name) {
       let op_name = arg.unwrap_or_else(|| method_name.to_owned());
-      return Some((op_type, op_name));
+      return Some((op_type, op_name, decorator_evidence_line(*decorator)));
     }
   }
   None
+}
+
+fn decorator_evidence_line(decorator: TsNode) -> u32 {
+  let Some(inner) = decorator.named_child(0) else {
+    return line_number(decorator.start_position().row);
+  };
+  if inner.kind() == "call_expression" {
+    if let Some(first) = inner
+      .child_by_field_name("arguments")
+      .and_then(|args| args.named_child(0))
+    {
+      return line_number(first.start_position().row);
+    }
+  }
+  line_number(decorator.start_position().row)
 }
 
 fn decorator_call(decorator: TsNode, source: &str) -> Option<(String, Option<String>)> {
@@ -266,6 +281,7 @@ pub(crate) fn push_resolves(
   op_name: &str,
   fn_id: &str,
   file_path: &str,
+  line: u32,
 ) {
   let qualifier = format!("{op_type}.{op_name}");
   let gql_id = format!("gql:{qualifier}");
@@ -275,6 +291,7 @@ pub(crate) fn push_resolves(
       kind: "gql".to_owned(),
       name: Some(qualifier),
       path: Some(file_path.to_owned()),
+      line: Some(line),
     });
   }
   if edges
@@ -283,7 +300,7 @@ pub(crate) fn push_resolves(
   {
     return;
   }
-  edges.push(Edge::new(gql_id, fn_id, "RESOLVES", CONFIDENCE));
+  edges.push(Edge::new(gql_id, fn_id, "RESOLVES", CONFIDENCE).observed(file_path, line));
 }
 
 fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
@@ -353,6 +370,7 @@ mod tests {
       kind: "fn".to_owned(),
       name: Some(name.to_owned()),
       path: Some(path.to_owned()),
+      line: None,
     }
   }
 

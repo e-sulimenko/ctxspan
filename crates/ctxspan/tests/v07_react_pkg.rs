@@ -31,9 +31,7 @@ fn package_import_does_not_unique_name_renders() {
     .args(["references", "component:src/UserCard.tsx#UserCard"])
     .assert()
     .success()
-    .stdout(predicate::str::contains(
-      "component:src/App.tsx#App",
-    ))
+    .stdout(predicate::str::contains("component:src/App.tsx#App"))
     .stdout(predicate::str::contains("RENDERS"));
 
   cleanup_work_dir(&work);

@@ -9,7 +9,7 @@ use rusqlite::{params, Connection};
 use crate::extractor::ExtractResult;
 use crate::graph::{Edge, Node};
 
-pub const SCHEMA_VERSION: i32 = 2;
+pub const SCHEMA_VERSION: i32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EdgeDirection {
@@ -61,7 +61,8 @@ impl GraphStore {
         id TEXT PRIMARY KEY,
         kind TEXT NOT NULL,
         name TEXT,
-        path TEXT
+        path TEXT,
+        line INTEGER
       );
       CREATE TABLE IF NOT EXISTS edges (
         src TEXT NOT NULL,
@@ -69,6 +70,8 @@ impl GraphStore {
         kind TEXT NOT NULL,
         confidence REAL NOT NULL,
         source_extractor TEXT,
+        source_path TEXT,
+        source_line INTEGER,
         PRIMARY KEY (src, dst, kind),
         FOREIGN KEY (src) REFERENCES nodes(id),
         FOREIGN KEY (dst) REFERENCES nodes(id)
@@ -113,6 +116,13 @@ impl GraphStore {
           CREATE INDEX IF NOT EXISTS idx_nodes_path ON nodes(path);
           ",
         )?;
+        self.add_location_columns()?;
+        self
+          .conn
+          .execute("UPDATE schema_version SET version = ?1", [SCHEMA_VERSION])?;
+      }
+      Some(2) => {
+        self.add_location_columns()?;
         self
           .conn
           .execute("UPDATE schema_version SET version = ?1", [SCHEMA_VERSION])?;
@@ -123,6 +133,17 @@ impl GraphStore {
       }
     }
 
+    Ok(())
+  }
+
+  fn add_location_columns(&self) -> Result<()> {
+    self.conn.execute_batch(
+      "
+      ALTER TABLE nodes ADD COLUMN line INTEGER;
+      ALTER TABLE edges ADD COLUMN source_path TEXT;
+      ALTER TABLE edges ADD COLUMN source_line INTEGER;
+      ",
+    )?;
     Ok(())
   }
 
@@ -150,24 +171,27 @@ impl GraphStore {
 
     {
       let mut stmt = tx.prepare(
-        "INSERT INTO nodes (id, kind, name, path) VALUES (?1, ?2, ?3, ?4)
+        "INSERT INTO nodes (id, kind, name, path, line) VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT(id) DO UPDATE SET
            kind = ?2,
            name = ?3,
-           path = COALESCE(nodes.path, excluded.path)",
+           path = COALESCE(nodes.path, excluded.path),
+           line = COALESCE(nodes.line, excluded.line)",
       )?;
       for node in &result.nodes {
-        stmt.execute(params![node.id, node.kind, node.name, node.path])?;
+        stmt.execute(params![node.id, node.kind, node.name, node.path, node.line])?;
       }
     }
 
     {
       let mut stmt = tx.prepare(
-        "INSERT INTO edges (src, dst, kind, confidence, source_extractor)
-         VALUES (?1, ?2, ?3, ?4, ?5)
+        "INSERT INTO edges (src, dst, kind, confidence, source_extractor, source_path, source_line)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
          ON CONFLICT(src, dst, kind) DO UPDATE SET
            confidence = ?4,
-           source_extractor = ?5",
+           source_extractor = ?5,
+           source_path = COALESCE(edges.source_path, excluded.source_path),
+           source_line = COALESCE(edges.source_line, excluded.source_line)",
       )?;
       for edge in &result.edges {
         stmt.execute(params![
@@ -176,6 +200,8 @@ impl GraphStore {
           edge.kind,
           edge.confidence,
           source_extractor,
+          edge.source_path,
+          edge.source_line,
         ])?;
       }
     }
@@ -303,7 +329,7 @@ impl GraphStore {
     for path in paths {
       let mut stmt = self
         .conn
-        .prepare("SELECT id, kind, name, path FROM nodes WHERE path = ?1 ORDER BY id")?;
+        .prepare("SELECT id, kind, name, path, line FROM nodes WHERE path = ?1 ORDER BY id")?;
       let mut rows = stmt.query([path])?;
       while let Some(row) = rows.next()? {
         nodes.push(row_to_node(row)?);
@@ -322,7 +348,7 @@ impl GraphStore {
 
     for id in node_ids {
       let mut stmt = self.conn.prepare(
-        "SELECT src, dst, kind, confidence, source_extractor FROM edges
+        "SELECT src, dst, kind, confidence, source_extractor, source_path, source_line FROM edges
          WHERE src = ?1 OR dst = ?1
          ORDER BY src, dst, kind",
       )?;
@@ -425,7 +451,7 @@ impl GraphStore {
   pub fn all_nodes(&self) -> Result<Vec<Node>> {
     let mut stmt = self
       .conn
-      .prepare("SELECT id, kind, name, path FROM nodes ORDER BY id")?;
+      .prepare("SELECT id, kind, name, path, line FROM nodes ORDER BY id")?;
     let mut rows = stmt.query([])?;
     let mut nodes = Vec::new();
     while let Some(row) = rows.next()? {
@@ -434,9 +460,21 @@ impl GraphStore {
     Ok(nodes)
   }
 
+  pub fn edges_of_kind(&self, kind: &str) -> Result<Vec<Edge>> {
+    let mut stmt = self.conn.prepare(
+      "SELECT src, dst, kind, confidence, source_extractor, source_path, source_line FROM edges WHERE kind = ?1 ORDER BY src, dst",
+    )?;
+    let mut rows = stmt.query([kind])?;
+    let mut edges = Vec::new();
+    while let Some(row) = rows.next()? {
+      edges.push(row_to_edge(row)?);
+    }
+    Ok(edges)
+  }
+
   pub fn all_edges(&self) -> Result<Vec<Edge>> {
     let mut stmt = self.conn.prepare(
-      "SELECT src, dst, kind, confidence, source_extractor FROM edges ORDER BY src, dst, kind",
+      "SELECT src, dst, kind, confidence, source_extractor, source_path, source_line FROM edges ORDER BY src, dst, kind",
     )?;
     let mut rows = stmt.query([])?;
     let mut edges = Vec::new();
@@ -449,7 +487,7 @@ impl GraphStore {
   pub fn get_node(&self, id: &str) -> Result<Option<Node>> {
     let mut stmt = self
       .conn
-      .prepare("SELECT id, kind, name, path FROM nodes WHERE id = ?1")?;
+      .prepare("SELECT id, kind, name, path, line FROM nodes WHERE id = ?1")?;
     let mut rows = stmt.query([id])?;
     if let Some(row) = rows.next()? {
       return Ok(Some(row_to_node(row)?));
@@ -461,7 +499,7 @@ impl GraphStore {
   pub fn find_nodes(&self, name: &str, limit: usize) -> Result<Vec<Node>> {
     let (colon, hash, dot) = find_suffix_patterns(name);
     let mut stmt = self.conn.prepare(&format!(
-      "SELECT id, kind, name, path FROM nodes
+      "SELECT id, kind, name, path, line FROM nodes
        WHERE {FIND_MATCH_SQL}
        ORDER BY id
        LIMIT ?5",
@@ -486,7 +524,7 @@ impl GraphStore {
 
   pub fn edges_in(&self, dst: &str, kind: &str) -> Result<Vec<(Edge, Node)>> {
     let mut stmt = self.conn.prepare(
-      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, n.id, n.kind, n.name, n.path
+      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, e.source_path, e.source_line, n.id, n.kind, n.name, n.path, n.line
        FROM edges e
        JOIN nodes n ON n.id = e.src
        WHERE e.dst = ?1 AND e.kind = ?2
@@ -495,14 +533,14 @@ impl GraphStore {
     let mut rows = stmt.query(params![dst, kind])?;
     let mut out = Vec::new();
     while let Some(row) = rows.next()? {
-      out.push((row_to_edge(row)?, row_to_neighbor_node(row, 5)?));
+      out.push((row_to_edge(row)?, row_to_neighbor_node(row, 7)?));
     }
     Ok(out)
   }
 
   pub fn edges_out(&self, src: &str, kind: &str) -> Result<Vec<(Edge, Node)>> {
     let mut stmt = self.conn.prepare(
-      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, n.id, n.kind, n.name, n.path
+      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, e.source_path, e.source_line, n.id, n.kind, n.name, n.path, n.line
        FROM edges e
        JOIN nodes n ON n.id = e.dst
        WHERE e.src = ?1 AND e.kind = ?2
@@ -511,7 +549,7 @@ impl GraphStore {
     let mut rows = stmt.query(params![src, kind])?;
     let mut out = Vec::new();
     while let Some(row) = rows.next()? {
-      out.push((row_to_edge(row)?, row_to_neighbor_node(row, 5)?));
+      out.push((row_to_edge(row)?, row_to_neighbor_node(row, 7)?));
     }
     Ok(out)
   }
@@ -520,7 +558,7 @@ impl GraphStore {
     let mut out = Vec::new();
 
     let mut stmt_in = self.conn.prepare(
-      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, n.id, n.kind, n.name, n.path
+      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, e.source_path, e.source_line, n.id, n.kind, n.name, n.path, n.line
        FROM edges e
        JOIN nodes n ON n.id = e.src
        WHERE e.dst = ?1
@@ -534,13 +572,13 @@ impl GraphStore {
       }
       out.push(IncidentEdge {
         edge,
-        neighbor: row_to_neighbor_node(&row, 5)?,
+        neighbor: row_to_neighbor_node(&row, 7)?,
         direction: EdgeDirection::In,
       });
     }
 
     let mut stmt_out = self.conn.prepare(
-      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, n.id, n.kind, n.name, n.path
+      "SELECT e.src, e.dst, e.kind, e.confidence, e.source_extractor, e.source_path, e.source_line, n.id, n.kind, n.name, n.path, n.line
        FROM edges e
        JOIN nodes n ON n.id = e.dst
        WHERE e.src = ?1
@@ -554,7 +592,7 @@ impl GraphStore {
       }
       out.push(IncidentEdge {
         edge,
-        neighbor: row_to_neighbor_node(&row, 5)?,
+        neighbor: row_to_neighbor_node(&row, 7)?,
         direction: EdgeDirection::Out,
       });
     }
@@ -647,9 +685,9 @@ impl GraphStore {
 
 fn insert_nodes(tx: &rusqlite::Transaction<'_>, nodes: &[Node]) -> Result<()> {
   let mut insert_node =
-    tx.prepare("INSERT INTO nodes (id, kind, name, path) VALUES (?1, ?2, ?3, ?4)")?;
+    tx.prepare("INSERT INTO nodes (id, kind, name, path, line) VALUES (?1, ?2, ?3, ?4, ?5)")?;
   for node in nodes {
-    insert_node.execute(params![node.id, node.kind, node.name, node.path])?;
+    insert_node.execute(params![node.id, node.kind, node.name, node.path, node.line])?;
   }
   Ok(())
 }
@@ -660,8 +698,8 @@ fn insert_edges(
   source_extractor: &str,
 ) -> Result<()> {
   let mut insert_edge = tx.prepare(
-    "INSERT INTO edges (src, dst, kind, confidence, source_extractor)
-     VALUES (?1, ?2, ?3, ?4, ?5)",
+    "INSERT INTO edges (src, dst, kind, confidence, source_extractor, source_path, source_line)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
   )?;
   for edge in edges {
     insert_edge.execute(params![
@@ -670,6 +708,8 @@ fn insert_edges(
       edge.kind,
       edge.confidence,
       source_extractor,
+      edge.source_path,
+      edge.source_line,
     ])?;
   }
   Ok(())
@@ -693,6 +733,7 @@ fn row_to_node(row: &rusqlite::Row<'_>) -> Result<Node> {
     kind: row.get(1)?,
     name: row.get(2)?,
     path: row.get(3)?,
+    line: row.get(4)?,
   })
 }
 
@@ -703,6 +744,8 @@ fn row_to_edge(row: &rusqlite::Row<'_>) -> Result<Edge> {
     kind: row.get(2)?,
     confidence: row.get(3)?,
     source_extractor: row.get(4)?,
+    source_path: row.get(5)?,
+    source_line: row.get(6)?,
   })
 }
 
@@ -712,6 +755,7 @@ fn row_to_neighbor_node(row: &rusqlite::Row<'_>, offset: usize) -> Result<Node> 
     kind: row.get(offset + 1)?,
     name: row.get(offset + 2)?,
     path: row.get(offset + 3)?,
+    line: row.get(offset + 4)?,
   })
 }
 
@@ -740,12 +784,16 @@ mod tests {
           kind: "fn".to_owned(),
           name: Some("a".to_owned()),
           path: Some("src/lib.rs".to_owned()),
+
+          line: None,
         },
         Node {
           id: "fn:demo::b".to_owned(),
           kind: "fn".to_owned(),
           name: Some("b".to_owned()),
           path: Some("src/lib.rs".to_owned()),
+
+          line: None,
         },
       ],
       edges: vec![Edge::new("fn:demo::a", "fn:demo::b", "CALLS", 0.9)],
@@ -826,12 +874,16 @@ mod tests {
           kind: "fn".to_owned(),
           name: Some("a".to_owned()),
           path: Some("src/a.rs".to_owned()),
+
+          line: None,
         },
         Node {
           id: "fn:demo::b".to_owned(),
           kind: "fn".to_owned(),
           name: Some("b".to_owned()),
           path: Some("src/b.rs".to_owned()),
+
+          line: None,
         },
       ],
       edges: vec![Edge::new("fn:demo::a", "fn:demo::b", "CALLS", 0.9)],
@@ -862,6 +914,8 @@ mod tests {
         kind: "fn".to_owned(),
         name: Some("a_renamed".to_owned()),
         path: Some("src/lib.rs".to_owned()),
+
+        line: None,
       }],
       edges: vec![],
     };
@@ -941,12 +995,16 @@ mod tests {
           kind: "fn".to_owned(),
           name: Some("caller".to_owned()),
           path: Some("src/api.rs".to_owned()),
+
+          line: None,
         },
         Node {
           id: "fn:demo::callee".to_owned(),
           kind: "fn".to_owned(),
           name: Some("callee".to_owned()),
           path: Some("src/helper.rs".to_owned()),
+
+          line: None,
         },
       ],
       edges: vec![Edge::new(
@@ -985,18 +1043,24 @@ mod tests {
           kind: "mod".to_owned(),
           name: Some("a".to_owned()),
           path: Some("src/a.ts".to_owned()),
+
+          line: None,
         },
         Node {
           id: "mod:src/b".to_owned(),
           kind: "mod".to_owned(),
           name: Some("b".to_owned()),
           path: Some("src/b.ts".to_owned()),
+
+          line: None,
         },
         Node {
           id: "mod:src/c".to_owned(),
           kind: "mod".to_owned(),
           name: Some("c".to_owned()),
           path: Some("src/c.ts".to_owned()),
+
+          line: None,
         },
       ],
       edges: vec![

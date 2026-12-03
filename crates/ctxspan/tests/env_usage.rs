@@ -63,10 +63,7 @@ export default Schema
     .assert()
     .success();
 
-  ctxspan_cmd(&work)
-    .args(["index"])
-    .assert()
-    .success();
+  ctxspan_cmd(&work).args(["index"]).assert().success();
 
   ctxspan_cmd(&work)
     .args(["env-usage", "LOG_LEVEL"])

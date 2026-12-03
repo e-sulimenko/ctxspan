@@ -31,7 +31,9 @@ fn write(path: &Path, content: &str) {
 }
 
 fn index_and_open(root: &Path) -> GraphStore {
-  Config::template().write(&default_config_path(root)).unwrap();
+  Config::template()
+    .write(&default_config_path(root))
+    .unwrap();
   let config_path = default_config_path(root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::parse::{is_ts_file, parse_source};
@@ -226,14 +226,19 @@ fn apply_route_call(
     if obj.kind() != "object" {
       return;
     }
-    let Some(url) =
-      object_string_prop(obj, source, "url").or_else(|| object_string_prop(obj, source, "path"))
+    let Some(url_node) = object_prop(obj, source, "url")
+      .or_else(|| object_prop(obj, source, "path"))
+      .map(unwrap_ts)
     else {
+      return;
+    };
+    let Some(url) = string_literal_text(url_node, source) else {
       return;
     };
     if !url.starts_with('/') {
       return;
     }
+    let line = line_number(url_node.start_position().row);
     let Some(handler) =
       object_prop(obj, source, "handler").and_then(|n| handler_name(unwrap_ts(n), source))
     else {
@@ -250,6 +255,7 @@ fn apply_route_call(
         &join_path(&prefix, &url),
         &fn_id,
         file_path,
+        line,
       );
     }
     return;
@@ -261,10 +267,11 @@ fn apply_route_call(
   let Some(first) = args.named_child(0) else {
     return;
   };
-  let Some(path) = string_literal_text(unwrap_ts(first), source).filter(|p| p.starts_with('/'))
-  else {
+  let first = unwrap_ts(first);
+  let Some(path) = string_literal_text(first, source).filter(|p| p.starts_with('/')) else {
     return;
   };
+  let line = line_number(first.start_position().row);
   let Some(handler) = last_handler_after(args, 1, source) else {
     return;
   };
@@ -278,6 +285,7 @@ fn apply_route_call(
     &join_path(&prefix, &path),
     &fn_id,
     file_path,
+    line,
   );
 }
 
@@ -447,6 +455,7 @@ fn push_route(
   path: &str,
   fn_id: &str,
   file_path: &str,
+  line: u32,
 ) {
   let qualifier = format!("{method} {path}");
   let route_id = format!("route:{qualifier}");
@@ -456,6 +465,7 @@ fn push_route(
       kind: "route".to_owned(),
       name: Some(qualifier),
       path: Some(file_path.to_owned()),
+      line: Some(line),
     });
   }
   if edges
@@ -464,7 +474,7 @@ fn push_route(
   {
     return;
   }
-  edges.push(Edge::new(route_id, fn_id, "HANDLES", CONFIDENCE));
+  edges.push(Edge::new(route_id, fn_id, "HANDLES", CONFIDENCE).observed(file_path, line));
 }
 
 fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
@@ -546,6 +556,8 @@ mod tests {
         kind: "fn".to_owned(),
         name: id.rsplit_once('#').map(|(_, n)| n.to_owned()),
         path: Some((*path).to_owned()),
+
+        line: None,
       })
       .collect();
     let ctx = ExtractContext::with_seed(

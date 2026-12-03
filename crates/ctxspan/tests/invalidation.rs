@@ -60,7 +60,9 @@ fn index_repo(root: &Path) -> IndexOptions {
 fn invalidation_reindexes_dependent_when_callee_hash_changes() {
   let root = temp_repo();
   setup_repo(&root);
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
 
   index_repo(&root);
 
@@ -88,7 +90,9 @@ fn invalidation_reindexes_dependent_when_callee_hash_changes() {
 fn invalidation_removes_stale_call_to_renamed_callee() {
   let root = temp_repo();
   setup_repo(&root);
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
 
   index_repo(&root);
 
@@ -120,7 +124,9 @@ fn invalidation_removes_stale_call_to_renamed_callee() {
 fn invalidation_refreshes_calls_when_callee_keeps_wrapper() {
   let root = temp_repo();
   setup_repo(&root);
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
 
   index_repo(&root);
 
@@ -168,10 +174,7 @@ fn invalidation_e2e_via_cli() {
     .assert()
     .success();
 
-  ctxspan_cmd(&root)
-    .args(["index"])
-    .assert()
-    .success();
+  ctxspan_cmd(&root).args(["index"]).assert().success();
 
   write(&root.join("src/helper.rs"), "pub fn persist_user() {}\n");
 
@@ -204,7 +207,9 @@ fn setup_reexport_repo(root: &Path) {
 fn invalidation_reindexes_reexport_chain_two_hops() {
   let root = temp_repo();
   setup_reexport_repo(&root);
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
 
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();

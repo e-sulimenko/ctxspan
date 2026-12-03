@@ -7,12 +7,20 @@ use common::{cleanup_work_dir, ctxspan_cmd, isolated_work_dir, repo_root};
 
 #[test]
 fn golden_v08_clickhouse_rs() {
-  run_check("v08-ch-rs", "fixtures/v0.8-clickhouse-rs", "fixtures/golden/v0.8-clickhouse-rs.json");
+  run_check(
+    "v08-ch-rs",
+    "fixtures/v0.8-clickhouse-rs",
+    "fixtures/golden/v0.8-clickhouse-rs.json",
+  );
 }
 
 #[test]
 fn golden_v08_redux() {
-  run_check("v08-redux", "fixtures/v0.8-redux", "fixtures/golden/v0.8-redux.json");
+  run_check(
+    "v08-redux",
+    "fixtures/v0.8-redux",
+    "fixtures/golden/v0.8-redux.json",
+  );
 }
 
 #[test]

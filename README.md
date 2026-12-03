@@ -6,23 +6,37 @@ Code and system knowledge graph for AI agents. Index a repository, query callers
 
 Scope: [docs/V0.7.md](docs/V0.7.md) (closed: [docs/V0.6.md](docs/V0.6.md) … [docs/V0.1.md](docs/V0.1.md)).
 
-## Requirements
-
-- Rust toolchain (stable, edition 2021)
-
 ## Install
 
-From a clone of this repository:
+Download the binary for your system (`ctxspan` on macOS and Linux, `ctxspan.exe` on Windows). Rust is only for building that file from this repo.
+
+From the directory that contains the binary:
+
+```bash
+./ctxspan setup
+```
+
+`setup` copies the binary onto `PATH` (`~/.local/bin` on macOS and Ubuntu, `%USERPROFILE%\bin` on Windows), writes the OpenCode plugin to `~/.config/opencode/plugins/ctxspan.ts`, and adds the `ctxspan` MCP server to `~/.config/opencode/opencode.json`. The plugin calls `ctxspan span` before the model. MCP is there for tools; OpenCode does not have to decide to call it.
+
+Restart OpenCode and open a new terminal. Check with `ctxspan --version`.
+
+In each repository:
+
+```bash
+ctxspan index
+```
+
+`index` creates `.ctxspan/` when the repository does not have one yet. Run it again after the code changes.
+
+If the only OpenCode config is `opencode.jsonc`, `setup` still installs the plugin and leaves that file unchanged. A missing binary or a missing graph is reported in the system prompt. An empty span means the message had nothing the graph could resolve.
+
+Manual `PATH` steps, if `setup` could not edit the shell config: [docs/CONFIG.md](docs/CONFIG.md).
+
+Build from source, then run the same command:
 
 ```bash
 cargo install --path crates/ctxspan
-```
-
-Or build locally:
-
-```bash
-cargo build --release -p ctxspan
-# binary: target/release/ctxspan
+ctxspan setup
 ```
 
 ## Quick start
@@ -98,9 +112,13 @@ After `ctxspan init` and `ctxspan index` in the repo, add to Cursor MCP settings
 
 | Command | Purpose |
 |---------|---------|
+| `setup` | Copy this binary onto PATH and install the OpenCode plugin and MCP server |
 | `init [PATH]` | Create repo `.ctxspan/` and `~/.ctxspan/ctxspan.yaml` if missing |
-| `index [PATH]` | Scan repo and build graph (`--force` = full rebuild) |
+| `index [PATH]` | Scan repo and build graph (`--force` = full rebuild). Creates `.ctxspan/` when it is missing |
+| `watch [PATH]` | Incremental index when files change. Skips `.ctxspan/`, `.git`, `target`, `node_modules` |
 | `find NAME` | Find symbol by name |
+| `shared NAME` | Same `topic`, `route`, or `env` id across `--config` graphs. Does not merge them |
+| `boundaries NAME` | IMPORTS that cross a `pkg`, `crate`, or `mod` |
 | `callers NAME` | Who calls this function |
 | `callees NAME` | What this function calls |
 | `references NAME` | Incident edges (except DEFINES) |
@@ -108,9 +126,12 @@ After `ctxspan init` and `ctxspan index` in the repo, add to Cursor MCP settings
 | `blast-radius NODE` | Incoming impact subgraph (advisory) |
 | `env-usage NAME` | Code that READS an env var (names only) |
 | `route-to-data ROUTE` | HTTP/GraphQL origin → handler → READS/WRITES (Axum, Express, NestJS, `gql:*`) |
+| `span --text TEXT` | Anchors in the text → one graph package; empty stdout if none resolve |
 | `stats` | Node/edge counts plus `indexed_at` / `index_age_seconds` |
 | `serve` | MCP server (stdio) |
 | `check FILE.json` | Compare graph to golden JSON |
+
+OpenCode, after `ctxspan setup`, loads `~/.config/opencode/plugins/ctxspan.ts` and runs `ctxspan span` on the user message before the model. Empty span stdout adds nothing. A failed span adds one system line. See [docs/CONFIG.md](docs/CONFIG.md).
 
 Global flag: `--config path/to/ctxspan.yaml` (CLI / fixtures / tests). Default: walk-up to repo `.ctxspan/` + home yaml. Not used in mcp.json.
 

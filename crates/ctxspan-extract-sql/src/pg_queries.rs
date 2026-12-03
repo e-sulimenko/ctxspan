@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::rust_parse::{is_rust_file, parse_rust_source};
@@ -88,7 +88,7 @@ fn collect_query_edges(
   edges: &mut Vec<Edge>,
 ) {
   if node.kind() == "call_expression" {
-    if let Some(sql) = extract_query_sql(node, source) {
+    if let Some((sql, line)) = extract_query_sql(node, source) {
       if let Some(caller_id) = enclosing_fn_id(node, source, file_path, known_fn_ids) {
         for access in parse_sql_query(&sql) {
           if known_targets.contains(&access.target_id) {
@@ -102,6 +102,8 @@ fn collect_query_edges(
               } else {
                 CONFIDENCE_WRITES
               },
+              file_path,
+              line,
             );
           }
         }
@@ -130,7 +132,7 @@ fn collect_rust_query_edges(
   edges: &mut Vec<Edge>,
 ) {
   if node.kind() == "call_expression" {
-    if let Some(sql) = extract_rust_query_sql(node, source) {
+    if let Some((sql, line)) = extract_rust_query_sql(node, source) {
       if let Some(caller_id) = enclosing_rust_fn_id(node, source, file_path, seed_fns) {
         for access in parse_sql_query(&sql) {
           if known_targets.contains(&access.target_id) {
@@ -144,6 +146,8 @@ fn collect_rust_query_edges(
               } else {
                 CONFIDENCE_WRITES
               },
+              file_path,
+              line,
             );
           }
         }
@@ -163,7 +167,7 @@ fn collect_rust_query_edges(
   }
 }
 
-fn extract_rust_query_sql(node: TsNode, source: &str) -> Option<String> {
+fn extract_rust_query_sql(node: TsNode, source: &str) -> Option<(String, u32)> {
   let function = node.child_by_field_name("function")?;
   if !is_rust_query_callee(function, source) {
     return None;
@@ -173,7 +177,7 @@ fn extract_rust_query_sql(node: TsNode, source: &str) -> Option<String> {
   for i in 0..args.named_child_count() {
     let arg = args.named_child(i).unwrap();
     if let Some(text) = rust_string_literal_text(arg, source) {
-      return Some(text);
+      return Some((text, line_number(arg.start_position().row)));
     }
   }
   None
@@ -284,7 +288,7 @@ fn rust_fn_name(node: &Node) -> Option<String> {
   id.rsplit("::").next().map(str::to_owned)
 }
 
-fn extract_query_sql(node: TsNode, source: &str) -> Option<String> {
+fn extract_query_sql(node: TsNode, source: &str) -> Option<(String, u32)> {
   let function = node.child_by_field_name("function")?;
   if !is_query_callee(function, source) {
     return None;
@@ -294,7 +298,7 @@ fn extract_query_sql(node: TsNode, source: &str) -> Option<String> {
   for i in 0..args.named_child_count() {
     let arg = args.named_child(i).unwrap();
     if let Some(text) = string_like_text(arg, source) {
-      return Some(text);
+      return Some((text, line_number(arg.start_position().row)));
     }
   }
   None
@@ -401,14 +405,22 @@ fn fn_id(file_path: &str, name: &str) -> String {
   format!("fn:{file_path}#{name}")
 }
 
-fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, confidence: f32) {
+fn push_edge(
+  edges: &mut Vec<Edge>,
+  src: &str,
+  dst: &str,
+  kind: &str,
+  confidence: f32,
+  file_path: &str,
+  line: u32,
+) {
   if edges
     .iter()
     .any(|e| e.src == src && e.dst == dst && e.kind == kind)
   {
     return;
   }
-  edges.push(Edge::new(src, dst, kind, confidence));
+  edges.push(Edge::new(src, dst, kind, confidence).observed(file_path, line));
 }
 
 fn unquote(s: &str) -> String {
@@ -467,12 +479,16 @@ mod tests {
         kind: "fn".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       },
       Node {
         id: "column:public.users.user_id".to_owned(),
         kind: "column".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       },
     ];
     let result = extract_with_seed(
@@ -496,6 +512,8 @@ mod tests {
       kind: "fn".to_owned(),
       name: None,
       path: None,
+
+      line: None,
     }];
     let result = extract_with_seed(
       &[(
@@ -507,6 +525,60 @@ mod tests {
     assert!(result.edges.is_empty());
   }
 
+  /// Two query sites in one file. The string literal is a READS edge. The template with only
+  /// an interpolation is not. On this pair the graph keeps 1 of 2.
+  #[test]
+  fn literal_query_is_kept_and_interpolated_query_is_absent() {
+    let seed = vec![
+      Node {
+        id: "fn:src/db/users.ts#staticRead".to_owned(),
+        kind: "fn".to_owned(),
+        name: None,
+        path: None,
+        line: None,
+      },
+      Node {
+        id: "fn:src/db/users.ts#dynamicRead".to_owned(),
+        kind: "fn".to_owned(),
+        name: None,
+        path: None,
+        line: None,
+      },
+      Node {
+        id: "column:public.users.id".to_owned(),
+        kind: "column".to_owned(),
+        name: None,
+        path: None,
+        line: None,
+      },
+    ];
+    let result = extract_with_seed(
+      &[(
+        "src/db/users.ts",
+        r#"
+export async function staticRead(pool) {
+  await pool.query('SELECT id FROM users WHERE id = $1');
+}
+export async function dynamicRead(pool, sql) {
+  await pool.query(`${sql}`);
+}
+"#,
+      )],
+      &seed,
+    );
+    let reads: Vec<_> = result
+      .edges
+      .iter()
+      .filter(|e| e.kind == "READS" && e.dst == "column:public.users.id")
+      .map(|e| e.src.as_str())
+      .collect();
+    assert_eq!(reads, vec!["fn:src/db/users.ts#staticRead"]);
+    assert!(!result
+      .edges
+      .iter()
+      .any(|e| e.src == "fn:src/db/users.ts#dynamicRead"));
+  }
+
   #[test]
   fn rust_query_writes_column_when_in_seed() {
     let seed = vec![
@@ -515,12 +587,16 @@ mod tests {
         kind: "fn".to_owned(),
         name: Some("create_user".to_owned()),
         path: Some("src/main.rs".to_owned()),
+
+        line: None,
       },
       Node {
         id: "column:public.users.user_id".to_owned(),
         kind: "column".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       },
     ];
     let result = extract_with_seed(
@@ -546,18 +622,24 @@ fn query(_: &str) {}"#,
         kind: "fn".to_owned(),
         name: Some("Catalog.get_peer_id_i32".to_owned()),
         path: Some("src/lib.rs".to_owned()),
+
+        line: None,
       },
       Node {
         id: "column:public.peers.id".to_owned(),
         kind: "column".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       },
       Node {
         id: "table:public.peers".to_owned(),
         kind: "table".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       },
     ];
     let result = extract_with_seed(

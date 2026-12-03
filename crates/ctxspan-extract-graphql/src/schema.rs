@@ -17,6 +17,8 @@ pub fn extract_schema(source: &str, file_path: &str, nodes: &mut Vec<Node>, edge
       kind: "file".to_owned(),
       name: Some(file_name),
       path: Some(file_path.to_owned()),
+
+      line: None,
     },
   );
 
@@ -32,6 +34,8 @@ pub fn extract_schema(source: &str, file_path: &str, nodes: &mut Vec<Node>, edge
             kind: "gql".to_owned(),
             name: Some(name),
             path: Some(file_path.to_owned()),
+
+            line: None,
           },
         );
         push_edge(
@@ -48,6 +52,8 @@ pub fn extract_schema(source: &str, file_path: &str, nodes: &mut Vec<Node>, edge
           kind: "gql_type".to_owned(),
           name: Some(typedef.name.clone()),
           path: Some(file_path.to_owned()),
+
+          line: None,
         },
       );
       push_edge(

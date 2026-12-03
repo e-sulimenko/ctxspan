@@ -1,10 +1,10 @@
 mod parse;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::parse::{is_ts_file, parse_source};
@@ -45,14 +45,14 @@ impl Extractor for ReduxExtractor {
       parsed.push((file_path, source, tree));
     }
 
-    let mut slice_names: HashSet<String> = HashSet::new();
+    let mut slice_lines: HashMap<String, u32> = HashMap::new();
     for (_file_path, source, tree) in &parsed {
-      collect_slice_names(tree.root_node(), source, &mut slice_names);
+      collect_slice_names(tree.root_node(), source, &mut slice_lines);
     }
 
     let mut nodes = Vec::new();
-    for name in &slice_names {
-      push_named(&mut nodes, &slice_id(name), "slice", name, "");
+    for (name, line) in &slice_lines {
+      push_named(&mut nodes, &slice_id(name), "slice", name, "", Some(*line));
     }
 
     let mut edges = Vec::new();
@@ -75,22 +75,26 @@ fn slice_id(name: &str) -> String {
   format!("slice:{name}")
 }
 
-fn collect_slice_names(node: TsNode, source: &str, names: &mut HashSet<String>) {
+fn collect_slice_names(node: TsNode, source: &str, lines: &mut HashMap<String, u32>) {
   if node.kind() == "call_expression" {
-    if let Some(name) = create_slice_name(node, source).or_else(|| reducer_map_keys(node, source)) {
-      for n in name {
-        if is_slice_name(&n) {
-          names.insert(n);
+    if let Some((name, line)) = create_slice_site(node, source) {
+      if is_slice_name(&name) {
+        lines.entry(name).or_insert(line);
+      }
+    } else if let Some(keys) = reducer_map_sites(node, source) {
+      for (name, line) in keys {
+        if is_slice_name(&name) {
+          lines.entry(name).or_insert(line);
         }
       }
     }
   }
   for i in 0..node.named_child_count() {
-    collect_slice_names(node.named_child(i).unwrap(), source, names);
+    collect_slice_names(node.named_child(i).unwrap(), source, lines);
   }
 }
 
-fn create_slice_name(node: TsNode, source: &str) -> Option<Vec<String>> {
+fn create_slice_site(node: TsNode, source: &str) -> Option<(String, u32)> {
   let function = node.child_by_field_name("function")?;
   if callee_identifier(function, source)?.as_str() != "createSlice" {
     return None;
@@ -100,15 +104,12 @@ fn create_slice_name(node: TsNode, source: &str) -> Option<Vec<String>> {
   if first.kind() != "object" {
     return None;
   }
-  let name = object_prop_string(first, source, "name")?;
-  if is_slice_name(&name) {
-    Some(vec![name])
-  } else {
-    None
-  }
+  let value = unwrap_ts(object_prop(first, source, "name")?);
+  let name = string_literal_text(value, source)?;
+  Some((name, line_number(value.start_position().row)))
 }
 
-fn reducer_map_keys(node: TsNode, source: &str) -> Option<Vec<String>> {
+fn reducer_map_sites(node: TsNode, source: &str) -> Option<Vec<(String, u32)>> {
   let function = node.child_by_field_name("function")?;
   let callee = callee_identifier(function, source)?;
   if callee != "combineReducers" && callee != "configureStore" {
@@ -136,7 +137,7 @@ fn reducer_map_keys(node: TsNode, source: &str) -> Option<Vec<String>> {
     if pair.kind() == "shorthand_property_identifier" {
       let key = node_text(pair, source);
       if is_slice_name(&key) {
-        names.push(key);
+        names.push((key, line_number(pair.start_position().row)));
       }
       continue;
     }
@@ -145,7 +146,7 @@ fn reducer_map_keys(node: TsNode, source: &str) -> Option<Vec<String>> {
     };
     let key_text = object_key_text(key, source);
     if is_slice_name(&key_text) {
-      names.push(key_text);
+      names.push((key_text, line_number(key.start_position().row)));
     }
   }
   if names.is_empty() {
@@ -164,11 +165,11 @@ fn collect_selector_reads(
   edges: &mut Vec<Edge>,
 ) {
   if node.kind() == "call_expression" {
-    if let Some(slice) = use_selector_slice(node, source) {
+    if let Some((slice, line)) = use_selector_slice(node, source) {
       if let Some(src) = enclosing_caller_id(node, source, file_path, known_ids) {
         let dst = slice_id(&slice);
-        push_named(nodes, &dst, "slice", &slice, file_path);
-        push_edge(edges, &src, &dst, "READS", CONFIDENCE);
+        push_named(nodes, &dst, "slice", &slice, file_path, Some(line));
+        push_edge(edges, &src, &dst, "READS", CONFIDENCE, file_path, line);
       }
     }
   }
@@ -185,7 +186,7 @@ fn collect_selector_reads(
 }
 
 /// `useSelector((state) => state.counter…)` → `counter` (first member after the param).
-fn use_selector_slice(node: TsNode, source: &str) -> Option<String> {
+fn use_selector_slice(node: TsNode, source: &str) -> Option<(String, u32)> {
   let function = node.child_by_field_name("function")?;
   if callee_identifier(function, source)?.as_str() != "useSelector" {
     return None;
@@ -227,14 +228,14 @@ fn ident_or_required(node: TsNode, source: &str) -> Option<String> {
   }
 }
 
-fn first_state_member(node: TsNode, source: &str, param: &str) -> Option<String> {
+fn first_state_member(node: TsNode, source: &str, param: &str) -> Option<(String, u32)> {
   if node.kind() == "member_expression" {
     let object = node.child_by_field_name("object")?;
     let property = node.child_by_field_name("property")?;
     if object.kind() == "identifier" && node_text(object, source) == param {
       let name = node_text(property, source);
       if is_slice_name(&name) {
-        return Some(name);
+        return Some((name, line_number(property.start_position().row)));
       }
     }
     if let Some(found) = first_state_member(object, source, param) {
@@ -318,10 +319,6 @@ fn callee_identifier(function: TsNode, source: &str) -> Option<String> {
   }
 }
 
-fn object_prop_string(obj: TsNode, source: &str, key: &str) -> Option<String> {
-  object_prop(obj, source, key).and_then(|n| string_literal_text(unwrap_ts(n), source))
-}
-
 fn object_prop<'a>(obj: TsNode<'a>, source: &str, key: &str) -> Option<TsNode<'a>> {
   for i in 0..obj.named_child_count() {
     let pair = obj.named_child(i).unwrap();
@@ -403,10 +400,20 @@ fn is_slice_name(name: &str) -> bool {
     && name
       .chars()
       .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-    && name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+    && name
+      .chars()
+      .next()
+      .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
 }
 
-fn push_named(nodes: &mut Vec<Node>, id: &str, kind: &str, name: &str, path: &str) {
+fn push_named(
+  nodes: &mut Vec<Node>,
+  id: &str,
+  kind: &str,
+  name: &str,
+  path: &str,
+  line: Option<u32>,
+) {
   if nodes.iter().any(|n| n.id == id) {
     return;
   }
@@ -419,17 +426,26 @@ fn push_named(nodes: &mut Vec<Node>, id: &str, kind: &str, name: &str, path: &st
     } else {
       Some(path.to_owned())
     },
+    line,
   });
 }
 
-fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, confidence: f32) {
+fn push_edge(
+  edges: &mut Vec<Edge>,
+  src: &str,
+  dst: &str,
+  kind: &str,
+  confidence: f32,
+  file_path: &str,
+  line: u32,
+) {
   if edges
     .iter()
     .any(|e| e.src == src && e.dst == dst && e.kind == kind)
   {
     return;
   }
-  edges.push(Edge::new(src, dst, kind, confidence));
+  edges.push(Edge::new(src, dst, kind, confidence).observed(file_path, line));
 }
 
 fn node_text(node: TsNode, source: &str) -> String {
@@ -475,6 +491,7 @@ mod tests {
       kind: "fn".to_owned(),
       name: Some(name.to_owned()),
       path: Some(path.to_owned()),
+      line: None,
     }
   }
 

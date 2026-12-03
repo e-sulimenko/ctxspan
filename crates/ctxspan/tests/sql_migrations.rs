@@ -47,7 +47,9 @@ fn index_includes_migration_schema_nodes() {
     "CREATE TABLE public.users (user_id UUID, email TEXT);",
   );
 
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();
@@ -101,10 +103,7 @@ fn index_sql_via_cli() {
     .assert()
     .success();
 
-  ctxspan_cmd(&root)
-    .args(["index"])
-    .assert()
-    .success();
+  ctxspan_cmd(&root).args(["index"]).assert().success();
 
   let graph_path = repo_graph_db(&root);
   let store = GraphStore::open(&graph_path).unwrap();

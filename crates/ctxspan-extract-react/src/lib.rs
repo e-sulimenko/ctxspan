@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::{
@@ -85,14 +85,15 @@ struct FileFacts {
   package_bindings: HashSet<String>,
   lazy_bindings: HashMap<String, String>,
   components: Vec<ComponentFacts>,
-  hooks: Vec<String>,
+  hooks: Vec<(String, u32)>,
 }
 
 struct ComponentFacts {
   name: String,
-  jsx_tags: Vec<(String, bool)>,
-  component_props: Vec<String>,
-  hook_calls: Vec<String>,
+  line: u32,
+  jsx_tags: Vec<(String, bool, u32)>,
+  component_props: Vec<(String, u32)>,
+  hook_calls: Vec<(String, u32)>,
 }
 
 fn collect_file(root: TsNode, source: &str, file_path: &str, indexed: &[String]) -> FileFacts {
@@ -130,15 +131,15 @@ fn collect_symbols(node: TsNode, source: &str, facts: &mut FileFacts) {
   match node.kind() {
     "function_declaration" | "generator_function_declaration" => {
       if let Some(name) = field_name(node, source, "name") {
-        consider_function_like(&name, node, source, facts);
+        consider_function_like(&name, node, node, source, facts);
       }
     }
     "class_declaration" => {
       if let Some(name) = field_name(node, source, "name") {
         if is_pascal_case(&name) && class_extends_component(node, source) {
-          facts
-            .components
-            .push(collect_component(&name, node, source));
+          let mut component = collect_component(&name, node, source);
+          component.line = line_number(node.start_position().row);
+          facts.components.push(component);
         }
       }
     }
@@ -172,19 +173,26 @@ fn collect_variable_symbols(node: TsNode, source: &str, facts: &mut FileFacts) {
     if !is_function_like(value) {
       continue;
     }
-    consider_function_like(&name, value, source, facts);
+    consider_function_like(&name, value, child, source, facts);
   }
 }
 
-fn consider_function_like(name: &str, body_root: TsNode, source: &str, facts: &mut FileFacts) {
+fn consider_function_like(
+  name: &str,
+  body_root: TsNode,
+  decl: TsNode,
+  source: &str,
+  facts: &mut FileFacts,
+) {
+  let line = line_number(decl.start_position().row);
   if is_custom_hook(name) {
-    facts.hooks.push(name.to_owned());
+    facts.hooks.push((name.to_owned(), line));
     return;
   }
   if is_pascal_case(name) && contains_jsx(body_root) {
-    facts
-      .components
-      .push(collect_component(name, body_root, source));
+    let mut component = collect_component(name, body_root, source);
+    component.line = line;
+    facts.components.push(component);
   }
 }
 
@@ -202,6 +210,7 @@ fn collect_component(name: &str, root: TsNode, source: &str) -> ComponentFacts {
   );
   ComponentFacts {
     name: name.to_owned(),
+    line: line_number(root.start_position().row),
     jsx_tags,
     component_props,
     hook_calls,
@@ -211,9 +220,9 @@ fn collect_component(name: &str, root: TsNode, source: &str) -> ComponentFacts {
 fn walk_component_body(
   node: TsNode,
   source: &str,
-  jsx_tags: &mut Vec<(String, bool)>,
-  component_props: &mut Vec<String>,
-  hook_calls: &mut Vec<String>,
+  jsx_tags: &mut Vec<(String, bool, u32)>,
+  component_props: &mut Vec<(String, u32)>,
+  hook_calls: &mut Vec<(String, u32)>,
   skip_nested: bool,
 ) {
   if skip_nested && is_nested_symbol_root(node, source) {
@@ -224,9 +233,10 @@ fn walk_component_body(
     "jsx_self_closing_element" | "jsx_opening_element" => {
       if let Some(tag) = jsx_tag_name(node, source) {
         if is_pascal_case(&tag) {
-          jsx_tags.push((tag, is_conditional_jsx(node)));
+          let line = line_number(node.start_position().row);
+          jsx_tags.push((tag, is_conditional_jsx(node), line));
           if let Some(ident) = jsx_component_prop_ident(node, source) {
-            component_props.push(ident);
+            component_props.push((ident, line));
           }
         }
       }
@@ -234,7 +244,7 @@ fn walk_component_body(
     "call_expression" => {
       if let Some(callee) = call_identifier(node, source) {
         if is_custom_hook(&callee) {
-          hook_calls.push(callee);
+          hook_calls.push((callee, line_number(node.start_position().row)));
         }
       }
     }
@@ -290,6 +300,7 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
           kind: "component".to_owned(),
           name: Some(component.name.clone()),
           path: Some(file.file_path.clone()),
+          line: Some(component.line),
         },
       );
       ensure_file_node(&mut nodes, &fid, &file_name, &file.file_path);
@@ -308,7 +319,7 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
         .push((component.name.clone(), id));
     }
 
-    for hook_name in &file.hooks {
+    for (hook_name, line) in &file.hooks {
       let id = hook_id(&file.file_path, hook_name);
       push_node(
         &mut nodes,
@@ -317,6 +328,7 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
           kind: "hook".to_owned(),
           name: Some(hook_name.clone()),
           path: Some(file.file_path.clone()),
+          line: Some(*line),
         },
       );
       ensure_file_node(&mut nodes, &fid, &file_name, &file.file_path);
@@ -332,7 +344,7 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
   for file in files {
     for component in &file.components {
       let src = component_id(&file.file_path, &component.name);
-      for (tag, conditional) in &component.jsx_tags {
+      for (tag, conditional, line) in &component.jsx_tags {
         let Some(dst) = resolve_render_target(
           tag,
           file,
@@ -352,10 +364,10 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
         };
         push_edge(
           &mut edges,
-          Edge::new(src.clone(), dst, "RENDERS", confidence),
+          Edge::new(src.clone(), dst, "RENDERS", confidence).observed(&file.file_path, *line),
         );
       }
-      for prop_name in &component.component_props {
+      for (prop_name, line) in &component.component_props {
         let Some(dst) = resolve_render_target(
           prop_name,
           file,
@@ -370,10 +382,10 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
         }
         push_edge(
           &mut edges,
-          Edge::new(src.clone(), dst, "RENDERS", RENDERS_EXPLICIT),
+          Edge::new(src.clone(), dst, "RENDERS", RENDERS_EXPLICIT).observed(&file.file_path, *line),
         );
       }
-      for hook_name in &component.hook_calls {
+      for (hook_name, line) in &component.hook_calls {
         let Some(dst) = resolve_symbol(
           hook_name,
           &file.file_path,
@@ -386,7 +398,8 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
         };
         push_edge(
           &mut edges,
-          Edge::new(src.clone(), dst, "USES_HOOK", USES_HOOK_CONFIDENCE),
+          Edge::new(src.clone(), dst, "USES_HOOK", USES_HOOK_CONFIDENCE)
+            .observed(&file.file_path, *line),
         );
       }
     }
@@ -876,6 +889,8 @@ fn ensure_file_node(nodes: &mut Vec<Node>, id: &str, name: &str, path: &str) {
       kind: "file".to_owned(),
       name: Some(name.to_owned()),
       path: Some(path.to_owned()),
+
+      line: None,
     },
   );
 }

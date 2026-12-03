@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use ctxspan_core::{Edge, Node};
+use ctxspan_core::{line_number, Edge, Node};
 use tree_sitter::{Node as TsNode, Tree};
 
 use crate::module::{mod_id, symbol_id};
@@ -67,6 +67,7 @@ fn walk_node(
           current_mod_segments,
           file_path,
           parent_mod_id,
+          line_number(node.start_position().row),
         );
         if impl_ty.is_some() {
           out.impl_fn_ids.insert(id);
@@ -83,6 +84,7 @@ fn walk_node(
           current_mod_segments,
           file_path,
           parent_mod_id,
+          line_number(node.start_position().row),
         );
       }
     }
@@ -96,6 +98,7 @@ fn walk_node(
           current_mod_segments,
           file_path,
           parent_mod_id,
+          line_number(node.start_position().row),
         );
       }
     }
@@ -109,6 +112,7 @@ fn walk_node(
           current_mod_segments,
           file_path,
           parent_mod_id,
+          line_number(node.start_position().row),
         );
       }
     }
@@ -122,6 +126,7 @@ fn walk_node(
           current_mod_segments,
           file_path,
           parent_mod_id,
+          line_number(node.start_position().row),
         );
       }
     }
@@ -135,6 +140,7 @@ fn walk_node(
           kind: "mod".to_owned(),
           name: Some(name),
           path: Some(file_path.to_owned()),
+          line: Some(line_number(node.start_position().row)),
         });
         out.edges.push(defines_edge(&child_mod_id, parent_mod_id));
 
@@ -196,6 +202,7 @@ fn push_symbol(
   mod_segments: &[String],
   file_path: &str,
   parent_mod_id: &str,
+  line: u32,
 ) {
   let id = symbol_id(kind, crate_name, mod_segments, name);
   out.nodes.push(Node {
@@ -203,6 +210,7 @@ fn push_symbol(
     kind: kind.to_owned(),
     name: Some(name.to_owned()),
     path: Some(file_path.to_owned()),
+    line: Some(line),
   });
   out.edges.push(defines_edge(&id, parent_mod_id));
 }
@@ -266,7 +274,10 @@ mod tests {
     let source = "pub fn greet() {}";
     let tree = parse::parse_source(source).unwrap();
     let out = extract_symbols(source, &tree, "demo", &[], "src/lib.rs", "mod:demo");
-    assert!(out.nodes.iter().any(|n| n.id == "fn:demo::greet"));
+    assert!(out
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:demo::greet" && n.line == Some(1)));
     assert!(out
       .edges
       .iter()

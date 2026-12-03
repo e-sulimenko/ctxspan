@@ -213,12 +213,16 @@ mod tests {
           kind: "fn".to_owned(),
           name: Some("a".to_owned()),
           path: Some("src/lib.rs".to_owned()),
+
+          line: None,
         },
         Node {
           id: "fn:demo::b".to_owned(),
           kind: "fn".to_owned(),
           name: Some("b".to_owned()),
           path: Some("src/lib.rs".to_owned()),
+
+          line: None,
         },
       ],
       edges: vec![Edge::new("fn:demo::a", "fn:demo::b", "CALLS", 0.9)],

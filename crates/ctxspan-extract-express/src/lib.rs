@@ -5,7 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::parse::{is_ts_file, parse_source, resolve_module_file, resolve_relative_module};
@@ -97,6 +97,7 @@ impl Extractor for ExpressRoutesExtractor {
             &path,
             &fn_id,
             &facts.file_path,
+            route.line,
           );
         }
       }
@@ -133,10 +134,7 @@ impl HandlerResolver {
   fn resolve_handler(&self, facts: &FileFacts, handler: &str) -> Option<String> {
     if let Some((object, method)) = handler.split_once('.') {
       if let Some(target) = facts.default_imports.get(object) {
-        if let Some(id) = self
-          .by_path_name
-          .get(&(target.clone(), method.to_owned()))
-        {
+        if let Some(id) = self.by_path_name.get(&(target.clone(), method.to_owned())) {
           return Some(id.clone());
         }
       }
@@ -190,6 +188,7 @@ struct PendingRoute {
   method: String,
   path: String,
   handler: String,
+  line: u32,
 }
 
 fn collect_facts(
@@ -485,14 +484,14 @@ fn parse_route_call(node: TsNode, source: &str) -> Option<PendingRoute> {
   let args_node = node.child_by_field_name("arguments")?;
   let first = args_node.named_child(0)?;
 
-  let (path, handler) = if let Some(path) = route_path_literal(first, source) {
+  let (path, handler, line) = if let Some(path) = route_path_literal(first, source) {
     let handler = last_handler_after(args_node, 1, source)?;
-    (path, handler)
+    (path, handler, line_number(first.start_position().row))
   } else {
     let object = function.child_by_field_name("object")?;
-    let path = route_path_from_chain(object, source)?;
+    let (path, line) = route_path_from_chain(object, source)?;
     let handler = last_handler_after(args_node, 0, source)?;
-    (path, handler)
+    (path, handler, line)
   };
 
   Some(PendingRoute {
@@ -500,6 +499,7 @@ fn parse_route_call(node: TsNode, source: &str) -> Option<PendingRoute> {
     method,
     path,
     handler,
+    line,
   })
 }
 
@@ -524,7 +524,7 @@ fn call_object_ident(function: TsNode, source: &str) -> Option<String> {
   }
 }
 
-fn route_path_from_chain(mut node: TsNode, source: &str) -> Option<String> {
+fn route_path_from_chain(mut node: TsNode, source: &str) -> Option<(String, u32)> {
   loop {
     match node.kind() {
       "call_expression" => {
@@ -533,7 +533,8 @@ fn route_path_from_chain(mut node: TsNode, source: &str) -> Option<String> {
           let property = function.child_by_field_name("property")?;
           if node_text(property, source) == "route" {
             let first = node.child_by_field_name("arguments")?.named_child(0)?;
-            return route_path_literal(first, source);
+            let path = route_path_literal(first, source)?;
+            return Some((path, line_number(first.start_position().row)));
           }
           node = function.child_by_field_name("object")?;
           continue;
@@ -614,6 +615,7 @@ fn push_route(
   path: &str,
   fn_id: &str,
   file_path: &str,
+  line: u32,
 ) {
   let qualifier = format!("{method} {path}");
   let route_id = format!("route:{qualifier}");
@@ -623,6 +625,7 @@ fn push_route(
       kind: "route".to_owned(),
       name: Some(qualifier),
       path: Some(file_path.to_owned()),
+      line: Some(line),
     });
   }
   if edges
@@ -631,7 +634,7 @@ fn push_route(
   {
     return;
   }
-  edges.push(Edge::new(route_id, fn_id, "HANDLES", CONFIDENCE));
+  edges.push(Edge::new(route_id, fn_id, "HANDLES", CONFIDENCE).observed(file_path, line));
 }
 
 fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
@@ -698,6 +701,7 @@ mod tests {
       kind: "fn".to_owned(),
       name: Some(name.to_owned()),
       path: Some(path.to_owned()),
+      line: None,
     }
   }
 
@@ -723,7 +727,19 @@ export function mount(app) {
 }
 "#;
     let result = extract_with_seed(&[("src/routes.ts", source)], &seed);
-    assert!(result.nodes.iter().any(|n| n.id == "route:GET /users"));
+    let route = result
+      .nodes
+      .iter()
+      .find(|n| n.id == "route:GET /users")
+      .expect("route");
+    assert_eq!(route.line, Some(5));
+    let handles_users = result
+      .edges
+      .iter()
+      .find(|e| e.kind == "HANDLES" && e.src == "route:GET /users")
+      .expect("HANDLES");
+    assert_eq!(handles_users.source_line, Some(5));
+    assert_eq!(handles_users.source_path.as_deref(), Some("src/routes.ts"));
     assert!(handles(
       &result,
       "route:GET /users",

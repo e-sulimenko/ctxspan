@@ -38,7 +38,9 @@ fn index_v04_sequelize_and_kafkajs() {
   let work = isolated_work_dir("v04-extractors");
   copy_dir(&repo_root().join("fixtures/v0.4-slice"), &work);
 
-  Config::template().write(&default_config_path(&work)).unwrap();
+  Config::template()
+    .write(&default_config_path(&work))
+    .unwrap();
   let config_path = default_config_path(&work);
   let config = Config::load(&config_path).unwrap();
   let repo = config.repo_root(&config_path).unwrap();

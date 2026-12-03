@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::{table_id, table_name};
@@ -109,13 +109,13 @@ fn collect_tables(
   nodes: &mut Vec<Node>,
 ) {
   if node.kind() == "class_declaration" {
-    if let Some((class_name, literal)) = table_from_class(node, source) {
-      register_table(class_name, &literal, file_path, class_to_table, nodes);
+    if let Some((class_name, literal, line)) = table_from_class(node, source) {
+      register_table(class_name, &literal, file_path, line, class_to_table, nodes);
     }
   }
   if node.kind() == "call_expression" {
-    if let Some((class_name, literal)) = table_from_define_or_init(node, source) {
-      register_table(class_name, &literal, file_path, class_to_table, nodes);
+    if let Some((class_name, literal, line)) = table_from_define_or_init(node, source) {
+      register_table(class_name, &literal, file_path, line, class_to_table, nodes);
     }
   }
   for i in 0..node.named_child_count() {
@@ -133,6 +133,7 @@ fn register_table(
   class_name: String,
   literal: &str,
   file_path: &str,
+  line: u32,
   class_to_table: &mut HashMap<String, String>,
   nodes: &mut Vec<Node>,
 ) {
@@ -145,26 +146,26 @@ fn register_table(
     return;
   }
   class_to_table.insert(class_name, id.clone());
-  push_table_node(nodes, &id, &name, file_path);
+  push_table_node(nodes, &id, &name, file_path, line);
 }
 
-fn table_from_class(class: TsNode, source: &str) -> Option<(String, String)> {
+fn table_from_class(class: TsNode, source: &str) -> Option<(String, String, u32)> {
   let class_name = class
     .child_by_field_name("name")
     .map(|n| node_text(n, source))?;
-  if let Some(literal) = table_name_from_decorators(class, source) {
-    return Some((class_name, literal));
+  if let Some((literal, line)) = table_name_from_decorators(class, source) {
+    return Some((class_name, literal, line));
   }
   let parent = class.parent()?;
   if parent.kind() == "export_statement" {
-    if let Some(literal) = table_name_from_decorators(parent, source) {
-      return Some((class_name, literal));
+    if let Some((literal, line)) = table_name_from_decorators(parent, source) {
+      return Some((class_name, literal, line));
     }
   }
   None
 }
 
-fn table_name_from_decorators(node: TsNode, source: &str) -> Option<String> {
+fn table_name_from_decorators(node: TsNode, source: &str) -> Option<(String, u32)> {
   for decorator in iter_decorators(node) {
     if let Some(literal) = table_name_from_decorator(decorator, source) {
       return Some(literal);
@@ -184,7 +185,7 @@ fn iter_decorators(node: TsNode) -> impl Iterator<Item = TsNode> {
   })
 }
 
-fn table_name_from_decorator(decorator: TsNode, source: &str) -> Option<String> {
+fn table_name_from_decorator(decorator: TsNode, source: &str) -> Option<(String, u32)> {
   let inner = decorator.named_child(0)?;
   match inner.kind() {
     "identifier" => None,
@@ -205,18 +206,18 @@ fn table_name_from_decorator(decorator: TsNode, source: &str) -> Option<String> 
   }
 }
 
-fn table_name_from_args(args: TsNode, source: &str) -> Option<String> {
+fn table_name_from_args(args: TsNode, source: &str) -> Option<(String, u32)> {
   let first = args.named_child(0)?;
   if let Some(text) = string_literal_text(first, source) {
-    return Some(text);
+    return Some((text, line_number(first.start_position().row)));
   }
   if first.kind() == "object" {
-    return object_prop_literal(first, source, "tableName");
+    return object_prop_site(first, source, "tableName");
   }
   None
 }
 
-fn table_from_define_or_init(call: TsNode, source: &str) -> Option<(String, String)> {
+fn table_from_define_or_init(call: TsNode, source: &str) -> Option<(String, String, u32)> {
   let function = call.child_by_field_name("function")?;
   if function.kind() != "member_expression" {
     return None;
@@ -230,8 +231,8 @@ fn table_from_define_or_init(call: TsNode, source: &str) -> Option<(String, Stri
       let model_name = args
         .named_child(0)
         .and_then(|n| string_literal_text(n, source))?;
-      let literal = object_arg_prop(args, source, "tableName")?;
-      Some((model_name, literal))
+      let (literal, line) = object_arg_prop(args, source, "tableName")?;
+      Some((model_name, literal, line))
     }
     "init" => {
       let object = function.child_by_field_name("object")?;
@@ -242,18 +243,18 @@ fn table_from_define_or_init(call: TsNode, source: &str) -> Option<(String, Stri
       if !is_class_ident(&class_name) {
         return None;
       }
-      let literal = object_arg_prop(args, source, "tableName")?;
-      Some((class_name, literal))
+      let (literal, line) = object_arg_prop(args, source, "tableName")?;
+      Some((class_name, literal, line))
     }
     _ => None,
   }
 }
 
-fn object_arg_prop(args: TsNode, source: &str, key: &str) -> Option<String> {
+fn object_arg_prop(args: TsNode, source: &str, key: &str) -> Option<(String, u32)> {
   for i in 0..args.named_child_count() {
     let arg = args.named_child(i).unwrap();
     if arg.kind() == "object" {
-      if let Some(value) = object_prop_literal(arg, source, key) {
+      if let Some(value) = object_prop_site(arg, source, key) {
         return Some(value);
       }
     }
@@ -397,7 +398,14 @@ fn collect_accesses(
         .or_else(|| class_to_table.get(&format!("{class_name}Entity")))
       {
         if let Some(caller_id) = enclosing_fn_id(node, source, file_path, known_fn_ids) {
-          push_edge(edges, &caller_id, table, edge_kind);
+          push_edge(
+            edges,
+            &caller_id,
+            table,
+            edge_kind,
+            file_path,
+            line_number(node.start_position().row),
+          );
         }
       }
     }
@@ -554,7 +562,7 @@ fn fn_id(file_path: &str, name: &str) -> String {
   format!("fn:{file_path}#{name}")
 }
 
-fn object_prop_literal(object: TsNode, source: &str, key: &str) -> Option<String> {
+fn object_prop_site(object: TsNode, source: &str, key: &str) -> Option<(String, u32)> {
   for i in 0..object.named_child_count() {
     let child = object.named_child(i).unwrap();
     if child.kind() != "pair" {
@@ -567,7 +575,8 @@ fn object_prop_literal(object: TsNode, source: &str, key: &str) -> Option<String
       continue;
     }
     let value = child.child_by_field_name("value")?;
-    return string_literal_text(value, source);
+    let text = string_literal_text(value, source)?;
+    return Some((text, line_number(value.start_position().row)));
   }
   None
 }
@@ -617,7 +626,7 @@ fn static_template_text(node: TsNode, source: &str) -> Option<String> {
   }
 }
 
-fn push_table_node(nodes: &mut Vec<Node>, id: &str, name: &str, path: &str) {
+fn push_table_node(nodes: &mut Vec<Node>, id: &str, name: &str, path: &str, line: u32) {
   if nodes.iter().any(|n| n.id == id) {
     return;
   }
@@ -626,10 +635,11 @@ fn push_table_node(nodes: &mut Vec<Node>, id: &str, name: &str, path: &str) {
     kind: "table".to_owned(),
     name: Some(name.to_owned()),
     path: Some(path.to_owned()),
+    line: Some(line),
   });
 }
 
-fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str) {
+fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, file_path: &str, line: u32) {
   let confidence = if kind == "READS" {
     CONFIDENCE_READS
   } else {
@@ -641,7 +651,7 @@ fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str) {
   {
     return;
   }
-  edges.push(Edge::new(src, dst, kind, confidence));
+  edges.push(Edge::new(src, dst, kind, confidence).observed(file_path, line));
 }
 
 fn unquote(s: &str) -> String {
@@ -690,6 +700,8 @@ mod tests {
         kind: "fn".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       })
       .collect();
 

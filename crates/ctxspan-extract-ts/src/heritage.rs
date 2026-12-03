@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use ctxspan_core::Edge;
+use ctxspan_core::{line_number, Edge};
 use tree_sitter::{Node as TsNode, Tree};
 
 use crate::ids::class_id;
@@ -119,24 +119,24 @@ fn collect_type_edges(
   known_ids: &HashSet<String>,
   edges: &mut Vec<Edge>,
 ) {
-  for name in type_names(clause, source) {
+  for (name, line) in type_names(clause, source) {
     let Some(dst) = resolve_class(file_path, &name, known_ids) else {
       continue;
     };
     if dst == src {
       continue;
     }
-    push_edge(edges, src, &dst, kind);
+    push_edge(edges, src, &dst, kind, file_path, line);
   }
 }
 
-fn type_names(node: TsNode, source: &str) -> Vec<String> {
+fn type_names(node: TsNode, source: &str) -> Vec<(String, u32)> {
   let mut names = Vec::new();
   collect_type_names(node, source, &mut names);
   names
 }
 
-fn collect_type_names(node: TsNode, source: &str, names: &mut Vec<String>) {
+fn collect_type_names(node: TsNode, source: &str, names: &mut Vec<(String, u32)>) {
   match node.kind() {
     "extends_clause" | "implements_clause" => {
       for i in 0..node.named_child_count() {
@@ -151,7 +151,7 @@ fn collect_type_names(node: TsNode, source: &str, names: &mut Vec<String>) {
     "type_identifier" | "identifier" => {
       let name = node_text(node, source);
       if !name.is_empty() {
-        names.push(name);
+        names.push((name, line_number(node.start_position().row)));
       }
     }
     "nested_type_identifier" | "member_expression" => {}
@@ -163,7 +163,7 @@ fn collect_type_names(node: TsNode, source: &str, names: &mut Vec<String>) {
   }
 }
 
-fn generic_type_name(node: TsNode, source: &str) -> Option<String> {
+fn generic_type_name(node: TsNode, source: &str) -> Option<(String, u32)> {
   if let Some(name) = node.child_by_field_name("name") {
     return match name.kind() {
       "type_identifier" | "identifier" => {
@@ -171,7 +171,7 @@ fn generic_type_name(node: TsNode, source: &str) -> Option<String> {
         if text.is_empty() {
           None
         } else {
-          Some(text)
+          Some((text, line_number(name.start_position().row)))
         }
       }
       _ => None,
@@ -182,7 +182,7 @@ fn generic_type_name(node: TsNode, source: &str) -> Option<String> {
     if child.kind() == "type_identifier" || child.kind() == "identifier" {
       let text = node_text(child, source);
       if !text.is_empty() {
-        return Some(text);
+        return Some((text, line_number(child.start_position().row)));
       }
     }
   }
@@ -204,14 +204,14 @@ fn resolve_class(file_path: &str, name: &str, known_ids: &HashSet<String>) -> Op
   }
 }
 
-fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str) {
+fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, file_path: &str, line: u32) {
   if edges
     .iter()
     .any(|e| e.src == src && e.dst == dst && e.kind == kind)
   {
     return;
   }
-  edges.push(Edge::new(src, dst, kind, CONFIDENCE));
+  edges.push(Edge::new(src, dst, kind, CONFIDENCE).observed(file_path, line));
 }
 
 fn field_name(node: TsNode, source: &str, field: &str) -> Option<String> {

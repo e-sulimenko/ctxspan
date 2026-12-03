@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use ctxspan_core::Edge;
+use ctxspan_core::{line_number, Edge};
 use tree_sitter::{Node as TsNode, Tree};
 
 use crate::ids::fn_id;
@@ -170,7 +170,14 @@ fn walk_function_body(
       if let Some((dst, confidence)) =
         resolve_call_target(function, source, file_path, mod_node_id, index)
       {
-        push_call(edges, caller_id, &dst, confidence);
+        push_call(
+          edges,
+          caller_id,
+          &dst,
+          confidence,
+          file_path,
+          line_number(node.start_position().row),
+        );
       }
     }
   }
@@ -343,14 +350,21 @@ fn function_name(node: TsNode, source: &str) -> Option<String> {
   None
 }
 
-fn push_call(edges: &mut Vec<Edge>, src: &str, dst: &str, confidence: f32) {
+fn push_call(
+  edges: &mut Vec<Edge>,
+  src: &str,
+  dst: &str,
+  confidence: f32,
+  file_path: &str,
+  line: u32,
+) {
   if edges
     .iter()
     .any(|e| e.src == src && e.dst == dst && e.kind == "CALLS")
   {
     return;
   }
-  edges.push(Edge::new(src, dst, "CALLS", confidence));
+  edges.push(Edge::new(src, dst, "CALLS", confidence).observed(file_path, line));
 }
 
 fn field_name(node: TsNode, source: &str, field: &str) -> Option<String> {

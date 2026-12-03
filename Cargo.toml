@@ -48,3 +48,4 @@ petgraph = "0.7"
 rmcp = { version = "3", features = ["server", "macros", "transport-io"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 blake3 = "1"
+notify = "6"

@@ -1,0 +1,20 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo test
+        run: cargo test --workspace
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: opencode plugin
+        run: node --experimental-strip-types --test plugins/opencode/ctxspan.test.ts

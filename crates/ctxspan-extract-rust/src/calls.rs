@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use ctxspan_core::Edge;
+use ctxspan_core::{line_number, Edge};
 use tree_sitter::{Node as TsNode, Tree};
 
 use crate::module::symbol_id;
@@ -57,12 +57,14 @@ pub fn extract_calls(
   crate_name: &str,
   mod_segments: &[String],
   mod_node_id: &str,
+  file_path: &str,
   index: &CallIndex,
 ) -> Vec<Edge> {
   let mut edges = Vec::new();
   walk_mod(
     tree.root_node(),
     source,
+    file_path,
     crate_name,
     mod_segments,
     mod_node_id,
@@ -77,6 +79,7 @@ pub fn extract_calls(
 fn walk_mod(
   node: TsNode,
   source: &str,
+  file_path: &str,
   crate_name: &str,
   file_mod_segments: &[String],
   mod_node_id: &str,
@@ -95,6 +98,7 @@ fn walk_mod(
         walk_mod(
           body.named_child(i).unwrap(),
           source,
+          file_path,
           crate_name,
           file_mod_segments,
           &child_mod_id,
@@ -114,6 +118,7 @@ fn walk_mod(
       walk_mod(
         node.named_child(i).unwrap(),
         source,
+        file_path,
         crate_name,
         file_mod_segments,
         mod_node_id,
@@ -140,6 +145,7 @@ fn walk_mod(
         walk_function_body(
           body,
           source,
+          file_path,
           crate_name,
           current_mod_segments,
           mod_node_id,
@@ -156,6 +162,7 @@ fn walk_mod(
     walk_mod(
       node.named_child(i).unwrap(),
       source,
+      file_path,
       crate_name,
       file_mod_segments,
       mod_node_id,
@@ -170,6 +177,7 @@ fn walk_mod(
 fn walk_function_body(
   node: TsNode,
   source: &str,
+  file_path: &str,
   crate_name: &str,
   mod_segments: &[String],
   mod_node_id: &str,
@@ -191,7 +199,14 @@ fn walk_function_body(
         mod_node_id,
         index,
       ) {
-        push_call(edges, caller_id, &dst, confidence);
+        push_call(
+          edges,
+          caller_id,
+          &dst,
+          confidence,
+          file_path,
+          line_number(node.start_position().row),
+        );
       }
     }
   }
@@ -200,6 +215,7 @@ fn walk_function_body(
     walk_function_body(
       node.named_child(i).unwrap(),
       source,
+      file_path,
       crate_name,
       mod_segments,
       mod_node_id,
@@ -376,14 +392,21 @@ fn parse_path(node: TsNode, source: &str) -> Option<(Option<String>, Vec<String>
   }
 }
 
-fn push_call(edges: &mut Vec<Edge>, src: &str, dst: &str, confidence: f32) {
+fn push_call(
+  edges: &mut Vec<Edge>,
+  src: &str,
+  dst: &str,
+  confidence: f32,
+  file_path: &str,
+  line: u32,
+) {
   if edges
     .iter()
     .any(|e| e.src == src && e.dst == dst && e.kind == "CALLS")
   {
     return;
   }
-  edges.push(Edge::new(src, dst, "CALLS", confidence));
+  edges.push(Edge::new(src, dst, "CALLS", confidence).observed(file_path, line));
 }
 
 fn field_name(node: TsNode, source: &str, field: &str) -> Option<String> {
@@ -415,20 +438,28 @@ mod tests {
         kind: "fn".into(),
         name: Some("a".into()),
         path: None,
+
+        line: None,
       },
       Node {
         id: "fn:demo::b".into(),
         kind: "fn".into(),
         name: Some("b".into()),
         path: None,
+
+        line: None,
       },
     ];
     let index = index_from(&nodes, &[]);
     let source = "fn a() { b(); }";
     let tree = parse::parse_source(source).unwrap();
-    let edges = extract_calls(source, &tree, "demo", &[], "mod:demo", &index);
-    assert!(edges
-      .iter()
-      .any(|e| { e.kind == "CALLS" && e.src == "fn:demo::a" && e.dst == "fn:demo::b" }));
+    let edges = extract_calls(source, &tree, "demo", &[], "mod:demo", "src/lib.rs", &index);
+    assert!(edges.iter().any(|e| {
+      e.kind == "CALLS"
+        && e.src == "fn:demo::a"
+        && e.dst == "fn:demo::b"
+        && e.source_path.as_deref() == Some("src/lib.rs")
+        && e.source_line == Some(1)
+    }));
   }
 }

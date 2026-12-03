@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::{column_id, table_id};
@@ -133,6 +133,7 @@ fn collect_entities(
     if let Some((class_name, schema, table)) = entity_from_class(node, source) {
       let id = table_id(&schema, &table);
       class_to_table.insert(class_name, id.clone());
+      let table_line = entity_site_line(node, source);
       push_node(
         nodes,
         Node {
@@ -140,9 +141,10 @@ fn collect_entities(
           kind: "table".to_owned(),
           name: Some(table.clone()),
           path: Some(file_path.to_owned()),
+          line: Some(table_line),
         },
       );
-      for col in columns_from_class(node, source) {
+      for (col, col_line) in columns_from_class(node, source) {
         let cid = column_id(&schema, &table, &col);
         push_node(
           nodes,
@@ -151,9 +153,10 @@ fn collect_entities(
             kind: "column".to_owned(),
             name: Some(col),
             path: Some(file_path.to_owned()),
+            line: Some(col_line),
           },
         );
-        push_edge(edges, &id, &cid, "CONTAINS", CONFIDENCE_SCHEMA);
+        push_edge(edges, &id, &cid, "CONTAINS", CONFIDENCE_SCHEMA, None);
       }
     }
   }
@@ -280,7 +283,83 @@ fn object_prop_string(object: TsNode, source: &str, key: &str) -> Option<Option<
   Some(None)
 }
 
-fn columns_from_class(class: TsNode, source: &str) -> Vec<String> {
+fn entity_site_line(class: TsNode, source: &str) -> u32 {
+  let mut sites = vec![class];
+  if let Some(parent) = class.parent() {
+    if parent.kind() == "export_statement" {
+      sites.push(parent);
+    }
+  }
+  for site in sites {
+    for decorator in iter_decorators(site) {
+      if let Some(line) = entity_decorator_line(decorator, source) {
+        return line;
+      }
+    }
+  }
+  line_number(class.start_position().row)
+}
+
+fn entity_decorator_line(decorator: TsNode, source: &str) -> Option<u32> {
+  let inner = decorator.named_child(0)?;
+  let is_entity = match inner.kind() {
+    "identifier" => node_text(inner, source) == "Entity",
+    "call_expression" => {
+      let function = inner.child_by_field_name("function")?;
+      let name = match function.kind() {
+        "identifier" => node_text(function, source),
+        "member_expression" => node_text(function.child_by_field_name("property")?, source),
+        _ => return None,
+      };
+      name == "Entity"
+    }
+    _ => false,
+  };
+  if !is_entity {
+    return None;
+  }
+  if inner.kind() == "call_expression" {
+    if let Some(arg) = inner
+      .child_by_field_name("arguments")
+      .and_then(|args| args.named_child(0))
+    {
+      if string_literal_text(arg, source).is_some() {
+        return Some(line_number(arg.start_position().row));
+      }
+      if arg.kind() == "object" {
+        if let Some(value) = object_prop_value(arg, source, "name")
+          .or_else(|| object_prop_value(arg, source, "schema"))
+        {
+          if string_literal_text(value, source).is_some() {
+            return Some(line_number(value.start_position().row));
+          }
+        }
+        return Some(line_number(arg.start_position().row));
+      }
+    }
+  }
+  Some(line_number(decorator.start_position().row))
+}
+
+fn object_prop_value<'a>(object: TsNode<'a>, source: &str, key: &str) -> Option<TsNode<'a>> {
+  for i in 0..object.named_child_count() {
+    let child = object.named_child(i).unwrap();
+    if child.kind() != "pair" {
+      continue;
+    }
+    let Some(pair_key) = child.child_by_field_name("key") else {
+      continue;
+    };
+    let key_text = node_text(pair_key, source);
+    let key_text = key_text.trim_matches(|c| c == '"' || c == '\'');
+    if key_text == key {
+      return child.child_by_field_name("value");
+    }
+  }
+  None
+}
+
+fn columns_from_class(class: TsNode, source: &str) -> Vec<(String, u32)> {
   let Some(body) = class.child_by_field_name("body") else {
     return Vec::new();
   };
@@ -305,12 +384,48 @@ fn columns_from_class(class: TsNode, source: &str) -> Vec<String> {
       }
     }
     if let Some(col) = column_from_field(member, source, &decorators) {
-      if !cols.iter().any(|c| c == &col) {
-        cols.push(col);
+      if !cols.iter().any(|(c, _)| c == &col) {
+        cols.push((col, column_site_line(member, source, &decorators)));
       }
     }
   }
   cols
+}
+
+fn column_site_line(field: TsNode, source: &str, decorators: &[TsNode]) -> u32 {
+  for decorator in decorators {
+    if let Some(line) = column_name_literal_line(*decorator, source) {
+      return line;
+    }
+  }
+  if let Some(name) = field.child_by_field_name("name") {
+    return line_number(name.start_position().row);
+  }
+  line_number(field.start_position().row)
+}
+
+fn column_name_literal_line(decorator: TsNode, source: &str) -> Option<u32> {
+  let inner = decorator.named_child(0)?;
+  if inner.kind() != "call_expression" {
+    return None;
+  }
+  let function = inner.child_by_field_name("function")?;
+  let name = match function.kind() {
+    "identifier" => node_text(function, source),
+    "member_expression" => node_text(function.child_by_field_name("property")?, source),
+    _ => return None,
+  };
+  if !COLUMN_DECORATORS.contains(&name.as_str()) {
+    return None;
+  }
+  let args = inner.child_by_field_name("arguments")?;
+  let first = args.named_child(0)?;
+  if first.kind() != "object" {
+    return None;
+  }
+  let value = object_prop_value(first, source, "name")?;
+  string_literal_text(value, source)?;
+  Some(line_number(value.start_position().row))
 }
 
 fn column_from_field(field: TsNode, source: &str, decorators: &[TsNode]) -> Option<String> {
@@ -518,7 +633,14 @@ fn collect_accesses(
           } else {
             CONFIDENCE_WRITES
           };
-          push_edge(edges, &caller_id, table, edge_kind, confidence);
+          push_edge(
+            edges,
+            &caller_id,
+            table,
+            edge_kind,
+            confidence,
+            Some((file_path, line_number(node.start_position().row))),
+          );
         }
       }
     }
@@ -768,14 +890,25 @@ fn push_node(nodes: &mut Vec<Node>, node: Node) {
   nodes.push(node);
 }
 
-fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, confidence: f32) {
+fn push_edge(
+  edges: &mut Vec<Edge>,
+  src: &str,
+  dst: &str,
+  kind: &str,
+  confidence: f32,
+  observed: Option<(&str, u32)>,
+) {
   if edges
     .iter()
     .any(|e| e.src == src && e.dst == dst && e.kind == kind)
   {
     return;
   }
-  edges.push(Edge::new(src, dst, kind, confidence));
+  let mut edge = Edge::new(src, dst, kind, confidence);
+  if let Some((path, line)) = observed {
+    edge = edge.observed(path, line);
+  }
+  edges.push(edge);
 }
 
 fn unquote(s: &str) -> String {
@@ -823,6 +956,8 @@ mod tests {
         kind: "fn".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       })
       .collect();
     let ctx = ExtractContext::with_seed(

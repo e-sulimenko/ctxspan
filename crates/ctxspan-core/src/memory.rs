@@ -20,6 +20,8 @@ pub struct EdgeWeight {
   pub kind: String,
   pub confidence: f32,
   pub source_extractor: Option<String>,
+  pub source_path: Option<String>,
+  pub source_line: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -29,6 +31,8 @@ pub struct SubgraphEdge {
   pub kind: String,
   pub confidence: f32,
   pub source_extractor: Option<String>,
+  pub source_path: Option<String>,
+  pub source_line: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +40,8 @@ pub struct NeighborsSubgraph {
   pub nodes: Vec<Node>,
   pub edges: Vec<SubgraphEdge>,
   pub partial: bool,
+  /// Distinct neighbors seen after `node_limit` and left out of `nodes`.
+  pub omitted: usize,
 }
 
 pub struct MemoryGraph {
@@ -101,6 +107,8 @@ impl MemoryGraph {
         kind: edge.kind,
         confidence: edge.confidence,
         source_extractor: edge.source_extractor,
+        source_path: edge.source_path,
+        source_line: edge.source_line,
       },
     );
   }
@@ -189,6 +197,7 @@ impl MemoryGraph {
         nodes: Vec::new(),
         edges: Vec::new(),
         partial: false,
+        omitted: 0,
       });
     };
 
@@ -198,6 +207,7 @@ impl MemoryGraph {
     queue.push_back((start_idx, 0));
 
     let mut partial = false;
+    let mut omitted_ids: HashSet<NodeIndex> = HashSet::new();
 
     while let Some((current, hop)) = queue.pop_front() {
       if hop >= depth {
@@ -221,6 +231,7 @@ impl MemoryGraph {
 
           if visited.len() >= node_limit {
             partial = true;
+            omitted_ids.insert(neighbor_idx);
             continue;
           }
 
@@ -263,6 +274,8 @@ impl MemoryGraph {
         kind: weight.kind.clone(),
         confidence: weight.confidence,
         source_extractor: weight.source_extractor.clone(),
+        source_path: weight.source_path.clone(),
+        source_line: weight.source_line,
       });
     }
     edges.sort_by(|a, b| (&a.src, &a.dst, &a.kind).cmp(&(&b.src, &b.dst, &b.kind)));
@@ -271,6 +284,7 @@ impl MemoryGraph {
       nodes,
       edges,
       partial,
+      omitted: omitted_ids.len(),
     })
   }
 }
@@ -303,6 +317,7 @@ fn merge_subgraphs(a: NeighborsSubgraph, b: NeighborsSubgraph) -> NeighborsSubgr
     nodes,
     edges,
     partial: a.partial || b.partial,
+    omitted: a.omitted + b.omitted,
   }
 }
 
@@ -407,24 +422,32 @@ mod tests {
           kind: "fn".to_owned(),
           name: Some("a".to_owned()),
           path: Some("src/lib.rs".to_owned()),
+
+          line: None,
         },
         Node {
           id: "fn:demo::b".to_owned(),
           kind: "fn".to_owned(),
           name: Some("b".to_owned()),
           path: Some("src/lib.rs".to_owned()),
+
+          line: None,
         },
         Node {
           id: "fn:demo::c".to_owned(),
           kind: "fn".to_owned(),
           name: Some("c".to_owned()),
           path: Some("src/lib.rs".to_owned()),
+
+          line: None,
         },
         Node {
           id: "mod:demo".to_owned(),
           kind: "mod".to_owned(),
           name: Some("demo".to_owned()),
           path: Some("src/lib.rs".to_owned()),
+
+          line: None,
         },
       ],
       vec![
@@ -486,12 +509,16 @@ mod tests {
               kind: "fn".to_owned(),
               name: Some("a".to_owned()),
               path: None,
+
+              line: None,
             },
             Node {
               id: "fn:demo::b".to_owned(),
               kind: "fn".to_owned(),
               name: Some("b".to_owned()),
               path: None,
+
+              line: None,
             },
           ],
           edges: vec![Edge::new("fn:demo::a", "fn:demo::b", "CALLS", 0.9)],
@@ -564,6 +591,7 @@ mod tests {
       kind: kind.to_owned(),
       name: Some(name.to_owned()),
       path: Some("src/lib.rs".to_owned()),
+      line: None,
     }
   }
 

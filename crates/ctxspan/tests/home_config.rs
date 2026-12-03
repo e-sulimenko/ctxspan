@@ -219,9 +219,7 @@ fn init_does_not_write_repo_yaml_and_serve_from_subdir_sees_own_graph() {
     .clone();
   let json_b: Value = serde_json::from_slice(&out_b).unwrap();
   assert!(
-    find_ids(&json_b)
-      .iter()
-      .all(|id| !id.contains("beta_fn")),
+    find_ids(&json_b).iter().all(|id| !id.contains("beta_fn")),
     "subdir of A must not see B: {json_b}"
   );
 
@@ -234,9 +232,7 @@ fn init_does_not_write_repo_yaml_and_serve_from_subdir_sees_own_graph() {
   );
   let mcp_b = serve.call_tool("find", json!({ "name": "beta_fn" }));
   assert!(
-    find_ids(&mcp_b)
-      .iter()
-      .all(|id| !id.contains("beta_fn")),
+    find_ids(&mcp_b).iter().all(|id| !id.contains("beta_fn")),
     "serve from subdir of A must not see B: {mcp_b}"
   );
   drop(serve);
@@ -286,9 +282,7 @@ fn index_under_home_does_not_scan_home_yaml_as_repo() {
     .clone();
   let json: Value = serde_json::from_slice(&out).unwrap();
   assert!(
-    find_ids(&json)
-      .iter()
-      .any(|id| id.contains("only_in_proj")),
+    find_ids(&json).iter().any(|id| id.contains("only_in_proj")),
     "index must stay in repo, not $HOME: {json}"
   );
 

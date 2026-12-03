@@ -40,10 +40,7 @@ fn init_and_index(work: &Path, fixture: &Path) {
 }
 
 fn cli_json(work: &Path, args: &[&str]) -> Value {
-  let output = ctxspan_cmd(work)
-    .args(args)
-    .output()
-    .expect("run ctxspan");
+  let output = ctxspan_cmd(work).args(args).output().expect("run ctxspan");
   assert!(
     output.status.success(),
     "ctxspan {} failed: {}",

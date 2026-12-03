@@ -140,7 +140,7 @@ component:web/src/RegisterForm.tsx#RegisterForm
   --WRITES--> column:public.users.user_id
 ```
 
-**Реальность v0.3:** URL-matching с confidence 0.6–0.8; агент дочитывает файлы по span. Очереди (PUBLISHES) — не в этой версии.
+**Реальность:** агент открывает файл по `path` и `line` из ответа. Очереди `PUBLISHES` / `CONSUMES` есть с v0.4.
 
 ---
 
@@ -179,7 +179,9 @@ component:web/src/RegisterForm.tsx#RegisterForm
 | 9 | React components | ❌ | ❌ | ✅ |
 | 10 | Full-stack цепочка (UI → API → DB) | ❌ | частично | ✅ |
 | 11 | CI golden graph | ✅ базово | ✅ | ✅ |
-| 12 | Monorepo boundaries | ❌ | частично | ❌ (v0.4+) |
+| 12 | Monorepo boundaries | ❌ | частично | `boundaries` есть; OpenAPI-клиент нет |
+
+Матрица выше обрывается на v0.3. Фазы v0.4–v0.8 закрыты: Sequelize, Kafka, Prisma, Next.js, TypeORM, RabbitMQ, ClickHouse, Fastify, Redux, Apollo. Живой список — [STATUS.md](STATUS.md).
 
 ---
 

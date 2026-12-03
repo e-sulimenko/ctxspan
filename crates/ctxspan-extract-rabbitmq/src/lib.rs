@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::{binding_id, exchange_id, queue_id};
@@ -242,28 +242,38 @@ fn apply_call(
   };
   match method.as_str() {
     "assertExchange" => {
-      if let Some(name) = nth_name_arg(node, source, symbols, 0) {
-        push_named(nodes, &exchange_id(&name), "exchange", &name, file_path);
+      if let Some((name, line)) = nth_name_site(node, source, symbols, 0) {
+        push_named(
+          nodes,
+          &exchange_id(&name),
+          "exchange",
+          &name,
+          file_path,
+          line,
+        );
       }
     }
     "assertQueue" => {
-      if let Some(name) = nth_name_arg(node, source, symbols, 0) {
-        push_named(nodes, &queue_id(&name), "queue", &name, file_path);
+      if let Some((name, line)) = nth_name_site(node, source, symbols, 0) {
+        push_named(nodes, &queue_id(&name), "queue", &name, file_path, line);
       }
     }
     "bindQueue" => {
-      let Some(queue) = nth_name_arg(node, source, symbols, 0) else {
+      let Some((queue, queue_line)) = nth_name_site(node, source, symbols, 0) else {
         return;
       };
-      let Some(exchange) = nth_name_arg(node, source, symbols, 1) else {
+      let Some((exchange, exchange_line)) = nth_name_site(node, source, symbols, 1) else {
         return;
       };
-      let routing_key = match nth_arg(node, 2) {
-        None => String::new(),
-        Some(arg) => match resolve_name(arg, source, symbols) {
-          Some(key) => key,
-          None => return,
-        },
+      let (routing_key, binding_line) = match nth_arg(node, 2) {
+        None => (String::new(), line_number(node.start_position().row)),
+        Some(arg) => {
+          let site = unwrap_ts_value(arg);
+          match resolve_name(site, source, symbols) {
+            Some(key) => (key, line_number(site.start_position().row)),
+            None => return,
+          }
+        }
       };
       push_named(
         nodes,
@@ -271,21 +281,30 @@ fn apply_call(
         "exchange",
         &exchange,
         file_path,
+        exchange_line,
       );
-      push_named(nodes, &queue_id(&queue), "queue", &queue, file_path);
+      push_named(
+        nodes,
+        &queue_id(&queue),
+        "queue",
+        &queue,
+        file_path,
+        queue_line,
+      );
       let bid = binding_id(&exchange, &queue, &routing_key);
       let bname = format!("{exchange}→{queue}@{routing_key}");
-      push_named(nodes, &bid, "binding", &bname, file_path);
+      push_named(nodes, &bid, "binding", &bname, file_path, binding_line);
       push_edge(
         edges,
         &exchange_id(&exchange),
         &queue_id(&queue),
         "BINDS",
         CONFIDENCE_BINDS,
+        None,
       );
     }
     "publish" => {
-      let Some(exchange) = nth_name_arg(node, source, symbols, 0) else {
+      let Some((exchange, line)) = nth_name_site(node, source, symbols, 0) else {
         return;
       };
       let Some(caller) = enclosing_fn_id(node, source, file_path, known_fn_ids) else {
@@ -297,6 +316,7 @@ fn apply_call(
         "exchange",
         &exchange,
         file_path,
+        line,
       );
       push_edge(
         edges,
@@ -304,27 +324,42 @@ fn apply_call(
         &exchange_id(&exchange),
         "PUBLISHES",
         CONFIDENCE,
+        Some((file_path, line)),
       );
     }
     "sendToQueue" => {
-      let Some(queue) = nth_name_arg(node, source, symbols, 0) else {
+      let Some((queue, line)) = nth_name_site(node, source, symbols, 0) else {
         return;
       };
       let Some(caller) = enclosing_fn_id(node, source, file_path, known_fn_ids) else {
         return;
       };
-      push_named(nodes, &queue_id(&queue), "queue", &queue, file_path);
-      push_edge(edges, &caller, &queue_id(&queue), "PUBLISHES", CONFIDENCE);
+      push_named(nodes, &queue_id(&queue), "queue", &queue, file_path, line);
+      push_edge(
+        edges,
+        &caller,
+        &queue_id(&queue),
+        "PUBLISHES",
+        CONFIDENCE,
+        Some((file_path, line)),
+      );
     }
     "consume" => {
-      let Some(queue) = nth_name_arg(node, source, symbols, 0) else {
+      let Some((queue, line)) = nth_name_site(node, source, symbols, 0) else {
         return;
       };
       let Some(caller) = enclosing_fn_id(node, source, file_path, known_fn_ids) else {
         return;
       };
-      push_named(nodes, &queue_id(&queue), "queue", &queue, file_path);
-      push_edge(edges, &caller, &queue_id(&queue), "CONSUMES", CONFIDENCE);
+      push_named(nodes, &queue_id(&queue), "queue", &queue, file_path, line);
+      push_edge(
+        edges,
+        &caller,
+        &queue_id(&queue),
+        "CONSUMES",
+        CONFIDENCE,
+        Some((file_path, line)),
+      );
     }
     _ => {}
   }
@@ -341,8 +376,16 @@ fn callee_method(node: TsNode, source: &str) -> Option<String> {
   }
 }
 
-fn nth_name_arg(node: TsNode, source: &str, symbols: &NameSymbols, index: usize) -> Option<String> {
-  resolve_name(nth_arg(node, index)?, source, symbols).filter(|s| !s.is_empty())
+fn nth_name_site(
+  node: TsNode,
+  source: &str,
+  symbols: &NameSymbols,
+  index: usize,
+) -> Option<(String, u32)> {
+  let arg = nth_arg(node, index)?;
+  let site = unwrap_ts_value(arg);
+  let name = resolve_name(site, source, symbols).filter(|s| !s.is_empty())?;
+  Some((name, line_number(site.start_position().row)))
 }
 
 fn nth_arg(node: TsNode, index: usize) -> Option<TsNode> {
@@ -457,7 +500,7 @@ fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
   }
 }
 
-fn push_named(nodes: &mut Vec<Node>, id: &str, kind: &str, name: &str, path: &str) {
+fn push_named(nodes: &mut Vec<Node>, id: &str, kind: &str, name: &str, path: &str, line: u32) {
   if nodes.iter().any(|n| n.id == id) {
     return;
   }
@@ -466,17 +509,29 @@ fn push_named(nodes: &mut Vec<Node>, id: &str, kind: &str, name: &str, path: &st
     kind: kind.to_owned(),
     name: Some(name.to_owned()),
     path: Some(path.to_owned()),
+    line: Some(line),
   });
 }
 
-fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, confidence: f32) {
+fn push_edge(
+  edges: &mut Vec<Edge>,
+  src: &str,
+  dst: &str,
+  kind: &str,
+  confidence: f32,
+  observed: Option<(&str, u32)>,
+) {
   if edges
     .iter()
     .any(|e| e.src == src && e.dst == dst && e.kind == kind)
   {
     return;
   }
-  edges.push(Edge::new(src, dst, kind, confidence));
+  let mut edge = Edge::new(src, dst, kind, confidence);
+  if let Some((path, line)) = observed {
+    edge = edge.observed(path, line);
+  }
+  edges.push(edge);
 }
 
 fn unquote(s: &str) -> String {
@@ -524,6 +579,8 @@ mod tests {
         kind: "fn".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       })
       .collect();
     let ctx = ExtractContext::with_seed(

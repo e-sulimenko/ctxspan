@@ -71,6 +71,7 @@ impl Extractor for RustExtractor {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned()),
           path: Some(file_path.clone()),
+          line: Some(1),
         },
       );
       push_node(
@@ -83,6 +84,7 @@ impl Extractor for RustExtractor {
             .cloned()
             .or_else(|| Some(crate_name.clone())),
           path: Some(file_path.clone()),
+          line: Some(1),
         },
       );
       push_edge(
@@ -181,12 +183,14 @@ impl Extractor for RustExtractor {
       };
       let mod_node_id = mod_id(&crate_name, &mod_segments);
 
+      let file_path = relative.to_string_lossy().replace('\\', "/");
       let calls = extract_calls(
         &source,
         &tree,
         &crate_name,
         &mod_segments,
         &mod_node_id,
+        &file_path,
         &call_index,
       );
       for edge in calls {

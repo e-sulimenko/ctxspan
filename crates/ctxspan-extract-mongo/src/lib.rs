@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::collection_id;
@@ -135,7 +135,9 @@ fn collect_mongoose_bindings(
   match node.kind() {
     "new_expression" => {
       if let Some(collection) = schema_collection_option(node, source) {
-        push_collection_node(nodes, &collection, file_path);
+        let line = collection_literal_line(node, source)
+          .unwrap_or_else(|| line_number(node.start_position().row));
+        push_collection_node(nodes, &collection, file_path, line);
         if let Some(ident) = assigned_ident(node, source) {
           schema_cols.insert(ident, collection);
         }
@@ -146,7 +148,8 @@ fn collect_mongoose_bindings(
         if let Some(model_name) = model_call_name(node, source) {
           record_unique_model(unique_models, model_name, collection.clone());
         }
-        push_collection_node(nodes, &collection, file_path);
+        let line = model_collection_line(node, source);
+        push_collection_node(nodes, &collection, file_path, line);
         if let Some(ident) = assigned_ident(node, source) {
           record_model_binding(model_cols, ident, collection);
         }
@@ -309,6 +312,10 @@ fn resolve_schema_collection(
 }
 
 fn object_prop_literal(object: TsNode, source: &str, key: &str) -> Option<String> {
+  object_prop_value(object, source, key).and_then(|value| string_like_text(value, source))
+}
+
+fn object_prop_value<'a>(object: TsNode<'a>, source: &str, key: &str) -> Option<TsNode<'a>> {
   for i in 0..object.named_child_count() {
     let child = object.named_child(i).unwrap();
     if child.kind() != "pair" {
@@ -320,10 +327,61 @@ fn object_prop_literal(object: TsNode, source: &str, key: &str) -> Option<String
     if pair_key != key {
       continue;
     }
-    let value = child.child_by_field_name("value")?;
-    return string_like_text(value, source);
+    return child.child_by_field_name("value");
   }
   None
+}
+
+fn collection_literal_line(node: TsNode, source: &str) -> Option<u32> {
+  match node.kind() {
+    "new_expression" => {
+      let args = node.child_by_field_name("arguments")?;
+      let options = args.named_child(1)?;
+      let value = object_prop_value(options, source, "collection")?;
+      Some(line_number(value.start_position().row))
+    }
+    "object" => {
+      let value = object_prop_value(node, source, "collection")?;
+      Some(line_number(value.start_position().row))
+    }
+    "parenthesized_expression" => node
+      .named_child(0)
+      .and_then(|inner| collection_literal_line(inner, source)),
+    _ => None,
+  }
+}
+
+fn model_collection_line(node: TsNode, source: &str) -> u32 {
+  if let Some(args) = node.child_by_field_name("arguments") {
+    if let Some(schema) = args.named_child(1) {
+      if let Some(line) = collection_literal_line(schema, source) {
+        return line;
+      }
+    }
+    if let Some(name) = args.named_child(0) {
+      return line_number(name.start_position().row);
+    }
+  }
+  line_number(node.start_position().row)
+}
+
+fn mongo_site_line(node: TsNode, source: &str) -> u32 {
+  let method = node
+    .child_by_field_name("function")
+    .and_then(|function| function.child_by_field_name("property"))
+    .map(|property| node_text(property, source))
+    .unwrap_or_default();
+  if method == "collection" {
+    if let Some(args) = node.child_by_field_name("arguments") {
+      for i in 0..args.named_child_count() {
+        let arg = args.named_child(i).unwrap();
+        if string_like_text(arg, source).is_some() {
+          return line_number(arg.start_position().row);
+        }
+      }
+    }
+  }
+  line_number(node.start_position().row)
 }
 
 fn pair_key(pair: TsNode, source: &str) -> Option<String> {
@@ -348,8 +406,16 @@ fn collect_mongo_edges(
     if let Some((collection, edge_kind)) = mongo_access(node, source, model_cols) {
       if let Some(caller_id) = enclosing_fn_id(node, source, file_path, known_fn_ids) {
         let collection_node_id = collection_id(&collection);
-        push_collection_node(nodes, &collection, file_path);
-        push_edge(edges, &caller_id, &collection_node_id, edge_kind);
+        let line = mongo_site_line(node, source);
+        push_collection_node(nodes, &collection, file_path, line);
+        push_edge(
+          edges,
+          &caller_id,
+          &collection_node_id,
+          edge_kind,
+          file_path,
+          line,
+        );
       }
     }
   }
@@ -591,7 +657,7 @@ fn enclosing_fn_id(
   None
 }
 
-fn push_collection_node(nodes: &mut Vec<Node>, name: &str, path: &str) {
+fn push_collection_node(nodes: &mut Vec<Node>, name: &str, path: &str, line: u32) {
   let id = collection_id(name);
   if nodes.iter().any(|n| n.id == id) {
     return;
@@ -601,10 +667,11 @@ fn push_collection_node(nodes: &mut Vec<Node>, name: &str, path: &str) {
     kind: "collection".to_owned(),
     name: Some(name.to_owned()),
     path: Some(path.to_owned()),
+    line: Some(line),
   });
 }
 
-fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str) {
+fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, file_path: &str, line: u32) {
   let confidence = if kind == "READS" {
     CONFIDENCE_READS
   } else {
@@ -616,7 +683,7 @@ fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str) {
   {
     return;
   }
-  edges.push(Edge::new(src, dst, kind, confidence));
+  edges.push(Edge::new(src, dst, kind, confidence).observed(file_path, line));
 }
 
 fn unquote(s: &str) -> String {
@@ -665,6 +732,8 @@ mod tests {
         kind: "fn".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       })
       .collect();
 
@@ -725,9 +794,7 @@ mod tests {
     );
     assert!(result.nodes.iter().any(|n| n.id == "collection:User"));
     assert!(result.edges.iter().any(|e| {
-      e.kind == "READS"
-        && e.src == "fn:controllers/user.js#getLogin"
-        && e.dst == "collection:User"
+      e.kind == "READS" && e.src == "fn:controllers/user.js#getLogin" && e.dst == "collection:User"
     }));
   }
 }

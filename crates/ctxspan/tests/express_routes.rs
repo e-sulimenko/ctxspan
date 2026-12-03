@@ -54,7 +54,9 @@ export function mount(app, router) {
 "#,
   );
 
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();
@@ -111,10 +113,7 @@ export function mount(app) {
     .assert()
     .success();
 
-  ctxspan_cmd(&root)
-    .args(["index"])
-    .assert()
-    .success();
+  ctxspan_cmd(&root).args(["index"]).assert().success();
 
   let graph_path = repo_graph_db(&root);
   let store = GraphStore::open(&graph_path).unwrap();
@@ -153,7 +152,9 @@ export function mount(app) {
 "#,
   );
 
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();

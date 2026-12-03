@@ -51,7 +51,9 @@ fn index_pg_query_writes_column() {
     "export async function createUser(pool) { await pool.query('INSERT INTO users (user_id) VALUES ($1)'); }",
   );
 
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();
@@ -90,7 +92,9 @@ fn query(_: &str) {}
 fn main() {}"#,
   );
 
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();
@@ -131,7 +135,9 @@ impl Catalog {
 "#,
   );
 
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();

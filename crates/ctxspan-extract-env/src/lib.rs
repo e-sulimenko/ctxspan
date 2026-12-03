@@ -100,6 +100,8 @@ fn extract_env_example(
       kind: "file".to_owned(),
       name: Some(".env.example".to_owned()),
       path: Some(file_path.to_owned()),
+
+      line: None,
     });
   }
 
@@ -111,6 +113,8 @@ fn extract_env_example(
         kind: "env".to_owned(),
         name: Some(key.clone()),
         path: Some(file_path.to_owned()),
+
+        line: None,
       });
     }
     if !edges
@@ -168,6 +172,8 @@ mod tests {
       kind: "fn".to_owned(),
       name: Some("verifyToken".to_owned()),
       path: Some("src/config/auth.ts".to_owned()),
+
+      line: None,
     }];
     let result = extract_with_seed(
       &[(
@@ -189,6 +195,8 @@ mod tests {
       kind: "mod".to_owned(),
       name: Some("logger".to_owned()),
       path: Some("src/logger.ts".to_owned()),
+
+      line: None,
     }];
     let result = extract_with_seed(
       &[(
@@ -211,6 +219,8 @@ mod tests {
       kind: "fn".to_owned(),
       name: Some("Schema.handle".to_owned()),
       path: Some("src/db/schema.ts".to_owned()),
+
+      line: None,
     }];
     let result = extract_with_seed(
       &[(
@@ -242,6 +252,8 @@ export default Schema
       kind: "mod".to_owned(),
       name: Some("cfg".to_owned()),
       path: Some("src/cfg.ts".to_owned()),
+
+      line: None,
     }];
     let result = extract_with_seed(
       &[(

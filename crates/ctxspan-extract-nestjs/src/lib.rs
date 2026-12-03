@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::parse::{is_ts_file, parse_source};
@@ -434,7 +434,7 @@ fn extract_controller_class(
     }
     let http_route = method_http_route_from(&pending_decorators, source, file_root, symbols);
     pending_decorators.clear();
-    let Some((http_method, method_arg)) = http_route else {
+    let Some((http_method, method_arg, line)) = http_route else {
       continue;
     };
     let Some(method_path) = method_arg.as_joined_part() else {
@@ -445,7 +445,7 @@ fn extract_controller_class(
     let Some(fn_id) = resolver.resolve(file_path, &class_method) else {
       continue;
     };
-    push_route(nodes, edges, &http_method, &path, &fn_id, file_path);
+    push_route(nodes, edges, &http_method, &path, &fn_id, file_path, line);
   }
 }
 
@@ -487,7 +487,7 @@ fn method_http_route_from(
   source: &str,
   file_root: TsNode,
   symbols: &PathSymbols,
-) -> Option<(String, PathArg)> {
+) -> Option<(String, PathArg, u32)> {
   for decorator in decorators {
     let Some((name, arg)) = decorator_call(*decorator, source, file_root, symbols) else {
       continue;
@@ -496,10 +496,53 @@ fn method_http_route_from(
       return None;
     }
     if let Some(http) = http_method(&name) {
-      return Some((http, arg));
+      return Some((http, arg, decorator_evidence_line(*decorator, source)));
     }
   }
   None
+}
+
+fn decorator_evidence_line(decorator: TsNode, source: &str) -> u32 {
+  let Some(inner) = decorator.named_child(0) else {
+    return line_number(decorator.start_position().row);
+  };
+  if inner.kind() == "call_expression" {
+    if let Some(args) = inner.child_by_field_name("arguments") {
+      if let Some(first) = args.named_child(0) {
+        if let Some(lit) = path_literal_node(first, source) {
+          return line_number(lit.start_position().row);
+        }
+        return line_number(first.start_position().row);
+      }
+    }
+  }
+  line_number(decorator.start_position().row)
+}
+
+fn path_literal_node<'a>(node: TsNode<'a>, source: &str) -> Option<TsNode<'a>> {
+  match node.kind() {
+    "string" | "template_string" => Some(node),
+    "object" => {
+      for i in 0..node.named_child_count() {
+        let child = node.named_child(i).unwrap();
+        if child.kind() != "pair" {
+          continue;
+        }
+        let Some(key) = child.child_by_field_name("key") else {
+          continue;
+        };
+        let key_text = node_text(key, source);
+        let key_text = key_text.trim_matches(|c| c == '"' || c == '\'');
+        if key_text != "path" {
+          continue;
+        }
+        let value = child.child_by_field_name("value")?;
+        return path_literal_node(value, source).or(Some(value));
+      }
+      None
+    }
+    _ => None,
+  }
 }
 
 fn iter_decorators(node: TsNode) -> impl Iterator<Item = TsNode> {
@@ -664,6 +707,7 @@ fn push_route(
   path: &str,
   fn_id: &str,
   file_path: &str,
+  line: u32,
 ) {
   let qualifier = format!("{method} {path}");
   let route_id = format!("route:{qualifier}");
@@ -673,6 +717,7 @@ fn push_route(
       kind: "route".to_owned(),
       name: Some(qualifier),
       path: Some(file_path.to_owned()),
+      line: Some(line),
     });
   }
   if edges
@@ -681,7 +726,7 @@ fn push_route(
   {
     return;
   }
-  edges.push(Edge::new(route_id, fn_id, "HANDLES", CONFIDENCE));
+  edges.push(Edge::new(route_id, fn_id, "HANDLES", CONFIDENCE).observed(file_path, line));
 }
 
 fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
@@ -751,6 +796,7 @@ mod tests {
       kind: "fn".to_owned(),
       name: Some(name.to_owned()),
       path: Some(path.to_owned()),
+      line: None,
     }
   }
 

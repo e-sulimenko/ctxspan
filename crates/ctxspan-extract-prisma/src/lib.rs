@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::{column_id, table_id};
@@ -125,6 +125,8 @@ fn emit_model(model: &PrismaModel, file_path: &str, nodes: &mut Vec<Node>, edges
       kind: "table".to_owned(),
       name: Some(model.table.clone()),
       path: Some(file_path.to_owned()),
+
+      line: None,
     },
   );
   for col in &model.columns {
@@ -136,9 +138,11 @@ fn emit_model(model: &PrismaModel, file_path: &str, nodes: &mut Vec<Node>, edges
         kind: "column".to_owned(),
         name: Some(col.clone()),
         path: Some(file_path.to_owned()),
+
+        line: None,
       },
     );
-    push_edge(edges, &tid, &cid, "CONTAINS", CONFIDENCE_SCHEMA);
+    push_edge(edges, &tid, &cid, "CONTAINS", CONFIDENCE_SCHEMA, None);
   }
 }
 
@@ -158,7 +162,14 @@ fn collect_accesses(
         } else {
           CONFIDENCE_WRITES
         };
-        push_edge(edges, &caller_id, &table, edge_kind, confidence);
+        push_edge(
+          edges,
+          &caller_id,
+          &table,
+          edge_kind,
+          confidence,
+          Some((file_path, line_number(node.start_position().row))),
+        );
       }
     }
   }
@@ -266,14 +277,25 @@ fn push_node(nodes: &mut Vec<Node>, node: Node) {
   nodes.push(node);
 }
 
-fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, confidence: f32) {
+fn push_edge(
+  edges: &mut Vec<Edge>,
+  src: &str,
+  dst: &str,
+  kind: &str,
+  confidence: f32,
+  observed: Option<(&str, u32)>,
+) {
   if edges
     .iter()
     .any(|e| e.src == src && e.dst == dst && e.kind == kind)
   {
     return;
   }
-  edges.push(Edge::new(src, dst, kind, confidence));
+  let mut edge = Edge::new(src, dst, kind, confidence);
+  if let Some((path, line)) = observed {
+    edge = edge.observed(path, line);
+  }
+  edges.push(edge);
 }
 
 fn node_text(node: TsNode, source: &str) -> String {
@@ -310,6 +332,8 @@ mod tests {
         kind: "fn".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       })
       .collect();
 

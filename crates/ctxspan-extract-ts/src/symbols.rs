@@ -1,4 +1,4 @@
-use ctxspan_core::{Edge, Node};
+use ctxspan_core::{line_number, Edge, Node};
 use tree_sitter::{Node as TsNode, Tree};
 
 use crate::ids::{class_id, fn_id};
@@ -34,12 +34,24 @@ fn walk_node(
   match node.kind() {
     "function_declaration" | "generator_function_declaration" => {
       if let Some(name) = field_name(node, source, "name") {
-        push_fn(out, file_path, &name, parent_mod_id);
+        push_fn(
+          out,
+          file_path,
+          &name,
+          parent_mod_id,
+          line_number(node.start_position().row),
+        );
       }
     }
     "class_declaration" => {
       if let Some(name) = field_name(node, source, "name") {
-        push_class(out, file_path, &name, parent_mod_id);
+        push_class(
+          out,
+          file_path,
+          &name,
+          parent_mod_id,
+          line_number(node.start_position().row),
+        );
         if let Some(body) = node.child_by_field_name("body") {
           walk_class_body(body, source, file_path, &name, parent_mod_id, out);
         }
@@ -92,12 +104,24 @@ fn walk_export(
     match decl.kind() {
       "function_declaration" | "generator_function_declaration" => {
         if let Some(name) = field_name(decl, source, "name") {
-          push_fn(out, file_path, &name, parent_mod_id);
+          push_fn(
+            out,
+            file_path,
+            &name,
+            parent_mod_id,
+            line_number(node.start_position().row),
+          );
         }
       }
       "class_declaration" => {
         if let Some(name) = field_name(decl, source, "name") {
-          push_class(out, file_path, &name, parent_mod_id);
+          push_class(
+            out,
+            file_path,
+            &name,
+            parent_mod_id,
+            line_number(node.start_position().row),
+          );
           if let Some(body) = decl.child_by_field_name("body") {
             walk_class_body(body, source, file_path, &name, parent_mod_id, out);
           }
@@ -114,7 +138,13 @@ fn walk_export(
   if let Some(val) = value {
     if is_default_export(node) {
       if is_function_like(val) {
-        push_fn(out, file_path, "default", parent_mod_id);
+        push_fn(
+          out,
+          file_path,
+          "default",
+          parent_mod_id,
+          line_number(val.start_position().row),
+        );
       }
       return;
     }
@@ -148,7 +178,13 @@ fn walk_class_body(
           continue;
         }
         let method_name = format!("{class_name}.{name}");
-        push_fn(out, file_path, &method_name, parent_mod_id);
+        push_fn(
+          out,
+          file_path,
+          &method_name,
+          parent_mod_id,
+          line_number(member.start_position().row),
+        );
       }
     }
   }
@@ -171,7 +207,13 @@ fn walk_cjs_export_assignment(
     return;
   }
   if let Some(name) = cjs_export_name(left, source) {
-    push_fn(out, file_path, &name, parent_mod_id);
+    push_fn(
+      out,
+      file_path,
+      &name,
+      parent_mod_id,
+      line_number(node.start_position().row),
+    );
   }
 }
 
@@ -223,7 +265,13 @@ fn walk_variable_declarations(
     let name = node_text(name_node, source);
     if let Some(value) = value_node {
       if is_function_like(value) {
-        push_fn(out, file_path, &name, parent_mod_id);
+        push_fn(
+          out,
+          file_path,
+          &name,
+          parent_mod_id,
+          line_number(child.start_position().row),
+        );
       }
     }
   }
@@ -241,7 +289,7 @@ fn is_function_like(node: TsNode) -> bool {
   )
 }
 
-fn push_fn(out: &mut SymbolExtract, file_path: &str, name: &str, parent_mod_id: &str) {
+fn push_fn(out: &mut SymbolExtract, file_path: &str, name: &str, parent_mod_id: &str, line: u32) {
   let id = fn_id(file_path, name);
   if out.nodes.iter().any(|n| n.id == id) {
     return;
@@ -251,13 +299,20 @@ fn push_fn(out: &mut SymbolExtract, file_path: &str, name: &str, parent_mod_id: 
     kind: "fn".to_owned(),
     name: Some(name.to_owned()),
     path: Some(file_path.to_owned()),
+    line: Some(line),
   });
   out
     .edges
     .push(Edge::new(parent_mod_id, id, "DEFINES", CONFIDENCE));
 }
 
-fn push_class(out: &mut SymbolExtract, file_path: &str, name: &str, parent_mod_id: &str) {
+fn push_class(
+  out: &mut SymbolExtract,
+  file_path: &str,
+  name: &str,
+  parent_mod_id: &str,
+  line: u32,
+) {
   let id = class_id(file_path, name);
   if out.nodes.iter().any(|n| n.id == id) {
     return;
@@ -267,6 +322,7 @@ fn push_class(out: &mut SymbolExtract, file_path: &str, name: &str, parent_mod_i
     kind: "class".to_owned(),
     name: Some(name.to_owned()),
     path: Some(file_path.to_owned()),
+    line: Some(line),
   });
   out
     .edges

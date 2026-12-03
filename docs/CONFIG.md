@@ -11,12 +11,97 @@ my-repo/
   src/
 ```
 
+## Установка
+
+Пользователю не нужен Rust и не нужно копировать плагин руками. Нужен готовый файл под его систему: macOS и Ubuntu — `ctxspan`, Windows — `ctxspan.exe`. Файл macOS на Ubuntu не запустится, и наоборот.
+
+Из каталога со скачанным файлом:
+
+```bash
+./ctxspan setup
+```
+
+`setup` делает три вещи:
+
+1. Копирует бинарник в `~/.local/bin` (macOS, Ubuntu) или `%USERPROFILE%\bin` (Windows) и добавляет этот каталог в `PATH`, если его там ещё нет.
+2. Пишет плагин `~/.config/opencode/plugins/ctxspan.ts`. Внутри лежит абсолютный путь к бинарнику. Плагин до модели вызывает `ctxspan span`.
+3. Дописывает в `~/.config/opencode/opencode.json` сервер `mcp.servers.ctxspan` (`type: local`, `command: [бинарник, serve]`, `protocol: legacy`, `codemode: false`). Остальные серверы в файле остаются.
+
+Дальше: новый терминал, перезапуск OpenCode, в каждом репозитории `ctxspan index`. `index` сам создаёт `.ctxspan/`, если его ещё нет. Повторный `index` — после изменений кода.
+
+Проверка: `ctxspan --version`.
+
+`setup` не переписывает `opencode.jsonc`. Если в конфиге OpenCode только он, плагин всё равно ставится, а MCP-запись нужно добавить отдельно или переименовать файл в `opencode.json` и запустить `setup` ещё раз. Повторный `setup` заменяет сервер `ctxspan` и заново пишет плагин.
+
+Если `span` не нашёл бинарник, не открыл граф или завершился с ошибкой, плагин дописывает одну строку в system и печатает её в stderr OpenCode. Пустой stdout при коде 0 по-прежнему ничего не добавляет: в сообщении не было якоря.
+
+Собрать файл самому: `cargo install --path crates/ctxspan`, затем `ctxspan setup`. `~/.cargo/bin` уже в `PATH`, `setup` всё равно кладёт копию в пользовательский bin и подключает OpenCode.
+
+### Если setup не обновил PATH
+
+Терминал ищет команду `ctxspan` в `PATH`. Плагин после `setup` использует абсолютный путь и от `PATH` не зависит.
+
+Проверка после нового терминала: `ctxspan --version`.
+
+### macOS
+
+Обычная оболочка — zsh. Каталог `~/.local/bin` в системный `PATH` сам не входит.
+
+```bash
+mkdir -p "$HOME/.local/bin"
+cp /path/to/ctxspan "$HOME/.local/bin/ctxspan"
+chmod +x "$HOME/.local/bin/ctxspan"
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zshrc"
+source "$HOME/.zshrc"
+```
+
+Если файл скачан из браузера и система его блокирует:
+
+```bash
+xattr -d com.apple.quarantine "$HOME/.local/bin/ctxspan"
+```
+
+### Ubuntu
+
+Файл должен быть сборкой под Linux.
+
+```bash
+mkdir -p "$HOME/.local/bin"
+cp /path/to/ctxspan "$HOME/.local/bin/ctxspan"
+chmod +x "$HOME/.local/bin/ctxspan"
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.bashrc"
+source "$HOME/.bashrc"
+```
+
+`~/.profile` на Ubuntu добавляет `~/.local/bin`, только если каталог уже был на момент входа в сессию. Строка в `~/.bashrc` покрывает новый терминал.
+
+### Windows
+
+PowerShell. Пользовательский `PATH`, не системный. Нужен новый терминал: уже открытое окно старый `PATH` не увидит.
+
+```powershell
+New-Item -ItemType Directory -Force "$env:USERPROFILE\bin"
+Copy-Item .\ctxspan.exe "$env:USERPROFILE\bin\ctxspan.exe"
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+if ($userPath -notlike "*$env:USERPROFILE\bin*") {
+  [Environment]::SetEnvironmentVariable("Path", "$env:USERPROFILE\bin;$userPath", "User")
+}
+```
+
+Проверка: `where.exe ctxspan`, затем `ctxspan --version`.
+
+Собрать файл самому, если готового нет: `cargo install --path crates/ctxspan` (кладёт бинарник в `~/.cargo/bin`, этот каталог уже в `PATH`) или `cargo build --release -p ctxspan` и дальше скопировать `target/release/ctxspan` как выше.
+
+---
+
 Инициализация:
 
 ```bash
+ctxspan setup         # PATH + плагин OpenCode + MCP; граф репозитория не нужен
 ctxspan init          # ~/.ctxspan/ctxspan.yaml если нет; <repo>/.ctxspan/; .gitignore
 ctxspan init --force  # перезаписать домашний yaml
-ctxspan index         # walk-up до .ctxspan/; graph.db в этом репо
+ctxspan index         # создаёт .ctxspan/, если его нет; graph.db в этом репо
+ctxspan watch         # тот же index при изменении файлов; Ctrl-C останавливает
 ```
 
 `CTXSPAN_HOME` перекрывает каталог домашнего `.ctxspan` (тесты).
@@ -103,11 +188,13 @@ ctxspan stats
 
 **Reload в Settings часто недостаточно** для **нового бинарника**. Cursor кэширует список tools (`snapshotEpoch`) на всё время жизни приложения. Если в UI всё ещё 6 tools, а `ctxspan blast-radius --help` уже есть — полностью выйти из Cursor (**Cmd+Q**, не закрытие окна) и открыть снова. Проверка, что бинарник живой: новый чат + в карточке MCP должен быть `blast_radius`.
 
-### Tools (10)
+### Tools (12)
 
 | Tool | Когда использовать |
 |------|-------------------|
 | `find` | Поиск символа по имени или id |
+| `shared` | Один `topic` / `route` / `env` id в нескольких графах. `matched`, когда id есть больше чем в одном. Базы не сливает |
+| `boundaries` | Кто импортирует `pkg` / `crate` / `mod` и что импортирует он. Только `IMPORTS` через границу |
 | `callers` | Кто вызывает функцию (рефакторинг, breaking change) |
 | `callees` | Кого вызывает функцию (понять логику fn) |
 | `references` | Все инцидентные рёбра кроме DEFINES |
@@ -142,6 +229,20 @@ index:
 `index --force` на CLI игнорирует hash-кэш и пересобирает граф полностью.
 
 Повторный `index`: hash-changed + dependents (CALLS/IMPORTS, транзитивно, [#15](V0.3.1.md)). Сигнатура/тип без rename — не invalidation ([ADR-017](KNOWLEDGE_BASE.md#adr-017-semantic-invalidation-отложена-v031-18)).
+
+---
+
+## OpenCode
+
+`ctxspan setup` ставит плагин в `~/.config/opencode/plugins/ctxspan.ts` и MCP-сервер `ctxspan` в `~/.config/opencode/opencode.json`. Плагин — не MCP-клиент: он запускает `ctxspan span --text` и дописывает JSON в system до модели. Если якоря нет или граф его не знает, в промпт ничего не добавляется. Если бинарник не запустился или графа нет, в system попадает одна строка с ошибкой.
+
+Файл [`.opencode/plugins/ctxspan.ts`](../.opencode/plugins/ctxspan.ts) в этом репозитории — исходник, который `setup` копирует. `DEFAULT_BIN` в копии заменяется на абсолютный путь. Каталог сессии — корень, откуда OpenCode открыл проект, чтобы walk-up нашёл `.ctxspan/graph.db`.
+
+OpenCode 2: хуки `prompt` (прогрев), `context` и `compaction` (пакет в `system` как `{ type: "text", text }`). OpenCode 1.18.29+: тот же файл, метод `server()` (`chat.message`, `experimental.chat.system.transform`, `experimental.session.compacting`). Текст сообщения пользователя плагин не переписывает.
+
+Перекрытия: `CTXSPAN_BIN`, `CTXSPAN_SPAN_BUDGET` (1…200, по умолчанию 40), `CTXSPAN_SPAN_TIMEOUT_MS` (по умолчанию 8000). Те же поля можно передать как options плагина: `bin`, `budget`, `timeoutMs`.
+
+Проверка файла без OpenCode: `node --experimental-strip-types --test plugins/opencode/ctxspan.test.ts`.
 
 ---
 

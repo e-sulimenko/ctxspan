@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::{column_id, mv_id, parse_qualified, table_id};
@@ -59,7 +59,7 @@ impl Extractor for ClickHouseExtractor {
       if is_sql_file(relative) {
         let source =
           fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
-        emit_sql(&source, &file_path, &mut nodes, &mut edges);
+        emit_sql(&source, &file_path, None, &mut nodes, &mut edges);
         continue;
       }
       if is_ts_file(relative) {
@@ -105,20 +105,27 @@ impl Extractor for ClickHouseExtractor {
   }
 }
 
-fn emit_sql(source: &str, file_path: &str, nodes: &mut Vec<Node>, edges: &mut Vec<Edge>) {
+fn emit_sql(
+  source: &str,
+  file_path: &str,
+  line: Option<u32>,
+  nodes: &mut Vec<Node>,
+  edges: &mut Vec<Edge>,
+) {
+  let observed = line.map(|line| (file_path, line));
   let parsed = parse_ch_sql(source);
   for table in &parsed.tables {
     let tid = table_id(&table.db, &table.name);
-    push_named(nodes, &tid, "ch_table", &table.name, file_path);
+    push_named(nodes, &tid, "ch_table", &table.name, file_path, line);
     for col in &table.columns {
       let cid = column_id(&table.db, &table.name, col);
-      push_named(nodes, &cid, "ch_column", col, file_path);
-      push_edge(edges, &tid, &cid, "CONTAINS", CONFIDENCE_SCHEMA);
+      push_named(nodes, &cid, "ch_column", col, file_path, line);
+      push_edge(edges, &tid, &cid, "CONTAINS", CONFIDENCE_SCHEMA, None);
     }
   }
   for view in &parsed.views {
     let vid = mv_id(&view.db, &view.name);
-    push_named(nodes, &vid, "ch_mv", &view.name, file_path);
+    push_named(nodes, &vid, "ch_mv", &view.name, file_path, line);
     for access in &view.sources {
       let kind = if access.kind == READS {
         "ch_table"
@@ -127,7 +134,7 @@ fn emit_sql(source: &str, file_path: &str, nodes: &mut Vec<Node>, edges: &mut Ve
       };
       if let Some(name) = access.target_id.strip_prefix("ch_table:") {
         let short = name.rsplit('.').next().unwrap_or(name);
-        push_named(nodes, &access.target_id, kind, short, file_path);
+        push_named(nodes, &access.target_id, kind, short, file_path, line);
       }
       push_edge(
         edges,
@@ -135,12 +142,13 @@ fn emit_sql(source: &str, file_path: &str, nodes: &mut Vec<Node>, edges: &mut Ve
         &access.target_id,
         access.kind,
         CONFIDENCE_READS,
+        observed,
       );
     }
     if let Some((db, table)) = &view.dest {
       let tid = table_id(db, table);
-      push_named(nodes, &tid, "ch_table", table, file_path);
-      push_edge(edges, &vid, &tid, WRITES, CONFIDENCE_WRITES);
+      push_named(nodes, &tid, "ch_table", table, file_path, line);
+      push_edge(edges, &vid, &tid, WRITES, CONFIDENCE_WRITES, observed);
     }
   }
 }
@@ -316,21 +324,21 @@ fn apply_call(
   };
   match method.as_str() {
     "insert" => {
-      let Some(table) = call_table_name(node, source, symbols) else {
+      let Some((table, line)) = call_table_site(node, source, symbols) else {
         return;
       };
       let Some(caller) = enclosing_fn_id(node, source, file_path, known_fn_ids) else {
         return;
       };
-      emit_table_write(&table, &caller, file_path, nodes, edges);
+      emit_table_write(&table, &caller, file_path, line, nodes, edges);
     }
     "query" | "command" | "exec" => {
-      let Some(sql) = call_sql(node, source) else {
+      let Some((sql, line)) = call_sql_site(node, source) else {
         return;
       };
       let accesses = parse_ch_query(&sql);
       if accesses.is_empty() {
-        emit_sql(&sql, file_path, nodes, edges);
+        emit_sql(&sql, file_path, Some(line), nodes, edges);
         return;
       }
       let Some(caller) = enclosing_fn_id(node, source, file_path, known_fn_ids) else {
@@ -342,6 +350,7 @@ fn apply_call(
           &access.target_id,
           &caller,
           file_path,
+          line,
           nodes,
           edges,
         );
@@ -351,30 +360,28 @@ fn apply_call(
   }
 }
 
-fn call_table_name(node: TsNode, source: &str, symbols: &NameSymbols) -> Option<String> {
+fn call_table_site(node: TsNode, source: &str, symbols: &NameSymbols) -> Option<(String, u32)> {
   let args = node.child_by_field_name("arguments")?;
   let first = unwrap_ts_value(args.named_child(0)?);
   if first.kind() != "object" {
     return None;
   }
-  object_prop_name(first, source, symbols, "table")
+  let value = object_prop(first, source, "table")?;
+  let site = unwrap_ts_value(value);
+  let name = resolve_name(site, source, symbols)?;
+  Some((name, line_number(site.start_position().row)))
 }
 
-fn call_sql(node: TsNode, source: &str) -> Option<String> {
+fn call_sql_site(node: TsNode, source: &str) -> Option<(String, u32)> {
   let args = node.child_by_field_name("arguments")?;
   let first = unwrap_ts_value(args.named_child(0)?);
   if first.kind() != "object" {
     return None;
   }
-  object_prop_string(first, source, "query")
-}
-
-fn object_prop_name(obj: TsNode, source: &str, symbols: &NameSymbols, key: &str) -> Option<String> {
-  object_prop(obj, source, key).and_then(|n| resolve_name(n, source, symbols))
-}
-
-fn object_prop_string(obj: TsNode, source: &str, key: &str) -> Option<String> {
-  object_prop(obj, source, key).and_then(|n| string_literal_text(unwrap_ts_value(n), source))
+  let value = object_prop(first, source, "query")?;
+  let site = unwrap_ts_value(value);
+  let sql = string_literal_text(site, source)?;
+  Some((sql, line_number(site.start_position().row)))
 }
 
 fn object_prop<'a>(obj: TsNode<'a>, source: &str, key: &str) -> Option<TsNode<'a>> {
@@ -429,6 +436,7 @@ fn emit_table_write(
   table: &str,
   caller: &str,
   file_path: &str,
+  line: u32,
   nodes: &mut Vec<Node>,
   edges: &mut Vec<Edge>,
 ) {
@@ -436,8 +444,15 @@ fn emit_table_write(
     return;
   };
   let tid = table_id(&db, &name);
-  push_named(nodes, &tid, "ch_table", &name, file_path);
-  push_edge(edges, caller, &tid, WRITES, CONFIDENCE_WRITES);
+  push_named(nodes, &tid, "ch_table", &name, file_path, Some(line));
+  push_edge(
+    edges,
+    caller,
+    &tid,
+    WRITES,
+    CONFIDENCE_WRITES,
+    Some((file_path, line)),
+  );
 }
 
 fn emit_access(
@@ -445,6 +460,7 @@ fn emit_access(
   target_id: &str,
   caller: &str,
   file_path: &str,
+  line: u32,
   nodes: &mut Vec<Node>,
   edges: &mut Vec<Edge>,
 ) {
@@ -455,13 +471,20 @@ fn emit_access(
   } else {
     return;
   };
-  push_named(nodes, target_id, node_kind, name, file_path);
+  push_named(nodes, target_id, node_kind, name, file_path, Some(line));
   let confidence = if kind == READS {
     CONFIDENCE_READS
   } else {
     CONFIDENCE_WRITES
   };
-  push_edge(edges, caller, target_id, kind, confidence);
+  push_edge(
+    edges,
+    caller,
+    target_id,
+    kind,
+    confidence,
+    Some((file_path, line)),
+  );
 }
 
 const RUST_CH_METHODS: &[&str] = &["query", "execute", "insert", "command", "exec"];
@@ -531,20 +554,20 @@ fn apply_rust_ch_call(
   for i in 0..args.named_child_count() {
     let arg = args.named_child(i).unwrap();
     if let Some(text) = rust_string_literal_text(arg, source) {
-      sql = Some(text);
+      sql = Some((text, line_number(arg.start_position().row)));
       break;
     }
   }
-  let Some(sql) = sql else {
+  let Some((sql, line)) = sql else {
     return;
   };
   let accesses = parse_ch_query(&sql);
   if accesses.is_empty() {
-    emit_sql(&sql, file_path, nodes, edges);
+    emit_sql(&sql, file_path, Some(line), nodes, edges);
     return;
   }
   let Some(caller) = enclosing_rust_fn_id(node, source, file_path, seed_fns) else {
-    emit_sql(&sql, file_path, nodes, edges);
+    emit_sql(&sql, file_path, Some(line), nodes, edges);
     return;
   };
   for access in accesses {
@@ -553,6 +576,7 @@ fn apply_rust_ch_call(
       &access.target_id,
       &caller,
       file_path,
+      line,
       nodes,
       edges,
     );
@@ -749,7 +773,14 @@ fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
   }
 }
 
-fn push_named(nodes: &mut Vec<Node>, id: &str, kind: &str, name: &str, path: &str) {
+fn push_named(
+  nodes: &mut Vec<Node>,
+  id: &str,
+  kind: &str,
+  name: &str,
+  path: &str,
+  line: Option<u32>,
+) {
   if nodes.iter().any(|n| n.id == id) {
     return;
   }
@@ -758,17 +789,29 @@ fn push_named(nodes: &mut Vec<Node>, id: &str, kind: &str, name: &str, path: &st
     kind: kind.to_owned(),
     name: Some(name.to_owned()),
     path: Some(path.to_owned()),
+    line,
   });
 }
 
-fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, confidence: f32) {
+fn push_edge(
+  edges: &mut Vec<Edge>,
+  src: &str,
+  dst: &str,
+  kind: &str,
+  confidence: f32,
+  observed: Option<(&str, u32)>,
+) {
   if edges
     .iter()
     .any(|e| e.src == src && e.dst == dst && e.kind == kind)
   {
     return;
   }
-  edges.push(Edge::new(src, dst, kind, confidence));
+  let mut edge = Edge::new(src, dst, kind, confidence);
+  if let Some((path, line)) = observed {
+    edge = edge.observed(path, line);
+  }
+  edges.push(edge);
 }
 
 fn unquote(s: &str) -> String {
@@ -816,6 +859,8 @@ mod tests {
         kind: "fn".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       })
       .collect();
     let ctx = ExtractContext::with_seed(
@@ -937,9 +982,7 @@ async fn migrate(client: Client) {
       &["fn:demo::list_events", "fn:demo::migrate"],
     );
     assert!(result.edges.iter().any(|e| {
-      e.kind == "READS"
-        && e.src == "fn:demo::list_events"
-        && e.dst == "ch_table:analytics.events"
+      e.kind == "READS" && e.src == "fn:demo::list_events" && e.dst == "ch_table:analytics.events"
     }));
     assert!(result
       .nodes

@@ -24,10 +24,7 @@ fn temp_repo(prefix: &str) -> PathBuf {
 fn init_creates_gitignore_with_ctxspan() {
   let repo = temp_repo("cli-init-gitignore");
 
-  ctxspan_cmd(&repo)
-    .arg("init")
-    .assert()
-    .success();
+  ctxspan_cmd(&repo).arg("init").assert().success();
 
   let gitignore = fs::read_to_string(repo.join(".gitignore")).unwrap();
   assert_eq!(gitignore, ".ctxspan/\n");
@@ -42,10 +39,7 @@ fn init_appends_ctxspan_without_wiping_gitignore() {
   let repo = temp_repo("cli-init-gitignore-append");
   fs::write(repo.join(".gitignore"), "target/\n").unwrap();
 
-  ctxspan_cmd(&repo)
-    .arg("init")
-    .assert()
-    .success();
+  ctxspan_cmd(&repo).arg("init").assert().success();
 
   let gitignore = fs::read_to_string(repo.join(".gitignore")).unwrap();
   assert_eq!(gitignore, "target/\n.ctxspan/\n");

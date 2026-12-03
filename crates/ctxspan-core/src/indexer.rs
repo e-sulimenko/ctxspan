@@ -301,6 +301,8 @@ mod tests {
           kind: "file".to_owned(),
           name: None,
           path: Some(path),
+
+          line: None,
         });
       }
       Ok(ExtractResult {
@@ -348,6 +350,8 @@ mod tests {
             kind: "test".into(),
             name: Some("alpha".into()),
             path: None,
+
+            line: None,
           }],
           edges: Vec::new(),
         })

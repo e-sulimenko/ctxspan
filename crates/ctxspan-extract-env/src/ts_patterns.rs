@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use ctxspan_core::{Edge, Node};
+use ctxspan_core::{line_number, Edge, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::{env_id, file_id, mod_id_from_file_path};
@@ -16,11 +16,11 @@ pub fn collect_ts_env_reads(
   nodes: &mut Vec<Node>,
   edges: &mut Vec<Edge>,
 ) {
-  if let Some(env_name) = process_env_access(node, source) {
+  if let Some((env_name, line)) = process_env_access(node, source) {
     if let Some(caller_id) =
       enclosing_ts_reader_id(node, source, file_path, known_fn_ids, known_mod_file_ids)
     {
-      push_env_read(nodes, edges, &caller_id, &env_name, file_path);
+      push_env_read(nodes, edges, &caller_id, &env_name, file_path, line);
     }
   }
 
@@ -37,7 +37,7 @@ pub fn collect_ts_env_reads(
   }
 }
 
-fn process_env_access(node: TsNode, source: &str) -> Option<String> {
+fn process_env_access(node: TsNode, source: &str) -> Option<(String, u32)> {
   if node.kind() != "member_expression" {
     return None;
   }
@@ -50,10 +50,14 @@ fn process_env_access(node: TsNode, source: &str) -> Option<String> {
   }
 
   match property.kind() {
-    "property_identifier" | "identifier" => Some(node_text(property, source)),
+    "property_identifier" | "identifier" => Some((
+      node_text(property, source),
+      line_number(property.start_position().row),
+    )),
     "computed_property_name" => {
       let child = property.named_child(0)?;
-      string_literal_text(child, source)
+      let text = string_literal_text(child, source)?;
+      Some((text, line_number(child.start_position().row)))
     }
     _ => None,
   }
@@ -181,6 +185,7 @@ fn push_env_read(
   caller_id: &str,
   env_name: &str,
   file_path: &str,
+  line: u32,
 ) {
   let env_node_id = env_id(env_name);
   if !nodes.iter().any(|n| n.id == env_node_id) {
@@ -189,6 +194,7 @@ fn push_env_read(
       kind: "env".to_owned(),
       name: Some(env_name.to_owned()),
       path: Some(file_path.to_owned()),
+      line: Some(line),
     });
   }
   if edges
@@ -197,7 +203,7 @@ fn push_env_read(
   {
     return;
   }
-  edges.push(Edge::new(caller_id, env_node_id, "READS", CONFIDENCE));
+  edges.push(Edge::new(caller_id, env_node_id, "READS", CONFIDENCE).observed(file_path, line));
 }
 
 fn string_literal_text(node: TsNode, source: &str) -> Option<String> {

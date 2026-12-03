@@ -50,7 +50,9 @@ fn index_env_reads_and_documents() {
     "export function verifyToken() { return process.env.JWT_SECRET; }",
   );
 
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();
@@ -96,7 +98,9 @@ export default Schema
 "#,
   );
 
-  Config::template().write(&default_config_path(&root)).unwrap();
+  Config::template()
+    .write(&default_config_path(&root))
+    .unwrap();
   let config_path = default_config_path(&root);
   let config = Config::load(&config_path).unwrap();
   let repo_root = config.repo_root(&config_path).unwrap();

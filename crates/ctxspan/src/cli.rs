@@ -8,8 +8,9 @@ use ctxspan_config::{
   CTXSPAN_DIR,
 };
 use ctxspan_core::{
-  indexer, GoldenGraph, GraphMeta, GraphStore, IndexOptions, MultiGraph, DEFAULT_BLAST_RADIUS_DEPTH,
-  DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, DEFAULT_ROUTE_TO_DATA_DEPTH, MAX_NEIGHBORS_DEPTH,
+  extract_anchors, indexer, GoldenGraph, GraphMeta, GraphStore, IndexOptions, MultiGraph,
+  DEFAULT_BLAST_RADIUS_DEPTH, DEFAULT_LIMIT, DEFAULT_NEIGHBORS_DEPTH, DEFAULT_ROUTE_TO_DATA_DEPTH,
+  DEFAULT_SPAN_BUDGET, MAX_NEIGHBORS_DEPTH, MAX_SPAN_BUDGET,
 };
 use ctxspan_extract_clickhouse::ClickHouseExtractor;
 use ctxspan_extract_env::EnvVarsExtractor;
@@ -47,6 +48,8 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
+  /// Copy this binary onto PATH and install the OpenCode plugin and MCP server
+  Setup,
   /// Create repo `.ctxspan/` (graph.db after index) and `~/.ctxspan/ctxspan.yaml` if missing
   Init {
     /// Repository root (where .ctxspan/ will be created)
@@ -65,8 +68,18 @@ pub enum Command {
     #[arg(long, short)]
     force: bool,
   },
+  /// Incremental index when files change. Ctrl-C stops. Does not index `.ctxspan/`, `.git`, `target`, or `node_modules`.
+  Watch {
+    /// Repository root
+    #[arg(default_value = ".")]
+    path: PathBuf,
+  },
   /// Find a symbol by name
   Find { name: String },
+  /// Same topic, route, or env id across loaded graphs. Does not merge databases.
+  Shared { name: String },
+  /// IMPORTS that cross a pkg, crate, or mod boundary
+  Boundaries { name: String },
   /// List callers of a function
   Callers { name: String },
   /// List callees of a function
@@ -109,10 +122,35 @@ pub enum Command {
     #[arg(long = "edge-kind")]
     edge_kinds: Vec<String>,
   },
+  /// Context package from anchors in text (empty stdout if none resolve)
+  Span {
+    /// Message text
+    #[arg(long)]
+    text: Option<String>,
+    /// Message text, same as --text
+    text_pos: Option<String>,
+    /// Maximum nodes in the package
+    #[arg(long, default_value_t = DEFAULT_SPAN_BUDGET)]
+    budget: usize,
+  },
   /// Run MCP server (stdio)
   Serve,
   /// Compare graph against a golden JSON file
   Check { file: PathBuf },
+}
+
+/// `ctxspan index` in a repo that has no `.ctxspan/` yet creates it.
+/// An explicit path is left alone: the graph is still discovered from the working directory.
+fn ensure_index_repo(path: &Path, cwd: &Path) -> Result<()> {
+  if path.as_os_str() != "." {
+    return Ok(());
+  }
+  if find_repo_root_with_ctxspan(cwd).is_some() {
+    return Ok(());
+  }
+  let home = Config::init_at(cwd, false)?;
+  println!("Created {CTXSPAN_DIR}/ (home config: {})", home.display());
+  Ok(())
 }
 
 fn resolve_metas(explicit: &[PathBuf], cwd: &Path) -> Result<Vec<GraphMeta>> {
@@ -182,19 +220,31 @@ pub fn run() -> Result<()> {
       println!("Next: ctxspan index");
       Ok(())
     }
+    Command::Setup => crate::setup::run_setup(),
     other => {
+      if cli.config.is_empty() {
+        if let Command::Index { path, .. } | Command::Watch { path, .. } = other {
+          ensure_index_repo(path, &cwd)?;
+        }
+      }
       let metas = resolve_metas(&cli.config, &cwd)?;
       match other {
-        Command::Init { .. } => unreachable!(),
+        Command::Init { .. } | Command::Setup => unreachable!(),
         Command::Index { path, force } => {
           let meta = require_single_meta(&metas, "index")?;
           run_index(meta, path, *force)
+        }
+        Command::Watch { path } => {
+          let meta = require_single_meta(&metas, "watch")?;
+          run_watch(meta, path)
         }
         Command::Check { file } => {
           let meta = require_single_meta(&metas, "check")?;
           run_check(meta, file)
         }
         Command::Find { name } => run_find(&metas, name),
+        Command::Shared { name } => run_shared(&metas, name),
+        Command::Boundaries { name } => run_boundaries(&metas, name),
         Command::Callers { name } => run_callers(&metas, name),
         Command::Callees { name } => run_callees(&metas, name),
         Command::References { name } => run_references(&metas, name),
@@ -216,6 +266,11 @@ pub fn run() -> Result<()> {
           depth,
           edge_kinds,
         } => run_route_to_data(&metas, name, *depth, edge_kinds),
+        Command::Span {
+          text,
+          text_pos,
+          budget,
+        } => run_span(&metas, text, text_pos, *budget),
         Command::Serve => ctxspan_mcp::serve_metas(metas),
       }
     }
@@ -226,39 +281,57 @@ fn open_graphs(metas: &[GraphMeta]) -> Result<MultiGraph> {
   MultiGraph::open_metas(metas.to_vec())
 }
 
-fn print_json<T: serde::Serialize>(value: &T) -> Result<()> {
-  println!("{}", serde_json::to_string(value)?);
+fn print_answer(graphs: &mut MultiGraph, value: &impl serde::Serialize) -> Result<()> {
+  println!("{}", graphs.answer_json(None, value)?);
   Ok(())
 }
 
 fn run_find(metas: &[GraphMeta], name: &str) -> Result<()> {
   let mut graphs = open_graphs(metas)?;
-  print_json(&graphs.find(name, DEFAULT_LIMIT, None)?)
+  let found = graphs.find(name, DEFAULT_LIMIT, None)?;
+  print_answer(&mut graphs, &found)
+}
+
+fn run_shared(metas: &[GraphMeta], name: &str) -> Result<()> {
+  let mut graphs = open_graphs(metas)?;
+  let shared = graphs.shared(name, DEFAULT_LIMIT, None)?;
+  print_answer(&mut graphs, &shared)
+}
+
+fn run_boundaries(metas: &[GraphMeta], name: &str) -> Result<()> {
+  let mut graphs = open_graphs(metas)?;
+  let boundaries = graphs.boundaries(name, DEFAULT_LIMIT, None)?;
+  print_answer(&mut graphs, &boundaries)
 }
 
 fn run_callers(metas: &[GraphMeta], name: &str) -> Result<()> {
   let mut graphs = open_graphs(metas)?;
-  print_json(&graphs.callers(name, DEFAULT_LIMIT, None)?)
+  let callers = graphs.callers(name, DEFAULT_LIMIT, None)?;
+  print_answer(&mut graphs, &callers)
 }
 
 fn run_callees(metas: &[GraphMeta], name: &str) -> Result<()> {
   let mut graphs = open_graphs(metas)?;
-  print_json(&graphs.callees(name, DEFAULT_LIMIT, None)?)
+  let callees = graphs.callees(name, DEFAULT_LIMIT, None)?;
+  print_answer(&mut graphs, &callees)
 }
 
 fn run_references(metas: &[GraphMeta], name: &str) -> Result<()> {
   let mut graphs = open_graphs(metas)?;
-  print_json(&graphs.references(name, DEFAULT_LIMIT, None)?)
+  let references = graphs.references(name, DEFAULT_LIMIT, None)?;
+  print_answer(&mut graphs, &references)
 }
 
 fn run_stats(metas: &[GraphMeta]) -> Result<()> {
   let mut graphs = open_graphs(metas)?;
-  print_json(&graphs.stats(None)?)
+  let stats = graphs.stats(None)?;
+  print_answer(&mut graphs, &stats)
 }
 
 fn run_coverage(metas: &[GraphMeta]) -> Result<()> {
   let mut graphs = open_graphs(metas)?;
-  print_json(&graphs.coverage(DEFAULT_LIMIT, None)?)
+  let coverage = graphs.coverage(DEFAULT_LIMIT, None)?;
+  print_answer(&mut graphs, &coverage)
 }
 
 fn run_neighbors(
@@ -276,7 +349,8 @@ fn run_neighbors(
   } else {
     Some(edge_kinds.to_vec())
   };
-  print_json(&graphs.neighbors(name, depth, kinds, DEFAULT_LIMIT, None)?)
+  let neighbors = graphs.neighbors(name, depth, kinds, DEFAULT_LIMIT, None)?;
+  print_answer(&mut graphs, &neighbors)
 }
 
 fn run_blast_radius(
@@ -294,12 +368,50 @@ fn run_blast_radius(
   } else {
     Some(edge_kinds.to_vec())
   };
-  print_json(&graphs.blast_radius(name, depth, kinds, DEFAULT_LIMIT, None)?)
+  let blast = graphs.blast_radius(name, depth, kinds, DEFAULT_LIMIT, None)?;
+  print_answer(&mut graphs, &blast)
 }
 
 fn run_env_usage(metas: &[GraphMeta], name: &str) -> Result<()> {
   let mut graphs = open_graphs(metas)?;
-  print_json(&graphs.env_usage(name, DEFAULT_LIMIT, None)?)
+  let usage = graphs.env_usage(name, DEFAULT_LIMIT, None)?;
+  print_answer(&mut graphs, &usage)
+}
+
+fn span_text(flag: &Option<String>, positional: &Option<String>) -> Result<String> {
+  match (flag, positional) {
+    (Some(_), Some(_)) => {
+      bail!("pass message text either as --text or as an argument, not both")
+    }
+    (Some(text), None) | (None, Some(text)) => Ok(text.clone()),
+    (None, None) => Ok(String::new()),
+  }
+}
+
+fn run_span(
+  metas: &[GraphMeta],
+  text: &Option<String>,
+  text_pos: &Option<String>,
+  budget: usize,
+) -> Result<()> {
+  let text = span_text(text, text_pos)?;
+  if budget == 0 || budget > MAX_SPAN_BUDGET {
+    bail!("span budget {budget} is outside 1..={MAX_SPAN_BUDGET}");
+  }
+  if extract_anchors(&text).is_empty() {
+    return Ok(());
+  }
+  let mut graphs = open_graphs(metas)?;
+  match graphs.span(&text, budget, None)? {
+    Some(package) => print_answer(&mut graphs, &package),
+    None => {
+      let mark = graphs.freshness(None)?;
+      if mark.stale {
+        println!("{}", graphs.answer_json(None, &serde_json::json!({}))?);
+      }
+      Ok(())
+    }
+  }
 }
 
 fn run_route_to_data(
@@ -317,7 +429,8 @@ fn run_route_to_data(
   } else {
     Some(edge_kinds.to_vec())
   };
-  print_json(&graphs.route_to_data(name, depth, kinds, DEFAULT_LIMIT, None)?)
+  let route = graphs.route_to_data(name, depth, kinds, DEFAULT_LIMIT, None)?;
+  print_answer(&mut graphs, &route)
 }
 
 fn run_check(meta: &GraphMeta, golden_path: &Path) -> Result<()> {
@@ -342,6 +455,16 @@ fn run_check(meta: &GraphMeta, golden_path: &Path) -> Result<()> {
     }
     bail!("golden check failed with {} error(s)", report.errors.len());
   }
+}
+
+fn run_watch(meta: &GraphMeta, path: &PathBuf) -> Result<()> {
+  run_index(meta, path, false)?;
+  let repo_root = if path.as_os_str() == "." {
+    meta.root.clone()
+  } else {
+    fs::canonicalize(path).with_context(|| format!("resolve repository root {}", path.display()))?
+  };
+  crate::watch::watch_loop(&repo_root, || run_index(meta, path, false))
 }
 
 fn run_index(meta: &GraphMeta, path: &PathBuf, force: bool) -> Result<()> {

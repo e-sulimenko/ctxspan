@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::fn_id;
@@ -126,16 +126,16 @@ impl Extractor for HttpClientExtractor {
 /// Two different templates for the same name stay unresolved — no fake `gql:`.
 #[derive(Debug, Default)]
 struct DocumentSymbols {
-  members: HashMap<String, Option<(String, String)>>,
+  members: HashMap<String, Option<(String, String, Option<u32>)>>,
 }
 
 impl DocumentSymbols {
-  fn insert(&mut self, name: String, op: String, file_path: String) {
+  fn insert(&mut self, name: String, op: String, file_path: String, line: Option<u32>) {
     match self.members.get(&name) {
       None => {
-        self.members.insert(name, Some((op, file_path)));
+        self.members.insert(name, Some((op, file_path, line)));
       }
-      Some(Some((old, _))) if old == &op => {}
+      Some(Some((old, _, _))) if old == &op => {}
       Some(_) => {
         self.members.insert(name, None);
       }
@@ -146,7 +146,7 @@ impl DocumentSymbols {
     self
       .members
       .get(name)
-      .and_then(|v| v.as_ref().map(|(op, _)| op.as_str()))
+      .and_then(|v| v.as_ref().map(|(op, _, _)| op.as_str()))
   }
 }
 
@@ -327,7 +327,8 @@ fn collect_propagated_calls(
               let before = edges.len();
               push_edge(
                 edges,
-                Edge::new(src.clone(), dst.clone(), "CALLS", CONFIDENCE_PROPAGATED),
+                Edge::new(src.clone(), dst.clone(), "CALLS", CONFIDENCE_PROPAGATED)
+                  .observed(file_path, line_number(node.start_position().row)),
               );
               if edges.len() > before {
                 added += 1;
@@ -535,7 +536,12 @@ fn collect_document_symbols(
         let name = node_text(binding, source);
         if let Some(value) = node.child_by_field_name("value") {
           if let Some(op) = gql_from_value(value, source) {
-            symbols.insert(name, op, file_path.to_owned());
+            symbols.insert(
+              name,
+              op,
+              file_path.to_owned(),
+              Some(line_number(value.start_position().row)),
+            );
           }
         }
       }
@@ -593,7 +599,7 @@ fn bind_graphql_module(
     return;
   };
   for name in graphql_binding_names_entry(node, source) {
-    symbols.insert(name, op.clone(), resolved.clone());
+    symbols.insert(name, op.clone(), resolved.clone(), None);
   }
 }
 
@@ -711,7 +717,7 @@ fn seed_gql_from_documents(documents: &DocumentSymbols, seed_ids: &HashSet<Strin
   let mut nodes = Vec::new();
   let mut seen = HashSet::new();
   for entry in documents.members.values() {
-    let Some((op, path)) = entry else {
+    let Some((op, path, line)) = entry else {
       continue;
     };
     let id = format!("gql:{op}");
@@ -723,6 +729,7 @@ fn seed_gql_from_documents(documents: &DocumentSymbols, seed_ids: &HashSet<Strin
       kind: "gql".to_owned(),
       name: Some(op.clone()),
       path: Some(path.clone()),
+      line: *line,
     });
   }
   nodes
@@ -743,12 +750,20 @@ fn collect_calls(
     if let Some(src) = enclosing_caller_id(node, source, file_path, seed_ids) {
       if let Some(call) = parse_http_call(node, source) {
         if let Some(dst) = resolve_target(&call, routes, gql) {
-          push_edge(edges, Edge::new(src.clone(), dst, "CALLS", CONFIDENCE));
+          push_edge(
+            edges,
+            Edge::new(src.clone(), dst, "CALLS", CONFIDENCE)
+              .observed(file_path, call_evidence_line(node, source)),
+          );
         }
       }
       if let Some(op) = parse_gql_call(node, source, file_root, documents) {
         if let Some(dst) = gql.resolve(&op) {
-          push_edge(edges, Edge::new(src, dst, "CALLS", CONFIDENCE));
+          push_edge(
+            edges,
+            Edge::new(src, dst, "CALLS", CONFIDENCE)
+              .observed(file_path, call_evidence_line(node, source)),
+          );
         }
       }
     }
@@ -849,6 +864,40 @@ fn path_from_url(raw: &str) -> Option<String> {
 
 fn object_method(node: TsNode, source: &str) -> Option<String> {
   object_prop_literal(node, source, "method").map(|s| s.to_ascii_uppercase())
+}
+
+fn call_evidence_line(node: TsNode, source: &str) -> u32 {
+  if let Some(args) = node.child_by_field_name("arguments") {
+    if let Some(first) = args.named_child(0) {
+      if first.kind() == "object" {
+        if let Some(value) = object_prop_value(first, source, "url") {
+          return line_number(value.start_position().row);
+        }
+      }
+      return line_number(first.start_position().row);
+    }
+  }
+  line_number(node.start_position().row)
+}
+
+fn object_prop_value<'a>(node: TsNode<'a>, source: &str, key_name: &str) -> Option<TsNode<'a>> {
+  if node.kind() != "object" {
+    return None;
+  }
+  for i in 0..node.named_child_count() {
+    let pair = node.named_child(i).unwrap();
+    if pair.kind() != "pair" {
+      continue;
+    }
+    let key = pair.child_by_field_name("key")?;
+    let key_text = node_text(key, source);
+    let key_text = key_text.trim_matches(|c| c == '"' || c == '\'');
+    if key_text != key_name {
+      continue;
+    }
+    return pair.child_by_field_name("value");
+  }
+  None
 }
 
 fn object_prop_literal(node: TsNode, source: &str, key_name: &str) -> Option<String> {
@@ -1051,6 +1100,7 @@ mod tests {
       kind: kind.to_owned(),
       name: Some(name.to_owned()),
       path: Some(path.to_owned()),
+      line: None,
     }
   }
 
@@ -1423,12 +1473,7 @@ export function UserBadge() {
   #[test]
   fn export_const_gql_without_document_suffix() {
     let seed = vec![
-      seed_node(
-        "fn:src/login.tsx#Login",
-        "fn",
-        "Login",
-        "src/login.tsx",
-      ),
+      seed_node("fn:src/login.tsx#Login", "fn", "Login", "src/login.tsx"),
       seed_node(
         "component:src/login.tsx#Login",
         "component",
@@ -1490,12 +1535,7 @@ export function Login() {
   #[test]
   fn graphql_hoc_and_graphql_file_document() {
     let seed = vec![
-      seed_node(
-        "fn:src/ops.js#withUsers",
-        "fn",
-        "withUsers",
-        "src/ops.js",
-      ),
+      seed_node("fn:src/ops.js#withUsers", "fn", "withUsers", "src/ops.js"),
       seed_node(
         "fn:src/Counter.tsx#ServerCounter",
         "fn",
@@ -1508,12 +1548,7 @@ export function Login() {
         "ServerCounter",
         "src/Counter.tsx",
       ),
-      seed_node(
-        "gql:Query.users",
-        "gql",
-        "Query.users",
-        "schema.graphql",
-      ),
+      seed_node("gql:Query.users", "gql", "Query.users", "schema.graphql"),
       seed_node(
         "gql:Query.serverCounter",
         "gql",
@@ -1546,11 +1581,7 @@ export function Login() {
       ],
       &seed,
     );
-    assert!(calls(
-      &result,
-      "fn:src/ops.js#withUsers",
-      "gql:Query.users"
-    ));
+    assert!(calls(&result, "fn:src/ops.js#withUsers", "gql:Query.users"));
     assert!(calls(
       &result,
       "component:src/Counter.tsx#ServerCounter",

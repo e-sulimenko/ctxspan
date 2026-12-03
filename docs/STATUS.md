@@ -3,7 +3,7 @@
 > **Живой документ.** Обновлять в конце каждой сессии разработки (человеком или агентом).  
 > Точка входа для ИИ: [AGENTS.md](../AGENTS.md).
 
-**Обновлено:** 2026-08-31  
+**Обновлено:** 2026-12-03  
 **Текущая версия:** v0.8  
 **Фаза:** [V0.8.md](V0.8.md) **закрыта 2026-08-31** — live крупные стеки. v0.7 [закрыта](V0.7.md): **ГОТОВО К ПРОДАКШЕНУ.**
 
@@ -699,13 +699,15 @@ OQ-22: 587 рёбер, cold index 0.22 с → триггер A (cold serve &gt; 
 
 ## В работе
 
-v0.8 live-тест крупных стеков ([V0.8.md](V0.8.md)).
+[GAPS.md](GAPS.md): строка записана там, где есть узел tree-sitter. Без строки остаются SQL-миграции, Prisma-схема, ClickHouse `.sql`, typedef GraphQL и `.env.example`. Узел с одним статическим ребром по-прежнему выглядит полным. OpenAPI-клиент с сервером не связан. §6 только отдельным решением.
+
+План страницы графа, код не начат: [VISUALIZE.md](VISUALIZE.md). Срез 1 — `ctxspan visualize`, окрестность и циклы. Срез 2 — путь к данным, хабы, дыры, граница пакета.
 
 ---
 
 ## Дальше
 
-Чеклист [V0.8.md](V0.8.md) закрыт. Не embeddings / HTTP MCP / tsc / OQ-22 / v0.9 без явной просьбы.
+Не embeddings / HTTP MCP / tsc / OQ-22 / v0.9 без явной просьбы. Страница графа — [VISUALIZE.md](VISUALIZE.md), сначала срез 1. Порядок сверки с идеей — [GAPS.md](GAPS.md) § «В каком порядке». Поставка пользователю — скачанный бинарник и `ctxspan setup`.
 
 ---
 
@@ -741,6 +743,11 @@ v0.8 live-тест крупных стеков ([V0.8.md](V0.8.md)).
 | Scope v0.6 | [V0.6.md](V0.6.md) чеклист #1–#8 закрыт 2026-08-30: P0 свежесть/coverage/замер/route path; P1 CH/Mongo/Apollo; не embeddings |
 | Scope v0.8 | [V0.8.md](V0.8.md) закрыта 2026-08-31: live крупные стеки; redux slice; CH в `.rs` |
 | Home yaml | `~/.ctxspan/ctxspan.yaml`; нет `languages`; graph.db в репо; walk-up не берёт home yaml как `$HOME`. ADR-031 |
+| watch | `ctxspan watch`: первый инкрементальный index, затем `notify` и повтор через 400 мс. Игнор `.ctxspan/`, `.git`, `target`, `node_modules`. Git hook нет |
+| span | Якоря: бэктик, `METHOD /path`, `env` с `_`, относительный путь, node id. `route`/`gql` → `route_to_data`, иначе `blast_radius`; для `env` ещё `documented_in`. Нет якоря или нет узла — пустой stdout. Бюджет 40 (max 200). Строк в графе нет, в пакете только `path` |
+| OpenCode plugin | `.opencode/plugins/ctxspan.ts`. v2: `prompt` + `context` + `compaction`. v1.18.29+: `server()`. Пакет только в system, текст пользователя не переписывается. Пустой stdout (код 0) — ничего не добавлять. Нет бинарника, нет графа, ненулевой код — одна строка в system и stderr |
+| setup | `ctxspan setup`: копия бинарника в пользовательский bin, PATH, плагин `~/.config/opencode/plugins/ctxspan.ts` с абсолютным путём, `mcp.servers.ctxspan` в `opencode.json` (`protocol: legacy`, `codemode: false`). `opencode.jsonc` не трогает. `index` без `.ctxspan/` создаёт его |
+| Хост сейчас | Пользователи запускают MCP у разных моделей и харнессов. Продуктовая обвязка пока только OpenCode (плагин до модели). Правила Cursor (`alwaysApply`) к этой поставке не относятся |
 | Nest object Controller | `@Controller({ path: 'lit' })` → литерал path; `version` не в id |
 | CJS Express | `exports.fn =` → `fn:`; `require('./x').method` HANDLES |
 | Apollo gql const | unique `export const Name = gql` без суффикса Document; `${}` skip |
@@ -780,21 +787,21 @@ v0.8 live-тест крупных стеков ([V0.8.md](V0.8.md)).
 
 ## Последняя сессия
 
-**Дата:** 2026-08-31
+**Дата:** 2026-12-04
 
-Разъяснение v0.8 пользователю (не новый код): live-клон крупных OSS, дыры extractor, фиксы, явные skip. MCP после рестарта: `serve_started_at` = `memory_loaded_at` 22:27 MSK; graph-ai 2366 / 4749.
+План локальной страницы графа записан в [VISUALIZE.md](VISUALIZE.md). Код не менялся. Срез 1: `ctxspan visualize`, поиск, окрестность, циклы `CALLS` и `IMPORTS`. Срез 2: путь маршрут → данные, хабы, дыры, граница пакета.
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
-| **Использован** | да |
-| **Этап** | оба (проверка графа после рестарта MCP) |
-| **Index** | graph-ai **2366 / 4749**; `indexed_at` 18:53 MSK; `serve_started_at` = `memory_loaded_at` 22:27 MSK |
-| **Tools** | `stats`, `find` (`ReduxExtractor`, `file_looks_like_clickhouse_rs`, `match_keyword_at`), `callers`, `callees` |
-| **Оценка** | удовлетворительно: новый процесс; crate/fn v0.8 в графе; callers `file_looks_like_clickhouse_rs` → `collect_rust_ch` |
-| **Улучшить** | MCP не видит graph.db чужих клонов (large-oss) — ворота только CLI; хотелось `root` на другой sqlite без второго serve |
-| **Рекомендации** | tool «сравнить два graph.db» (prod-oss vs large-oss) или `stats --config` из MCP без ручного sqlite; `callees` на helper без исходящих CALLS даёт пустой список (ожидаемо, но хотелось бы «leaf» в ответе) |
+| **Использован** | нет |
+| **Этап** | план |
+| **Index** | не нужен: граф не менялся |
+| **Tools** | — |
+| **Оценка** | не использовался: план смотрит на уже существующие `neighbors`, `route_to_data`, `coverage`, `boundaries`. Живой MCP на схеме 2 эти запросы не отдаёт |
+| **Улучшить** | для страницы не хватает готового списка циклов и хабов. Окрестность и путь к данным уже есть |
+| **Рекомендации** | хочется открыть цикл и окрестность из одного ответа, с `path` и `line`, без отдельного обхода всего графа |
 
 ---
 
@@ -802,6 +809,23 @@ v0.8 live-тест крупных стеков ([V0.8.md](V0.8.md)).
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-12-04 | План страницы графа: [VISUALIZE.md](VISUALIZE.md), код не начат |
+| 2026-12-04 | Строка у extractors с узлом tree-sitter; force index; recall-пара SQL 1 из 2 |
+| 2026-12-03 | `ctxspan watch`; release workflow на теге `v*`; обзорные документы приведены к `.ctxspan/` |
+| 2026-12-03 | `boundaries`: IMPORTS через границу pkg/crate/mod |
+| 2026-12-03 | `shared`: один topic/route/env id в нескольких графах, без склейки баз |
+| 2026-12-03 | CI: `.github/workflows/ci.yml` — `cargo test --workspace` и тесты плагина OpenCode |
+| 2026-12-03 | Ответ CLI/MCP: `stale`, если индекс старше часа или без `indexed_at` |
+| 2026-12-03 | Пустой impact: `omitted_by_limit` и `unlinked` в blast_radius, route_to_data и span `limits` |
+| 2026-12-03 | Узел `line`, ребро `source_path`/`source_line`, provenance в ответе; схема 3. Rust, TS, Axum |
+| 2026-12-03 | [GAPS.md](GAPS.md): сверка всего сервиса с исходной идеей, без правок кода |
+| 2026-12-03 | `ctxspan setup`: PATH, плагин OpenCode, MCP; `index` создаёт `.ctxspan/`; ошибка span больше не молчит |
+| 2026-12-03 | Хост поставки пока OpenCode; Cursor rules не часть продукта |
+| 2026-12-03 | PATH для готового бинарника: macOS, Ubuntu, Windows; `cargo install` только сборка из исходников |
+| 2026-12-03 | Плагин OpenCode: `ctxspan span` в system до модели; v2 context/compaction и v1 server() |
+| 2026-12-03 | `ctxspan span`: якоря → пакет; пустой stdout без узла; E2E data-slice |
+| 2026-12-03 | Сверка: харнесс OpenCode всё ещё план, код `ctxspan span` не начат |
+| 2026-10-11 | План харнесса контекста для OpenCode: `ctxspan span` + плагин до LLM; код не начат |
 | 2026-08-31 | MCP полный рестарт: serve_started_at = memory_loaded_at 22:27; find v0.8 extractors живые |
 | 2026-08-31 | v0.8 закрыта: large OSS + redux/CH-.rs/prepare_typed/Apollo .graphql; acceptance exit 0 |
 | 2026-08-31 | Reload снова: граф 2269/4463 живой; serve_started_at всё ещё 30.08 23:58 |

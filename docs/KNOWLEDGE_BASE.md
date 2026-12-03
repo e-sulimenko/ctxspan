@@ -107,7 +107,9 @@ L4  Runtime         (будущее) traces, metrics — не для MVP
 6. **Инкрементальность** — hash файла + dependents по CALLS/IMPORTS; не менялся hash и нет входящих hop → не перепарсиваем. Не по сигнатуре/типу (ADR-017).
 7. **Ограниченные ответы** — по умолчанию не больше 50 узлов.
 
-## Хранение (черновик схемы)
+## Хранение
+
+Черновик ниже со `span_start` не совпадает с кодом. Схема SQLite — version 3 в `crates/ctxspan-core/src/store.rs`: у узла `line` (1-based), у ребра `source_path` и `source_line`. `rule_version` нет.
 
 ```sql
 CREATE TABLE nodes (
@@ -115,24 +117,22 @@ CREATE TABLE nodes (
   kind TEXT NOT NULL,
   name TEXT,
   path TEXT,
-  span_start INTEGER,
-  span_end INTEGER,
-  content_hash TEXT,
-  metadata JSON
+  line INTEGER
 );
 
 CREATE TABLE edges (
   src TEXT NOT NULL,
   dst TEXT NOT NULL,
   kind TEXT NOT NULL,
-  confidence REAL DEFAULT 1.0,
+  confidence REAL NOT NULL,
   source_extractor TEXT,
-  metadata JSON,
+  source_path TEXT,
+  source_line INTEGER,
   PRIMARY KEY (src, dst, kind)
 );
 ```
 
-При `graph-ai serve` граф загружается в petgraph в памяти.
+При `ctxspan serve` граф загружается в petgraph в памяти.
 
 ## MCP tools
 
@@ -190,18 +190,22 @@ CREATE TABLE edges (
 - Full-stack fixture + golden graph на целевом стеке
 - Подробно: [V0.3.md](V0.3.md)
 
-### v0.4 — текущая фаза
+### v0.4 — закрыта
 
 - **sequelize**, **kafkajs** (литералы)
 - MCP multi-root / несколько graph.db
 - `route_to_data` incoming CALLS
 - Подробно: [V0.4.md](V0.4.md)
 
-### v0.4+ — отложено
+### v0.5–v0.8 — закрыты
 
-- RabbitMQ, ClickHouse, embeddings
-- Prisma, TypeORM, Next.js, Fastify, Axum
-- OpenAPI как отдельный слой, docker-compose, Terraform
+Prisma, TypeORM, Next.js, Fastify, RabbitMQ, ClickHouse, Redux, Apollo. v0.7 — контракт продакшена. v0.8 — live крупные стеки. Embeddings в v0.5 закрыты без кода.
+
+### Отложено отдельным решением
+
+- Новый язык (Go, Python, Java), Terraform, Kubernetes, gRPC
+- OpenAPI-клиент, связанный с сервером
+- docker-compose как слой графа
 
 ## Стек
 
@@ -213,8 +217,7 @@ CREATE TABLE edges (
 | Разрешение ссылок | tree-sitter v0.1 → rust-analyzer при необходимости |
 | Хранение | rusqlite + petgraph |
 | MCP | rmcp (официальный Rust SDK), stdio | [V0.1.md](V0.1.md) |
-| Файловый watch | notify |
-| Параллелизм | rayon |
+| Файловый watch | `ctxspan watch`, crate `notify`. В зависимостях нет `rayon` |
 
 ## Метрики успеха
 

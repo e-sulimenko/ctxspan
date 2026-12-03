@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use ctxspan_core::{Edge, Node};
+use ctxspan_core::{line_number, Edge, Node};
 
 use crate::ids::{
   class_id, fn_id, mod_id_from_file_path, parse_package_name, pkg_id, resolve_module_file,
@@ -59,6 +59,7 @@ fn collect_imports(
           file_path,
           &specifier,
           node,
+          import_source_line(node),
           source,
           known_ids,
           indexed_files,
@@ -76,6 +77,7 @@ fn collect_imports(
             file_path,
             &specifier,
             node,
+            line_number(source_node.start_position().row),
             source,
             known_ids,
             indexed_files,
@@ -104,11 +106,19 @@ fn collect_imports(
   }
 }
 
+fn import_source_line(node: tree_sitter::Node) -> u32 {
+  node
+    .child_by_field_name("source")
+    .map(|source| line_number(source.start_position().row))
+    .unwrap_or_else(|| line_number(node.start_position().row))
+}
+
 fn push_import_edges(
   mod_node_id: &str,
   file_path: &str,
   specifier: &str,
   import_node: tree_sitter::Node,
+  line: u32,
   source: &str,
   known_ids: &HashSet<String>,
   indexed_files: &[PathBuf],
@@ -124,6 +134,8 @@ fn push_import_edges(
       mod_node_id,
       &module_path,
       import_node,
+      file_path,
+      line,
       source,
       known_ids,
       indexed_files,
@@ -140,9 +152,10 @@ fn push_import_edges(
         kind: "pkg".to_owned(),
         name: Some(name.to_owned()),
         path: None,
+        line: Some(line),
       });
     }
-    push_import_edge(edges, mod_node_id, &id);
+    push_import_edge(edges, mod_node_id, &id, file_path, line);
   }
 }
 
@@ -150,6 +163,8 @@ fn push_resolved_file_imports(
   mod_node_id: &str,
   module_path: &str,
   import_node: tree_sitter::Node,
+  file_path: &str,
+  line: u32,
   source: &str,
   known_ids: &HashSet<String>,
   indexed_files: &[PathBuf],
@@ -162,18 +177,18 @@ fn push_resolved_file_imports(
 
   let target_mod_id = mod_id_from_file_path(&target_file);
   if known_ids.contains(&target_mod_id) {
-    push_import_edge(edges, mod_node_id, &target_mod_id);
+    push_import_edge(edges, mod_node_id, &target_mod_id, file_path, line);
   }
 
   for name in imported_names(import_node, source) {
     let candidate = fn_id(&target_file, &name);
     if known_ids.contains(&candidate) {
-      push_import_edge(edges, mod_node_id, &candidate);
+      push_import_edge(edges, mod_node_id, &candidate, file_path, line);
       continue;
     }
     let class_candidate = class_id(&target_file, &name);
     if known_ids.contains(&class_candidate) {
-      push_import_edge(edges, mod_node_id, &class_candidate);
+      push_import_edge(edges, mod_node_id, &class_candidate, file_path, line);
     }
   }
 }
@@ -287,14 +302,14 @@ fn unquote(s: &str) -> String {
   s.to_owned()
 }
 
-fn push_import_edge(edges: &mut Vec<Edge>, src: &str, dst: &str) {
+fn push_import_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, file_path: &str, line: u32) {
   if edges
     .iter()
     .any(|e| e.src == src && e.dst == dst && e.kind == "IMPORTS")
   {
     return;
   }
-  edges.push(Edge::new(src, dst, "IMPORTS", CONFIDENCE));
+  edges.push(Edge::new(src, dst, "IMPORTS", CONFIDENCE).observed(file_path, line));
 }
 
 fn node_text(node: tree_sitter::Node, source: &str) -> String {

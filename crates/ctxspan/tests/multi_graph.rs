@@ -21,9 +21,7 @@ fn init_and_index(work: &std::path::Path, fixture: &std::path::Path) {
 
   // `--config` still uses fixture-layout yaml next to graph.db
   let yaml = work.join(".ctxspan/ctxspan.yaml");
-  ctxspan_config::Config::template()
-    .write(&yaml)
-    .unwrap();
+  ctxspan_config::Config::template().write(&yaml).unwrap();
 }
 
 #[test]
@@ -68,6 +66,27 @@ fn multi_config_stats_find_and_index_rejects_two() {
     .assert()
     .success()
     .stdout(predicate::str::contains("fn:rust_mini::entry"));
+
+  cargo_bin_cmd!("ctxspan")
+    .args([
+      "--config",
+      config_a.to_str().unwrap(),
+      "--config",
+      config_b.to_str().unwrap(),
+      "shared",
+      "JWT_SECRET",
+    ])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("env:JWT_SECRET"))
+    .stdout(predicate::str::contains("\"matched\":false"));
+
+  cargo_bin_cmd!("ctxspan")
+    .args(["--config", config_b.to_str().unwrap(), "boundaries", "pg"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("pkg:pg"))
+    .stdout(predicate::str::contains("mod:src/db/users"));
 
   cargo_bin_cmd!("ctxspan")
     .args([

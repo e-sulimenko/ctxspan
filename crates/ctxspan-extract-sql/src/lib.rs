@@ -54,6 +54,8 @@ impl Extractor for SqlMigrationsExtractor {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned()),
           path: Some(file_path.clone()),
+
+          line: None,
         },
       );
 
@@ -67,6 +69,8 @@ impl Extractor for SqlMigrationsExtractor {
             kind: "table".to_owned(),
             name: Some(table_name.clone()),
             path: Some(file_path.clone()),
+
+            line: None,
           },
         );
         push_edge(
@@ -88,6 +92,8 @@ impl Extractor for SqlMigrationsExtractor {
               kind: "column".to_owned(),
               name: Some(column_name.clone()),
               path: Some(file_path.clone()),
+
+              line: None,
             },
           );
           push_edge(

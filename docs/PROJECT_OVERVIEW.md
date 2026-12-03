@@ -68,7 +68,7 @@ POST /users → функция create_user() → таблица users → топ
 
 - **CLI-утилита** (командная строка), написанная на Rust, устанавливается одной командой;
 - **MCP-сервер**, который подключается к Cursor и другим агентам;
-- **Индексатор**, который сканирует репозиторий и сохраняет граф в локальную базу SQLite (папка `.graph/`).
+- **Индексатор**, который сканирует репозиторий и сохраняет граф в локальную базу SQLite (`.ctxspan/graph.db`).
 
 Название расшифровывается как **context span** — «короткий пролёт контекста»: агент получает не весь репозиторий, а только нужный фрагмент графа (десятки узлов вместо тысяч строк кода).
 
@@ -78,7 +78,7 @@ POST /users → функция create_user() → таблица users → топ
 |---|-------------------|----------------------------|
 | **Область** | Только исходный код | Код + инфраструктура (API, БД, очереди, env) |
 | **Роль** | Отдельный индексатор | Слой поверх Cursor, не замена IDE |
-| **Хранение** | Часто Neo4j (отдельный сервер) | SQLite + локальная папка `.graph/` |
+| **Хранение** | Часто Neo4j (отдельный сервер) | SQLite в `.ctxspan/graph.db` |
 | **Языки на старте** | Много сразу | Поэтапно: Rust → TypeScript → React |
 | **Семантический поиск** | Иногда встроен | Делегируется Cursor; граф дополняет, не заменяет |
 
@@ -138,7 +138,7 @@ GraphLens используется как **архитектурный рефе�
         ↓
    Граф (узлы + рёбра)
         ↓
-   SQLite (.graph/graph.db)
+   SQLite (.ctxspan/graph.db)
         ↓
    MCP-сервер (ctxspan serve)
         ↓
@@ -224,7 +224,7 @@ ctxspan не заменяет Cursor, а работает в связке:
 
 1. **Cursor** — семантический поиск по репозиторию (embeddings в IDE).
 2. **ctxspan MCP** — callers, neighbors, blast_radius (структурные связи).
-3. **Агент** — открывает только нужные файлы по `path` + `span` (позиция в файле).
+3. **Агент** — открывает только нужные файлы по `path` и `line`.
 
 Для v0.1 достаточно шагов 2–3 на Rust-коде.
 
@@ -237,8 +237,17 @@ ctxspan не заменяет Cursor, а работает в связке:
 | `ctxspan callers NAME` | Кто вызывает функцию |
 | `ctxspan callees NAME` | Кого вызывает функция |
 | `ctxspan references NAME` | Все использования символа |
-| `ctxspan stats` | Статистика узлов и рёбер |
-| `ctxspan serve` | Запустить MCP-сервер для Cursor |
+| `ctxspan stats` | Статистика узлов и рёбер и возраст индекса |
+| `ctxspan blast-radius NODE` | Что может задеть изменение |
+| `ctxspan route-to-data ROUTE` | Маршрут или GraphQL-операция → данные |
+| `ctxspan env-usage NAME` | Кто читает env (имя, не значение) |
+| `ctxspan coverage` | Дыры: маршрут без HANDLES, таблица без READS/WRITES |
+| `ctxspan shared NAME` | Один topic/route/env в нескольких графах |
+| `ctxspan boundaries NAME` | IMPORTS через границу pkg/crate/mod |
+| `ctxspan span --text TEXT` | Пакет по якорям из текста. Пустой stdout, если якорей нет |
+| `ctxspan watch [PATH]` | Инкрементальный index при изменении файлов |
+| `ctxspan setup` | Бинарник в PATH, плагин OpenCode и MCP |
+| `ctxspan serve` | MCP-сервер, stdio |
 | `ctxspan check FILE.json` | Сравнить граф с эталоном (для CI) |
 
 Конфигурация — файл `ctxspan.yaml` в корне индексируемого репозитория.
@@ -261,9 +270,13 @@ ctxspan не заменяет Cursor, а работает в связке:
 | Tool | Что делает |
 |------|------------|
 | `blast_radius` | Что может пострадать от изменения узла |
-| `route_to_data` | HTTP route → handler → БД |
+| `route_to_data` | HTTP route или GraphQL → handler → данные |
 | `env_usage` | Какой код читает env-переменную |
-| `get_context` | Запрос → подграф → список файлов |
+| `coverage` | Маршрут без HANDLES, таблица без READS/WRITES, gql без RESOLVES |
+| `shared` | Один topic, route или env id в нескольких графах |
+| `boundaries` | Кто импортирует pkg/crate/mod и что импортирует он |
+
+`get_context` нет. Вопрос без имени символа, маршрута, env или пути граф не разбирает. В OpenCode пакет до модели собирает CLI `ctxspan span`, не MCP.
 
 ### 5.11. Технический стек
 
@@ -275,7 +288,7 @@ ctxspan не заменяет Cursor, а работает в связке:
 | Разрешение ссылок | tree-sitter (v0.1), rust-analyzer при необходимости | Определение, какая именно функция вызывается |
 | Хранение | SQLite + petgraph | SQLite — persistence на диске; petgraph — быстрые обходы в памяти |
 | MCP | rmcp (официальный Rust SDK) | Протокол подключения к Cursor |
-| Параллелизм | rayon | Быстрый обход файловой системы |
+| Свежесть | `ctxspan watch` (crate `notify`) | Повторный инкрементальный index после правок. В ответах старше часа стоит `stale` |
 | Лицензия | MIT OR Apache-2.0 | Стандарт для open source в Rust-экосистеме |
 
 ### 5.12. Принципы проектирования
@@ -1175,7 +1188,7 @@ MongoDB:
 - Команды: index, find, callers, callees, references, stats, serve, check
 - Индексация: файлы, модули, функции, struct, enum, trait, impl, use/import
 - MCP tools: find, callers, callees, references, neighbors
-- Хранение: SQLite в `.graph/graph.db`
+- Хранение: SQLite в `.ctxspan/graph.db`
 - Тестирование: эталонный граф (golden graph) + проверка на [mini-redis](https://github.com/tokio-rs/mini-redis)
 
 **Что не входит:** TypeScript, React, Axum, SQL, env, Kafka, blast_radius, embeddings.
@@ -1290,14 +1303,14 @@ MongoDB:
 
 | Аспект | Статус |
 |--------|--------|
-| Документация | v0.1–v0.3 scope в git; живой статус — [STATUS.md](STATUS.md) |
-| Архитектурные решения (ADR) | Приняты ([KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md)) |
-| Исходный код | v0.1 + v0.2 в workspace; v0.3 extractors — по [V0.3.md](V0.3.md) |
-| MVP (v0.1) | Закрыта |
-| Системный срез (v0.2) | Закрыта как фаза (хвост 5% index не блокирует) |
-| Full-stack (v0.3) | Документы готовы; реализация с express-routes |
+| Документация | Живой статус — [STATUS.md](STATUS.md). Фазы v0.1–v0.8 закрыты |
+| Архитектурные решения (ADR) | [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) |
+| Исходный код | CLI, MCP и extractors v0.1–v0.8 в workspace |
+| v0.7 | Закрыта, контракт продакшена |
+| v0.8 | Закрыта, live крупные стеки |
+| Дальше | Сверка с идеей — [GAPS.md](GAPS.md). Новый язык и Terraform отдельно |
 
-**Следующий шаг:** [V0.3.md](V0.3.md) задача #1 — `ctxspan-extract-express`.
+**Дальше:** не Express. Фазы до v0.8 закрыты. Открытые хвосты — в [GAPS.md](GAPS.md).
 
 ---
 
@@ -1320,4 +1333,4 @@ MongoDB:
 
 ---
 
-*Документ составлен на основе всей проектной документации репозитория graph-ai. Последнее обновление: июль 2026.*
+*Живой статус — [STATUS.md](STATUS.md). Обзор поправлен 2026-12-03: граф лежит в `.ctxspan/graph.db`, фазы v0.1–v0.8 закрыты.*

@@ -241,8 +241,10 @@ cargo run -p ctxspan -- --help
 |---------|-----|-----------------|
 | **Unit** | `cargo test -p ctxspan-core`, `-p ctxspan-extract-*`, … | Логика парсера, store, golden.check, ids |
 | **E2E (CLI)** | `crates/ctxspan/tests/*.rs` | Новый subcommand, index pipeline, регрессия fixture |
+| **OpenCode plugin** | `node --experimental-strip-types --test plugins/opencode/ctxspan.test.ts` | `.opencode/plugins/ctxspan.ts` |
 | **Golden JSON** | `fixtures/golden/*.json` | Новые узлы/рёбра в графе — обновить или новый файл |
 | **Регрессия** | `regression.rs`, `golden*.rs` | Сводный smoke v0.1 + v0.2 + v0.3 subset |
+| **CI** | [.github/workflows/ci.yml](../.github/workflows/ci.yml) | `cargo test --workspace` (внутри E2E уже есть `ctxspan check` на golden) и тесты плагина OpenCode |
 
 Incremental `index`: `dependent_paths` идёт **транзитивно** по CALLS/IMPORTS (re-export, 2+ hop). Семантика (сигнатура без rename) — не invalidation; [v0.3.1 #18](V0.3.1.md) закрыт без compiler ([ADR-017](KNOWLEDGE_BASE.md#adr-017-semantic-invalidation-отложена-v031-18)).
 

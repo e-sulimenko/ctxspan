@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::parse::parse_source;
@@ -126,7 +126,15 @@ fn collect_routes(
 ) {
   if let Some((method, path, handler)) = parse_route_call(node, source) {
     if let Some(fn_id) = resolver.resolve(file_path, &handler) {
-      push_route(nodes, edges, &method, &path, &fn_id, file_path);
+      push_route(
+        nodes,
+        edges,
+        &method,
+        &path,
+        &fn_id,
+        file_path,
+        line_number(node.start_position().row),
+      );
     }
   }
 
@@ -202,6 +210,7 @@ fn push_route(
   path: &str,
   fn_id: &str,
   file_path: &str,
+  line: u32,
 ) {
   let qualifier = format!("{method} {path}");
   let route_id = format!("route:{qualifier}");
@@ -211,6 +220,7 @@ fn push_route(
       kind: "route".to_owned(),
       name: Some(qualifier),
       path: Some(file_path.to_owned()),
+      line: Some(line),
     });
   }
   if edges
@@ -219,7 +229,7 @@ fn push_route(
   {
     return;
   }
-  edges.push(Edge::new(route_id, fn_id, "HANDLES", CONFIDENCE));
+  edges.push(Edge::new(route_id, fn_id, "HANDLES", CONFIDENCE).observed(file_path, line));
 }
 
 fn string_literal_text(node: TsNode, source: &str) -> Option<String> {
@@ -293,6 +303,7 @@ mod tests {
       kind: "fn".to_owned(),
       name: Some(name.to_owned()),
       path: Some(path.to_owned()),
+      line: None,
     }
   }
 

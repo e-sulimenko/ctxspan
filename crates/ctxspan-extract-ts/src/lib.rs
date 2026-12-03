@@ -68,6 +68,8 @@ impl Extractor for TypeScriptExtractor {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned()),
           path: Some(file_path.clone()),
+
+          line: None,
         },
       );
       push_node(
@@ -79,6 +81,8 @@ impl Extractor for TypeScriptExtractor {
             .file_stem()
             .map(|n| n.to_string_lossy().into_owned()),
           path: Some(file_path.clone()),
+
+          line: None,
         },
       );
       push_edge(

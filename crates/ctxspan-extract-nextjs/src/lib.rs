@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::parse::{is_ts_file, parse_source};
@@ -61,12 +61,11 @@ impl Extractor for NextJsExtractor {
       let exports = collect_exports(tree.root_node(), &source);
       match kind {
         NextKind::AppRoute => {
-          for method in HTTP_METHODS {
-            if !exports.named.iter().any(|n| n == method) {
-              continue;
-            }
+          for (method, line) in &exports.named {
             if let Some(fn_id) = resolver.resolve(&file_path, method) {
-              push_route(&mut nodes, &mut edges, method, &url, &fn_id, &file_path);
+              push_route(
+                &mut nodes, &mut edges, method, &url, &fn_id, &file_path, *line,
+              );
             }
           }
         }
@@ -76,8 +75,10 @@ impl Extractor for NextJsExtractor {
             .as_deref()
             .and_then(|name| resolver.resolve(&file_path, name))
             .or_else(|| resolver.resolve(&file_path, "default"));
-          if let Some(fn_id) = handler {
-            push_route(&mut nodes, &mut edges, "GET", &url, &fn_id, &file_path);
+          if let (Some(fn_id), Some(line)) = (handler, exports.default_line) {
+            push_route(
+              &mut nodes, &mut edges, "GET", &url, &fn_id, &file_path, line,
+            );
           }
         }
       }
@@ -122,14 +123,16 @@ fn fn_name(node: &Node) -> Option<String> {
 }
 
 struct FileExports {
-  named: Vec<String>,
+  named: Vec<(String, u32)>,
   default_name: Option<String>,
+  default_line: Option<u32>,
 }
 
 fn collect_exports(node: TsNode, source: &str) -> FileExports {
   let mut out = FileExports {
     named: Vec::new(),
     default_name: None,
+    default_line: None,
   };
   walk_exports(node, source, &mut out);
   out
@@ -140,6 +143,7 @@ fn walk_exports(node: TsNode, source: &str, out: &mut FileExports) {
     if is_default_export(node) {
       if out.default_name.is_none() {
         out.default_name = default_export_fn_name(node, source);
+        out.default_line = Some(default_export_line(node));
       }
     } else if let Some(decl) = node.child_by_field_name("declaration") {
       push_named_from_decl(decl, source, out);
@@ -157,6 +161,16 @@ fn is_default_export(node: TsNode) -> bool {
     }
   }
   false
+}
+
+fn default_export_line(node: TsNode) -> u32 {
+  if let Some(decl) = node.child_by_field_name("declaration") {
+    return line_number(decl.start_position().row);
+  }
+  if let Some(val) = node.child_by_field_name("value") {
+    return line_number(val.start_position().row);
+  }
+  line_number(node.start_position().row)
 }
 
 fn default_export_fn_name(node: TsNode, source: &str) -> Option<String> {
@@ -186,8 +200,10 @@ fn push_named_from_decl(decl: TsNode, source: &str, out: &mut FileExports) {
     "function_declaration" | "generator_function_declaration" => {
       if let Some(name) = decl.child_by_field_name("name") {
         let text = node_text(name, source);
-        if HTTP_METHODS.contains(&text.as_str()) && !out.named.iter().any(|n| n == &text) {
-          out.named.push(text);
+        if HTTP_METHODS.contains(&text.as_str()) && !out.named.iter().any(|(n, _)| n == &text) {
+          out
+            .named
+            .push((text, line_number(decl.start_position().row)));
         }
       }
     }
@@ -210,8 +226,10 @@ fn push_named_from_decl(decl: TsNode, source: &str, out: &mut FileExports) {
           continue;
         }
         let text = node_text(name_node, source);
-        if HTTP_METHODS.contains(&text.as_str()) && !out.named.iter().any(|n| n == &text) {
-          out.named.push(text);
+        if HTTP_METHODS.contains(&text.as_str()) && !out.named.iter().any(|(n, _)| n == &text) {
+          out
+            .named
+            .push((text, line_number(child.start_position().row)));
         }
       }
     }
@@ -344,6 +362,7 @@ fn push_route(
   path: &str,
   fn_id: &str,
   file_path: &str,
+  line: u32,
 ) {
   let qualifier = format!("{method} {path}");
   let route_id = format!("route:{qualifier}");
@@ -353,6 +372,7 @@ fn push_route(
       kind: "route".to_owned(),
       name: Some(qualifier),
       path: Some(file_path.to_owned()),
+      line: Some(line),
     });
   }
   if edges
@@ -361,7 +381,7 @@ fn push_route(
   {
     return;
   }
-  edges.push(Edge::new(route_id, fn_id, "HANDLES", CONFIDENCE));
+  edges.push(Edge::new(route_id, fn_id, "HANDLES", CONFIDENCE).observed(file_path, line));
 }
 
 fn node_text(node: TsNode, source: &str) -> String {
@@ -402,6 +422,8 @@ mod tests {
           kind: "fn".to_owned(),
           name: Some(name),
           path,
+
+          line: None,
         }
       })
       .collect();

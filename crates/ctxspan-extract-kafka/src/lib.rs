@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::fs;
 
 use anyhow::{Context, Result};
-use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
+use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, Node};
 use tree_sitter::Node as TsNode;
 
 use crate::ids::topic_id;
@@ -215,10 +215,10 @@ fn collect_kafka(
   if node.kind() == "call_expression" {
     if let Some((topics, edge_kind)) = kafka_access(node, source, symbols) {
       if let Some(caller_id) = enclosing_fn_id(node, source, file_path, known_fn_ids) {
-        for topic in topics {
+        for (topic, line) in topics {
           let id = topic_id(&topic);
-          push_topic_node(nodes, &topic, file_path);
-          push_edge(edges, &caller_id, &id, edge_kind);
+          push_topic_node(nodes, &topic, file_path, line);
+          push_edge(edges, &caller_id, &id, edge_kind, file_path, line);
         }
       }
     }
@@ -245,7 +245,7 @@ fn kafka_access(
   node: TsNode,
   source: &str,
   symbols: &TopicSymbols,
-) -> Option<(Vec<String>, &'static str)> {
+) -> Option<(Vec<(String, u32)>, &'static str)> {
   let method = callee_method(node, source)?;
   match method.as_str() {
     "send" => {
@@ -294,9 +294,15 @@ fn callee_object_looks_like_kafka(node: TsNode, source: &str) -> bool {
     .contains("kafka")
 }
 
-fn first_topic_arg(node: TsNode, source: &str, symbols: &TopicSymbols) -> Option<String> {
+fn first_topic_arg(node: TsNode, source: &str, symbols: &TopicSymbols) -> Option<(String, u32)> {
   let args = node.child_by_field_name("arguments")?;
-  resolve_topic(args.named_child(0)?, source, symbols)
+  topic_site(args.named_child(0)?, source, symbols)
+}
+
+fn topic_site(node: TsNode, source: &str, symbols: &TopicSymbols) -> Option<(String, u32)> {
+  let site = unwrap_ts_value(node);
+  let topic = resolve_topic(site, source, symbols)?;
+  Some((topic, line_number(site.start_position().row)))
 }
 
 fn resolve_topic(node: TsNode, source: &str, symbols: &TopicSymbols) -> Option<String> {
@@ -321,7 +327,7 @@ fn event_pattern_literal(
   decorator: TsNode,
   source: &str,
   symbols: &TopicSymbols,
-) -> Option<String> {
+) -> Option<(String, u32)> {
   let inner = decorator.named_child(0)?;
   if inner.kind() != "call_expression" {
     return None;
@@ -336,7 +342,7 @@ fn event_pattern_literal(
     return None;
   }
   let args = inner.child_by_field_name("arguments")?;
-  resolve_topic(args.named_child(0)?, source, symbols)
+  topic_site(args.named_child(0)?, source, symbols)
 }
 
 fn collect_class_event_patterns(
@@ -392,9 +398,16 @@ fn collect_class_event_patterns(
       continue;
     }
     for decorator in decorators {
-      if let Some(topic) = event_pattern_literal(decorator, source, symbols) {
-        push_topic_node(nodes, &topic, file_path);
-        push_edge(edges, &caller_id, &topic_id(&topic), "CONSUMES");
+      if let Some((topic, line)) = event_pattern_literal(decorator, source, symbols) {
+        push_topic_node(nodes, &topic, file_path, line);
+        push_edge(
+          edges,
+          &caller_id,
+          &topic_id(&topic),
+          "CONSUMES",
+          file_path,
+          line,
+        );
       }
     }
   }
@@ -476,11 +489,15 @@ fn fn_id(file_path: &str, name: &str) -> String {
   format!("fn:{file_path}#{name}")
 }
 
-fn object_prop_topic(object: TsNode, source: &str, symbols: &TopicSymbols) -> Option<String> {
-  pair_value(object, source, "topic").and_then(|value| resolve_topic(value, source, symbols))
+fn object_prop_topic(
+  object: TsNode,
+  source: &str,
+  symbols: &TopicSymbols,
+) -> Option<(String, u32)> {
+  pair_value(object, source, "topic").and_then(|value| topic_site(value, source, symbols))
 }
 
-fn object_prop_string_array(object: TsNode, source: &str, key: &str) -> Option<Vec<String>> {
+fn object_prop_string_array(object: TsNode, source: &str, key: &str) -> Option<Vec<(String, u32)>> {
   let value = pair_value(object, source, key)?;
   if value.kind() != "array" {
     return None;
@@ -489,7 +506,7 @@ fn object_prop_string_array(object: TsNode, source: &str, key: &str) -> Option<V
   for i in 0..value.named_child_count() {
     let child = value.named_child(i).unwrap();
     if let Some(text) = string_literal_text(child, source) {
-      out.push(text);
+      out.push((text, line_number(child.start_position().row)));
     }
   }
   if out.is_empty() {
@@ -560,7 +577,7 @@ fn static_template_text(node: TsNode, source: &str) -> Option<String> {
   }
 }
 
-fn push_topic_node(nodes: &mut Vec<Node>, name: &str, path: &str) {
+fn push_topic_node(nodes: &mut Vec<Node>, name: &str, path: &str, line: u32) {
   let id = topic_id(name);
   if nodes.iter().any(|n| n.id == id) {
     return;
@@ -570,17 +587,18 @@ fn push_topic_node(nodes: &mut Vec<Node>, name: &str, path: &str) {
     kind: "topic".to_owned(),
     name: Some(name.to_owned()),
     path: Some(path.to_owned()),
+    line: Some(line),
   });
 }
 
-fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str) {
+fn push_edge(edges: &mut Vec<Edge>, src: &str, dst: &str, kind: &str, file_path: &str, line: u32) {
   if edges
     .iter()
     .any(|e| e.src == src && e.dst == dst && e.kind == kind)
   {
     return;
   }
-  edges.push(Edge::new(src, dst, kind, CONFIDENCE));
+  edges.push(Edge::new(src, dst, kind, CONFIDENCE).observed(file_path, line));
 }
 
 fn unquote(s: &str) -> String {
@@ -629,6 +647,8 @@ mod tests {
         kind: "fn".to_owned(),
         name: None,
         path: None,
+
+        line: None,
       })
       .collect();
 
