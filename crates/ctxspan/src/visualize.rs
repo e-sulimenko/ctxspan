@@ -49,8 +49,10 @@ fn open_browser(url: &str) {
     .spawn(
       move || match spawn_opener(&url).and_then(|mut child| child.wait()) {
         Ok(status) if status.success() => {}
-        Ok(status) => eprintln!("failed to open browser: {status}"),
-        Err(err) => eprintln!("failed to open browser: {err}"),
+        Ok(status) => {
+          eprintln!("failed to open browser: {status}; the page is still at the URL above")
+        }
+        Err(err) => eprintln!("failed to open browser: {err}; the page is still at the URL above"),
       },
     );
   if let Err(err) = started {
@@ -60,17 +62,59 @@ fn open_browser(url: &str) {
 
 #[cfg(target_os = "macos")]
 fn spawn_opener(url: &str) -> io::Result<std::process::Child> {
-  Command::new("open").arg(url).spawn()
+  let mut cmd = Command::new("open");
+  cmd.arg(url);
+  spawn_quiet(cmd)
 }
 
 #[cfg(target_os = "windows")]
 fn spawn_opener(url: &str) -> io::Result<std::process::Child> {
-  Command::new("cmd").args(["/C", "start", url]).spawn()
+  let mut cmd = Command::new("cmd");
+  cmd.args(["/C", "start", "", url]);
+  spawn_quiet(cmd)
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn spawn_opener(url: &str) -> io::Result<std::process::Child> {
-  Command::new("xdg-open").arg(url).spawn()
+  if is_wsl() {
+    let mut wslview = Command::new("wslview");
+    wslview.arg(url);
+    if let Ok(child) = spawn_quiet(wslview) {
+      return Ok(child);
+    }
+    let mut cmd = Command::new("cmd.exe");
+    cmd.args(["/C", "start", "", url]);
+    if let Ok(child) = spawn_quiet(cmd) {
+      return Ok(child);
+    }
+  }
+  let mut xdg = Command::new("xdg-open");
+  xdg.arg(url);
+  spawn_quiet(xdg)
+}
+
+fn spawn_quiet(mut cmd: Command) -> io::Result<std::process::Child> {
+  cmd
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null())
+    .spawn()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn is_wsl() -> bool {
+  if std::env::var_os("WSL_DISTRO_NAME").is_some() || std::env::var_os("WSL_INTEROP").is_some() {
+    return true;
+  }
+  std::fs::read_to_string("/proc/sys/kernel/osrelease")
+    .map(|text| looks_like_wsl(&text))
+    .unwrap_or(false)
+}
+
+#[cfg(any(test, not(any(target_os = "macos", target_os = "windows"))))]
+fn looks_like_wsl(osrelease: &str) -> bool {
+  let text = osrelease.to_ascii_lowercase();
+  text.contains("microsoft") || text.contains("wsl")
 }
 
 fn handle(graphs: &mut MultiGraph, mut request: Request) {
@@ -405,4 +449,15 @@ fn respond_empty(request: Request, status: u16) {
 
 fn content_type_header(value: &'static str) -> Header {
   Header::from_bytes(b"Content-Type", value.as_bytes()).expect("content type")
+}
+
+#[cfg(test)]
+mod tests {
+  use super::looks_like_wsl;
+
+  #[test]
+  fn wsl_kernel_release_is_recognized() {
+    assert!(looks_like_wsl("5.15.153.1-microsoft-standard-WSL2\n"));
+    assert!(!looks_like_wsl("6.8.0-generic\n"));
+  }
 }

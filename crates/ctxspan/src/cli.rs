@@ -115,7 +115,7 @@ pub enum Command {
     /// Traversal depth in hops (default 3, max 5)
     #[arg(long, default_value_t = DEFAULT_BLAST_RADIUS_DEPTH)]
     depth: usize,
-    /// Edge kind filter (repeatable; default: READS, WRITES, CALLS, HANDLES, RENDERS, USES_HOOK, RESOLVES, PUBLISHES, CONSUMES, BINDS)
+    /// Edge kind filter (repeatable; default: READS, WRITES, CALLS, IMPORTS, EXTENDS, IMPLEMENTS, HANDLES, RENDERS, USES_HOOK, RESOLVES, PUBLISHES, CONSUMES, BINDS)
     #[arg(long = "edge-kind")]
     edge_kinds: Vec<String>,
   },

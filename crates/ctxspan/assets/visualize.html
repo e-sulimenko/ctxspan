@@ -81,6 +81,11 @@
     <div class="canvas-column">
       <div class="canvas-wrap">
         <div id="cy" aria-label="Холст графа"></div>
+        <div class="zoom-controls" role="group" aria-label="Масштаб">
+          <button type="button" id="zoom-out" aria-label="Уменьшить">−</button>
+          <button type="button" id="zoom-level" aria-label="Сбросить масштаб до 100%">100%</button>
+          <button type="button" id="zoom-in" aria-label="Увеличить">+</button>
+        </div>
         <p id="hint" class="hint">Найдите имя или откройте цикл, модули, путь.</p>
       </div>
       <p id="omitted" class="omitted" hidden></p>
@@ -109,8 +114,8 @@
             <p id="card-where"></p>
             <p id="card-id" class="id-line"></p>
             <div class="node-actions">
-              <button type="button" id="expand-node" class="action">Показать окрестность</button>
-              <button type="button" id="blast-node" class="action secondary">Кого заденет</button>
+              <button type="button" id="expand-node" class="action secondary" aria-pressed="false">Показать окрестность</button>
+              <button type="button" id="blast-node" class="action secondary" aria-pressed="false">Кого заденет</button>
               <button type="button" id="mark-node" class="action secondary">Отметить</button>
               <button type="button" id="hide-node" class="action secondary">Скрыть</button>
               <button type="button" id="open-node" class="action secondary">Открыть файл</button>
@@ -582,6 +587,13 @@
     selectTab("node");
   }
 
+  function paintViewButtons() {
+    var blast = document.getElementById("blast-node");
+    var expand = document.getElementById("expand-node");
+    if (blast) blast.setAttribute("aria-pressed", canvasMode === "blast" ? "true" : "false");
+    if (expand) expand.setAttribute("aria-pressed", canvasMode === "neighbors" ? "true" : "false");
+  }
+
   function setImpact(text) {
     blastNote = text || "";
     paintImpact();
@@ -673,8 +685,7 @@
         + countPhrase(total, "ребро", "ребра", "рёбер") + ".";
     }
     if (selectedId) renderRelations(selectedId);
-    var visible = cy.elements().not(".filtered").not(".concealed");
-    if (visible.length) cy.fit(visible, 28);
+    fitVisible();
     dimPicture();
   }
 
@@ -760,8 +771,7 @@
       ? ""
       : "Показано " + shown.toLocaleString("ru-RU") + " из " + total.toLocaleString("ru-RU") + " узлов.";
     if (selectedId) renderRelations(selectedId);
-    var visible = cy.elements().not(".filtered").not(".concealed");
-    if (visible.length) cy.fit(visible, 28);
+    fitVisible();
   }
 
   function toggleMark() {
@@ -1199,16 +1209,11 @@
       root.select();
     }
     canvasMode = layoutMode || "neighbors";
+    paintViewButtons();
     if (layoutMode === "modules") {
-      cy.layout({
-        name: "cose",
-        padding: 28,
-        animate: false,
-        fit: true,
-        nodeDimensionsIncludeLabels: true,
-        nodeRepulsion: 8000,
-        idealEdgeLength: 90
-      }).run();
+      placeModuleComponents();
+      cy.zoom(1);
+      cy.center();
       hint.hidden = true;
       applyEdgeFilter();
       return;
@@ -1236,12 +1241,100 @@
     applyEdgeFilter();
   }
 
+  var ZOOM_STOPS = [0.1, 0.15, 0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+
+  // cose only attracts, so a dense import component collapses into a knot and
+  // leaves the canvas empty. A circle keeps a fixed gap between neighbours.
+  function placeModuleComponents() {
+    var gap = 280;
+    var pad = 90;
+    var between = 200;
+    var rowLimit = 2400;
+    var components = cy.elements().components().sort(function (a, b) {
+      return b.nodes().length - a.nodes().length;
+    });
+    var x = 0;
+    var y = 0;
+    var rowHeight = 0;
+    components.forEach(function (comp) {
+      var nodes = comp.nodes().sort(function (a, b) {
+        return a.id().localeCompare(b.id());
+      });
+      var count = nodes.length;
+      var radius = count > 1 ? gap / (2 * Math.sin(Math.PI / count)) : 0;
+      var size = radius * 2 + pad * 2;
+      if (x > 0 && x + size > rowLimit) {
+        x = 0;
+        y += rowHeight + between;
+        rowHeight = 0;
+      }
+      var originX = x + radius + pad;
+      var originY = y + radius + pad;
+      nodes.forEach(function (node, index) {
+        if (count === 1) {
+          node.position({ x: originX, y: originY });
+          return;
+        }
+        var angle = -Math.PI / 2 + (2 * Math.PI * index / count);
+        node.position({
+          x: originX + radius * Math.cos(angle),
+          y: originY + radius * Math.sin(angle)
+        });
+      });
+      x += size + between;
+      if (size > rowHeight) rowHeight = size;
+    });
+  }
+
+  function fitVisible() {
+    if (!cy || canvasMode === "modules") return;
+    var visible = cy.elements().not(".filtered").not(".concealed");
+    if (visible.length) cy.fit(visible, 28);
+  }
+
+  function formatZoom(level) {
+    return Math.round(level * 100) + "%";
+  }
+
+  function refreshZoom() {
+    if (!cy) return;
+    var level = cy.zoom();
+    var label = document.getElementById("zoom-level");
+    var text = formatZoom(level);
+    label.textContent = text;
+    label.setAttribute("aria-label", text + ", сбросить до 100%");
+    document.getElementById("zoom-out").disabled = level <= cy.minZoom() + 0.001;
+    document.getElementById("zoom-in").disabled = level >= cy.maxZoom() - 0.001;
+  }
+
+  function applyZoom(level) {
+    if (!cy) return;
+    var next = Math.min(cy.maxZoom(), Math.max(cy.minZoom(), level));
+    cy.zoom({
+      level: next,
+      renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 }
+    });
+  }
+
+  function stepZoom(direction) {
+    var level = cy ? cy.zoom() : 1;
+    var stops = direction > 0 ? ZOOM_STOPS : ZOOM_STOPS.slice().reverse();
+    var next = null;
+    for (var i = 0; i < stops.length; i++) {
+      if (direction > 0 ? stops[i] > level + 0.001 : stops[i] < level - 0.001) {
+        next = stops[i];
+        break;
+      }
+    }
+    if (next == null) next = direction > 0 ? cy.maxZoom() : cy.minZoom();
+    applyZoom(next);
+  }
+
   function fitSoon() {
     if (!cy) return;
     requestAnimationFrame(function () {
       cy.resize();
-      var visible = cy.elements().not(".filtered").not(".concealed");
-      if (visible.length) cy.fit(visible, 28);
+      fitVisible();
     });
   }
 
@@ -1372,7 +1465,8 @@
       }
       setImpact(impact);
       clearCycleActive();
-      setStatus("");
+      var alone = nodes.length <= 1 && !(data.edges || []).length;
+      setStatus(alone ? "Входящих связей охвата нет. На рисунке только этот узел." : "");
     } catch (err) {
       if (token !== drawToken) return;
       setStatus("Запрос охвата не выполнен.");
@@ -1809,8 +1903,8 @@
       elements: [],
       wheelSensitivity: 0.2,
       boxSelectionEnabled: false,
-      minZoom: 0.15,
-      maxZoom: 4,
+      minZoom: 0.05,
+      maxZoom: 5,
       style: [
         {
           selector: "node",
@@ -1901,6 +1995,11 @@
         }
       ]
     });
+    cy.on("zoom", refreshZoom);
+    refreshZoom();
+    document.getElementById("zoom-out").addEventListener("click", function () { stepZoom(-1); });
+    document.getElementById("zoom-in").addEventListener("click", function () { stepZoom(1); });
+    document.getElementById("zoom-level").addEventListener("click", function () { applyZoom(1); });
     cy.on("tap", "node", function (evt) {
       focusNode(evt.target.id());
     });

@@ -73,7 +73,7 @@ struct BlastRadiusParams {
   depth: usize,
   #[serde(default)]
   #[schemars(
-    description = "Edge kind filter (default: READS, WRITES, CALLS, HANDLES, RENDERS, USES_HOOK, RESOLVES, PUBLISHES, CONSUMES, BINDS)"
+    description = "Edge kind filter (default: READS, WRITES, CALLS, IMPORTS, EXTENDS, IMPLEMENTS, HANDLES, RENDERS, USES_HOOK, RESOLVES, PUBLISHES, CONSUMES, BINDS)"
   )]
   edge_kinds: Option<Vec<String>>,
   #[serde(default)]
@@ -247,7 +247,7 @@ impl CtxspanServer {
   }
 
   #[tool(
-    description = "Incoming impact subgraph: what may be affected if this node changes (column, collection, env, component, topic, queue). Follows HANDLES/RESOLVES/RENDERS/USES_HOOK/PUBLISHES/CONSUMES/BINDS as well as READS/WRITES/CALLS. Advisory only — never reports safe. `omitted_by_limit` counts neighbors dropped by the cap; `unlinked` is set when the origin has no static READS/WRITES (or PUBLISHES/CONSUMES). Then `partial` is true and `summary` repeats the reason. An empty walk without that note is still not proof nothing is affected. Optional `root` filters which graph when several --config are loaded."
+    description = "Incoming impact subgraph: what may be affected if this node changes (column, collection, env, component, topic, queue). Follows incoming HANDLES/RESOLVES/RENDERS/USES_HOOK/PUBLISHES/CONSUMES/BINDS/IMPORTS/EXTENDS/IMPLEMENTS as well as READS/WRITES/CALLS. Outgoing edges are not the impact. Advisory only — never reports safe. `omitted_by_limit` counts neighbors dropped by the cap; `unlinked` is set when the origin has no static READS/WRITES (or PUBLISHES/CONSUMES). Then `partial` is true and `summary` repeats the reason. An empty walk without that note is still not proof nothing is affected. Optional `root` filters which graph when several --config are loaded."
   )]
   fn blast_radius(
     &self,

@@ -160,7 +160,7 @@ impl MemoryGraph {
   }
 
   /// Incoming-only BFS toward dependents
-  /// (READS/WRITES/CALLS/HANDLES/RENDERS/USES_HOOK/RESOLVES/PUBLISHES/CONSUMES/BINDS by default).
+  /// (READS/WRITES/CALLS/IMPORTS/EXTENDS/IMPLEMENTS/HANDLES/RENDERS/USES_HOOK/RESOLVES/PUBLISHES/CONSUMES/BINDS by default).
   pub fn blast_radius(
     &self,
     start_id: &str,
@@ -389,6 +389,9 @@ pub fn default_blast_radius_kinds() -> Vec<String> {
     "READS".to_owned(),
     "WRITES".to_owned(),
     "CALLS".to_owned(),
+    "IMPORTS".to_owned(),
+    "EXTENDS".to_owned(),
+    "IMPLEMENTS".to_owned(),
     "HANDLES".to_owned(),
     "RENDERS".to_owned(),
     "USES_HOOK".to_owned(),
@@ -626,6 +629,26 @@ mod tests {
       path: Some("src/lib.rs".to_owned()),
       line: None,
     }
+  }
+
+  #[test]
+  fn blast_radius_follows_incoming_imports_not_outgoing() {
+    let graph = MemoryGraph::from_parts(
+      vec![
+        node("mod:core", "mod", "core"),
+        node("mod:api", "mod", "api"),
+        node("mod:cli", "mod", "cli"),
+      ],
+      vec![
+        Edge::new("mod:api", "mod:core", "IMPORTS", 0.9),
+        Edge::new("mod:core", "mod:cli", "IMPORTS", 0.9),
+      ],
+    );
+    let result = graph.blast_radius("mod:core", 2, None, 50).unwrap();
+    let ids: HashSet<_> = result.nodes.iter().map(|n| n.id.as_str()).collect();
+    assert!(ids.contains("mod:core"));
+    assert!(ids.contains("mod:api"));
+    assert!(!ids.contains("mod:cli"));
   }
 
   #[test]
