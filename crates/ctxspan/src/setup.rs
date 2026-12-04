@@ -53,15 +53,6 @@ pub fn run_setup() -> Result<()> {
         path.display()
       );
     }
-    McpInstall::SkippedJsonc(path) => {
-      eprintln!(
-        "warning: {} was left unchanged. The plugin is installed and calls `ctxspan span` before the model.",
-        path.display()
-      );
-      eprintln!(
-        "Add an MCP server named ctxspan yourself, or use opencode.json and run setup again."
-      );
-    }
     McpInstall::NotJson(path) | McpInstall::NotObject(path) => {
       eprintln!(
         "warning: {} was not rewritten, so the MCP server was not added. The plugin is installed.",
@@ -141,6 +132,10 @@ fn bin_dir(home: &Path) -> Result<PathBuf> {
 fn opencode_dir(home: &Path) -> Result<PathBuf> {
   if let Some(dir) = non_empty_env("CTXSPAN_OPENCODE_DIR") {
     return Ok(PathBuf::from(dir));
+  }
+  // OpenCode reads $XDG_CONFIG_HOME/opencode when that variable is set.
+  if let Some(xdg) = non_empty_env("XDG_CONFIG_HOME") {
+    return Ok(PathBuf::from(xdg).join("opencode"));
   }
   Ok(home.join(".config").join("opencode"))
 }
@@ -283,51 +278,302 @@ fn set_windows_user_path(dir: &Path) -> Result<()> {
 
 enum McpInstall {
   Wrote(PathBuf),
-  SkippedJsonc(PathBuf),
   NotJson(PathBuf),
   NotObject(PathBuf),
 }
 
+fn ctxspan_server(bin: &Path) -> Value {
+  json!({
+    "type": "local",
+    "command": [bin.to_string_lossy(), "serve"],
+    "protocol": "legacy",
+    "codemode": false
+  })
+}
+
 fn install_mcp(opencode: &Path, bin: &Path) -> Result<McpInstall> {
+  // opencode.jsonc is applied after opencode.json, so a server only in the
+  // json file is hidden when the jsonc file is the one the user edits.
   let json_path = opencode.join("opencode.json");
   let jsonc_path = opencode.join("opencode.jsonc");
-  if !json_path.exists() && jsonc_path.exists() {
-    return Ok(McpInstall::SkippedJsonc(jsonc_path));
-  }
-  let mut root = if json_path.exists() {
-    let text =
-      fs::read_to_string(&json_path).with_context(|| format!("read {}", json_path.display()))?;
-    match serde_json::from_str::<Value>(&text) {
-      Ok(value) => value,
-      Err(_) => return Ok(McpInstall::NotJson(json_path)),
-    }
+  let path = if jsonc_path.exists() {
+    jsonc_path
   } else {
-    json!({ "$schema": "https://opencode.ai/config.json" })
+    json_path
   };
-  let Some(obj) = root.as_object_mut() else {
-    return Ok(McpInstall::NotObject(json_path));
+  let server = ctxspan_server(bin);
+  let text = if path.exists() {
+    fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?
+  } else {
+    String::new()
   };
-  let mcp = obj.entry("mcp").or_insert_with(|| json!({}));
-  let Some(mcp_obj) = mcp.as_object_mut() else {
-    return Ok(McpInstall::NotObject(json_path));
+  let next = if text.trim().is_empty() {
+    let mut root = json!({ "$schema": "https://opencode.ai/config.json" });
+    root["mcp"]["servers"]["ctxspan"] = server;
+    format!("{}\n", serde_json::to_string_pretty(&root)?)
+  } else {
+    match upsert_ctxspan_server(&text, &server) {
+      Ok(next) => next,
+      Err(UpsertError::NotJson) => return Ok(McpInstall::NotJson(path)),
+      Err(UpsertError::NotObject) => return Ok(McpInstall::NotObject(path)),
+    }
   };
-  let servers = mcp_obj.entry("servers").or_insert_with(|| json!({}));
-  let Some(servers_obj) = servers.as_object_mut() else {
-    return Ok(McpInstall::NotObject(json_path));
+  fs::write(&path, next).with_context(|| format!("write {}", path.display()))?;
+  Ok(McpInstall::Wrote(path))
+}
+
+#[derive(Debug)]
+enum UpsertError {
+  NotJson,
+  NotObject,
+}
+
+struct ServerSite {
+  mcp_open: Option<usize>,
+  mcp_close: Option<usize>,
+  mcp_bad: bool,
+  servers_open: Option<usize>,
+  servers_close: Option<usize>,
+  servers_bad: bool,
+  ctxspan_start: Option<usize>,
+  ctxspan_end: Option<usize>,
+}
+
+fn upsert_ctxspan_server(text: &str, server: &Value) -> Result<String, UpsertError> {
+  let bytes = text.as_bytes();
+  let start = skip_ignored(bytes, 0);
+  if start >= bytes.len() || bytes[start] != b'{' {
+    return Err(UpsertError::NotJson);
+  }
+  let mut site = ServerSite {
+    mcp_open: None,
+    mcp_close: None,
+    mcp_bad: false,
+    servers_open: None,
+    servers_close: None,
+    servers_bad: false,
+    ctxspan_start: None,
+    ctxspan_end: None,
   };
-  servers_obj.insert(
-    "ctxspan".to_string(),
-    json!({
-      "type": "local",
-      "command": [bin.to_string_lossy(), "serve"],
-      "protocol": "legacy",
-      "codemode": false
-    }),
-  );
-  let text = serde_json::to_string_pretty(&root)?;
-  fs::write(&json_path, format!("{text}\n"))
-    .with_context(|| format!("write {}", json_path.display()))?;
-  Ok(McpInstall::Wrote(json_path))
+  let end = parse_object(bytes, start, &[], &mut site).map_err(|_| UpsertError::NotJson)?;
+  let after = skip_ignored(bytes, end);
+  if after != bytes.len() {
+    return Err(UpsertError::NotJson);
+  }
+  if site.mcp_bad || site.servers_bad {
+    return Err(UpsertError::NotObject);
+  }
+  let server_json = serde_json::to_string(server).map_err(|_| UpsertError::NotJson)?;
+  if let (Some(from), Some(to)) = (site.ctxspan_start, site.ctxspan_end) {
+    if bytes.get(from) != Some(&b'{') {
+      return Err(UpsertError::NotObject);
+    }
+    return Ok(format!("{}{server_json}{}", &text[..from], &text[to..]));
+  }
+  if let (Some(open), Some(close)) = (site.servers_open, site.servers_close) {
+    return Ok(insert_property(
+      text,
+      open,
+      close,
+      &format!("\"ctxspan\": {server_json}"),
+    ));
+  }
+  if let (Some(open), Some(close)) = (site.mcp_open, site.mcp_close) {
+    let property = format!("\"servers\": {{\"ctxspan\": {server_json}}}");
+    return Ok(insert_property(text, open, close, &property));
+  }
+  if bytes[start] != b'{' {
+    return Err(UpsertError::NotObject);
+  }
+  let close = end - 1;
+  Ok(insert_property(
+    text,
+    start,
+    close,
+    &format!("\"mcp\": {{\"servers\": {{\"ctxspan\": {server_json}}}}}"),
+  ))
+}
+
+fn insert_property(text: &str, open: usize, close: usize, property: &str) -> String {
+  let indent = line_indent(text, close);
+  let body = &text[open + 1..close];
+  let empty = skip_ignored(body.as_bytes(), 0) == body.len();
+  let insertion = if empty {
+    format!("\n{indent}  {property}\n{indent}")
+  } else {
+    format!("\n{indent}  {property},")
+  };
+  format!("{}{insertion}{}", &text[..open + 1], &text[open + 1..])
+}
+
+fn line_indent(text: &str, index: usize) -> String {
+  let line_start = text[..index].rfind('\n').map(|pos| pos + 1).unwrap_or(0);
+  text[line_start..index]
+    .chars()
+    .take_while(|ch| *ch == ' ' || *ch == '\t')
+    .collect()
+}
+
+fn parse_object(
+  bytes: &[u8],
+  open: usize,
+  path: &[String],
+  site: &mut ServerSite,
+) -> Result<usize> {
+  if path_is(path, &["mcp"]) {
+    site.mcp_open = Some(open);
+  }
+  if path_is(path, &["mcp", "servers"]) {
+    site.servers_open = Some(open);
+  }
+  let mut index = open + 1;
+  loop {
+    index = skip_ignored(bytes, index);
+    if index >= bytes.len() {
+      anyhow::bail!("unclosed object");
+    }
+    if bytes[index] == b'}' {
+      if path_is(path, &["mcp"]) {
+        site.mcp_close = Some(index);
+      }
+      if path_is(path, &["mcp", "servers"]) {
+        site.servers_close = Some(index);
+      }
+      return Ok(index + 1);
+    }
+    if bytes[index] != b'"' {
+      anyhow::bail!("expected key");
+    }
+    let (key, after_key) = parse_string(bytes, index)?;
+    index = skip_ignored(bytes, after_key);
+    if index >= bytes.len() || bytes[index] != b':' {
+      anyhow::bail!("expected colon");
+    }
+    index = skip_ignored(bytes, index + 1);
+    let mut child = path.to_vec();
+    child.push(key);
+    if path_is(&child, &["mcp"]) && bytes.get(index) != Some(&b'{') {
+      site.mcp_bad = true;
+    }
+    if path_is(&child, &["mcp", "servers"]) && bytes.get(index) != Some(&b'{') {
+      site.servers_bad = true;
+    }
+    if path_is(&child, &["mcp", "servers", "ctxspan"]) {
+      site.ctxspan_start = Some(index);
+    }
+    index = parse_value(bytes, index, &child, site)?;
+    if path_is(&child, &["mcp", "servers", "ctxspan"]) {
+      site.ctxspan_end = Some(index);
+    }
+    index = skip_ignored(bytes, index);
+    if index < bytes.len() && bytes[index] == b',' {
+      index += 1;
+    }
+  }
+}
+
+fn parse_value(
+  bytes: &[u8],
+  index: usize,
+  path: &[String],
+  site: &mut ServerSite,
+) -> Result<usize> {
+  if index >= bytes.len() {
+    anyhow::bail!("expected value");
+  }
+  match bytes[index] {
+    b'{' => parse_object(bytes, index, path, site),
+    b'[' => parse_array(bytes, index, site),
+    b'"' => Ok(parse_string(bytes, index)?.1),
+    _ => {
+      let mut end = index;
+      while end < bytes.len()
+        && !matches!(
+          bytes[end],
+          b',' | b'}' | b']' | b' ' | b'\n' | b'\r' | b'\t' | b'/'
+        )
+      {
+        end += 1;
+      }
+      if end == index {
+        anyhow::bail!("expected value");
+      }
+      Ok(end)
+    }
+  }
+}
+
+fn parse_array(bytes: &[u8], open: usize, site: &mut ServerSite) -> Result<usize> {
+  let mut index = open + 1;
+  loop {
+    index = skip_ignored(bytes, index);
+    if index >= bytes.len() {
+      anyhow::bail!("unclosed array");
+    }
+    if bytes[index] == b']' {
+      return Ok(index + 1);
+    }
+    index = parse_value(bytes, index, &[], site)?;
+    index = skip_ignored(bytes, index);
+    if index < bytes.len() && bytes[index] == b',' {
+      index += 1;
+    }
+  }
+}
+
+fn parse_string(bytes: &[u8], start: usize) -> Result<(String, usize)> {
+  let mut index = start + 1;
+  let mut raw = Vec::new();
+  while index < bytes.len() {
+    match bytes[index] {
+      b'\\' => {
+        index += 1;
+        if index >= bytes.len() {
+          anyhow::bail!("truncated escape");
+        }
+        raw.push(bytes[index]);
+        index += 1;
+      }
+      b'"' => {
+        let text = String::from_utf8_lossy(&raw).into_owned();
+        return Ok((text, index + 1));
+      }
+      byte => {
+        raw.push(byte);
+        index += 1;
+      }
+    }
+  }
+  anyhow::bail!("unterminated string")
+}
+
+fn path_is(path: &[String], expected: &[&str]) -> bool {
+  path.len() == expected.len() && path.iter().zip(expected).all(|(got, want)| got == want)
+}
+
+fn skip_ignored(bytes: &[u8], mut index: usize) -> usize {
+  loop {
+    if index >= bytes.len() {
+      return index;
+    }
+    match bytes[index] {
+      b' ' | b'\t' | b'\n' | b'\r' => index += 1,
+      b'/' if index + 1 < bytes.len() && bytes[index + 1] == b'/' => {
+        index += 2;
+        while index < bytes.len() && bytes[index] != b'\n' {
+          index += 1;
+        }
+      }
+      b'/' if index + 1 < bytes.len() && bytes[index + 1] == b'*' => {
+        index += 2;
+        while index + 1 < bytes.len() && !(bytes[index] == b'*' && bytes[index + 1] == b'/') {
+          index += 1;
+        }
+        index = (index + 2).min(bytes.len());
+      }
+      _ => return index,
+    }
+  }
 }
 
 #[cfg(test)]
@@ -355,5 +601,68 @@ mod tests {
     assert_eq!(text.matches(line).count(), 1);
     assert!(text.starts_with("# existing\n"));
     let _ = fs::remove_dir_all(&dir);
+  }
+
+  fn server() -> Value {
+    json!({
+      "type": "local",
+      "command": ["/home/user/.local/bin/ctxspan", "serve"],
+      "protocol": "legacy",
+      "codemode": false
+    })
+  }
+
+  fn ctxspan_command(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let start = skip_ignored(bytes, 0);
+    let mut site = ServerSite {
+      mcp_open: None,
+      mcp_close: None,
+      mcp_bad: false,
+      servers_open: None,
+      servers_close: None,
+      servers_bad: false,
+      ctxspan_start: None,
+      ctxspan_end: None,
+    };
+    let end = parse_object(bytes, start, &[], &mut site).unwrap();
+    assert_eq!(skip_ignored(bytes, end), bytes.len());
+    let value = &text[site.ctxspan_start.unwrap()..site.ctxspan_end.unwrap()];
+    let parsed: Value = serde_json::from_str(value).unwrap();
+    parsed["command"][0].as_str().unwrap().to_string()
+  }
+
+  #[test]
+  fn jsonc_keeps_comments_and_gains_the_server() {
+    let text = "{\n  // model\n  \"model\": \"anthropic/claude\",\n  \"mcp\": { \"servers\": { \"other\": { \"type\": \"local\" } } }\n}\n";
+    let next = upsert_ctxspan_server(text, &server()).unwrap();
+    assert!(next.contains("// model"));
+    assert!(next.contains("\"other\""));
+    assert_eq!(ctxspan_command(&next), "/home/user/.local/bin/ctxspan");
+  }
+
+  #[test]
+  fn jsonc_replaces_an_existing_ctxspan_server() {
+    let text = "{ \"mcp\": { \"servers\": { \"ctxspan\": { \"command\": [\"old\"] } } } }\n";
+    let next = upsert_ctxspan_server(text, &server()).unwrap();
+    assert_eq!(ctxspan_command(&next), "/home/user/.local/bin/ctxspan");
+    assert!(!next.contains("\"old\""));
+  }
+
+  #[test]
+  fn jsonc_inserts_into_an_empty_mcp_object() {
+    let text = "{ /* keep */ \"mcp\": {} }\n";
+    let next = upsert_ctxspan_server(text, &server()).unwrap();
+    assert!(next.contains("/* keep */"));
+    assert_eq!(ctxspan_command(&next), "/home/user/.local/bin/ctxspan");
+  }
+
+  #[test]
+  fn a_non_object_mcp_is_left_unread() {
+    let text = "{ \"mcp\": [] }\n";
+    assert!(matches!(
+      upsert_ctxspan_server(text, &server()),
+      Err(UpsertError::NotObject)
+    ));
   }
 }

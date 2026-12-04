@@ -746,7 +746,7 @@ OQ-22: 587 рёбер, cold index 0.22 с → триггер A (cold serve &gt; 
 | watch | `ctxspan watch`: первый инкрементальный index, затем `notify` и повтор через 400 мс. Игнор `.ctxspan/`, `.git`, `target`, `node_modules`. Git hook нет |
 | span | Якоря: бэктик, `METHOD /path`, `env` с `_`, относительный путь, node id. `route`/`gql` → `route_to_data`, иначе `blast_radius`; для `env` ещё `documented_in`. Нет якоря или нет узла — пустой stdout. Бюджет 40 (max 200). Строк в графе нет, в пакете только `path` |
 | OpenCode plugin | `.opencode/plugins/ctxspan.ts`. v2: `prompt` + `context` + `compaction`. v1.18.29+: `server()`. Пакет только в system, текст пользователя не переписывается. Пустой stdout (код 0) — ничего не добавлять. Нет бинарника, нет графа, ненулевой код — одна строка в system и stderr |
-| setup | `ctxspan setup`: копия бинарника в пользовательский bin, PATH, плагин `~/.config/opencode/plugins/ctxspan.ts` с абсолютным путём, `mcp.servers.ctxspan` в `opencode.json` (`protocol: legacy`, `codemode: false`). `opencode.jsonc` не трогает. `index` без `.ctxspan/` создаёт его |
+| setup | `ctxspan setup`: копия бинарника в пользовательский bin, PATH, плагин `~/.config/opencode/plugins/ctxspan.ts` с абсолютным путём, `mcp.servers.ctxspan` в глобальном конфиге OpenCode (`protocol: legacy`, `codemode: false`). Каталог — `$XDG_CONFIG_HOME/opencode` или `~/.config/opencode`. Если есть `opencode.jsonc`, сервер пишется в него, комментарии остаются; иначе в `opencode.json`. `index` без `.ctxspan/` создаёт его |
 | Хост сейчас | Пользователи запускают MCP у разных моделей и харнессов. Продуктовая обвязка пока только OpenCode (плагин до модели). Правила Cursor (`alwaysApply`) к этой поставке не относятся |
 | Nest object Controller | `@Controller({ path: 'lit' })` → литерал path; `version` не в id |
 | CJS Express | `exports.fn =` → `fn:`; `require('./x').method` HANDLES |
@@ -789,7 +789,7 @@ OQ-22: 587 рёбер, cold index 0.22 с → триггер A (cold serve &gt; 
 
 **Дата:** 2026-12-04
 
-`ctxspan upgrade` скачивает последний GitHub Release для текущей ОС и подменяет запущенный бинарник. Пока релиза нет, команда это говорит и файл не трогает.
+`ctxspan setup` пишет MCP-сервер `ctxspan` в глобальный конфиг, который OpenCode реально применяет. Если в каталоге есть `opencode.jsonc`, сервер дописывается в него, комментарии остаются. Каталог — `$XDG_CONFIG_HOME/opencode`, когда переменная задана, иначе `~/.config/opencode` внутри той системы, где запущен `setup` (в WSL это домашний каталог Linux, не профиль Windows).
 
 ### Dogfooding ctxspan
 
@@ -800,8 +800,8 @@ OQ-22: 587 рёбер, cold index 0.22 с → триггер A (cold serve &gt; 
 | **Index** | не нужен: состав графа не менялся |
 | **Tools** | — |
 | **Оценка** | не использовался |
-| **Улучшить** | команда качает релиз, в графе этого нет |
-| **Рекомендации** | в `--version` хотелось бы тег релиза, с которым сравнивать `upgrade` |
+| **Улучшить** | `setup` пишет конфиг OpenCode, в графе этого нет |
+| **Рекомендации** | хотелось бы, чтобы `setup` называл полный путь записанного файла в одной строке, которую можно открыть |
 
 ---
 
@@ -809,6 +809,7 @@ OQ-22: 587 рёбер, cold index 0.22 с → триггер A (cold serve &gt; 
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-12-04 | `ctxspan setup` пишет MCP-сервер в `opencode.jsonc`, если он есть, и в `$XDG_CONFIG_HOME/opencode` |
 | 2026-12-04 | `ctxspan upgrade` ставит последний GitHub Release для этой ОС на место текущего бинарника |
 | 2026-12-04 | Охват включает входящие IMPORTS/EXTENDS/IMPLEMENTS; кнопка «Кого заденет» остаётся нажатой |
 | 2026-12-04 | Граф модулей: круг на компонент с зазором 280; на холсте −, процент и + |

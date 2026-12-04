@@ -25,13 +25,13 @@ my-repo/
 
 1. Копирует бинарник в `~/.local/bin` (macOS, Ubuntu) или `%USERPROFILE%\bin` (Windows) и добавляет этот каталог в `PATH`, если его там ещё нет.
 2. Пишет плагин `~/.config/opencode/plugins/ctxspan.ts`. Внутри лежит абсолютный путь к бинарнику. Плагин до модели вызывает `ctxspan span`.
-3. Дописывает в `~/.config/opencode/opencode.json` сервер `mcp.servers.ctxspan` (`type: local`, `command: [бинарник, serve]`, `protocol: legacy`, `codemode: false`). Остальные серверы в файле остаются.
+3. Дописывает сервер `mcp.servers.ctxspan` (`type: local`, `command: [бинарник, serve]`, `protocol: legacy`, `codemode: false`). Остальные серверы и комментарии в файле остаются.
 
 Дальше: новый терминал, перезапуск OpenCode, в каждом репозитории `ctxspan index`. `index` сам создаёт `.ctxspan/`, если его ещё нет. Повторный `index` — после изменений кода.
 
 Проверка: `ctxspan --version`.
 
-`setup` не переписывает `opencode.jsonc`. Если в конфиге OpenCode только он, плагин всё равно ставится, а MCP-запись нужно добавить отдельно или переименовать файл в `opencode.json` и запустить `setup` ещё раз. Повторный `setup` заменяет сервер `ctxspan` и заново пишет плагин.
+Каталог плагина и конфига — `$XDG_CONFIG_HOME/opencode`, когда эта переменная задана, иначе `~/.config/opencode`. Если там есть `opencode.jsonc`, сервер пишется в него: OpenCode накладывает этот файл поверх `opencode.json`. Если `opencode.jsonc` нет, сервер пишется в `opencode.json`, и файл создаётся. Повторный `setup` заменяет сервер `ctxspan` и заново пишет плагин.
 
 Если `span` не нашёл бинарник, не открыл граф или завершился с ошибкой, плагин дописывает одну строку в system и печатает её в stderr OpenCode. Пустой stdout при коде 0 по-прежнему ничего не добавляет: в сообщении не было якоря.
 

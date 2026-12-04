@@ -45,7 +45,7 @@ From the directory that contains the file:
 .\ctxspan.exe setup
 ```
 
-`setup` copies that file onto `PATH` (`~/.local/bin` on macOS and Ubuntu, `%USERPROFILE%\bin` on Windows), writes the OpenCode plugin to `~/.config/opencode/plugins/ctxspan.ts`, and adds the `ctxspan` MCP server to `~/.config/opencode/opencode.json`. The plugin calls `ctxspan span` before the model.
+`setup` copies that file onto `PATH` (`~/.local/bin` on macOS and Ubuntu, `%USERPROFILE%\bin` on Windows), writes the OpenCode plugin to `~/.config/opencode/plugins/ctxspan.ts`, and adds the `ctxspan` MCP server to the global OpenCode config. That file is `opencode.jsonc` when it already exists, and `opencode.json` otherwise. The directory is `$XDG_CONFIG_HOME/opencode` when that variable is set. The plugin calls `ctxspan span` before the model.
 
 Open a new terminal and restart OpenCode. Check with `ctxspan --version`.
 
@@ -65,7 +65,7 @@ ctxspan index
 
 `index` creates `.ctxspan/` when the repository does not have one yet. Run it again after the code changes.
 
-If `setup` could not edit `PATH`, the manual steps are in [docs/CONFIG.md](docs/CONFIG.md). If OpenCode has only `opencode.jsonc`, `setup` still installs the plugin and leaves that file unchanged.
+If `setup` could not edit `PATH`, the manual steps are in [docs/CONFIG.md](docs/CONFIG.md).
 
 ## Build the binary yourself
 

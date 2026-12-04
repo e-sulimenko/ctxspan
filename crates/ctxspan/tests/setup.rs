@@ -84,15 +84,21 @@ fn setup_installs_plugin_and_mcp() {
 }
 
 #[test]
-fn setup_leaves_jsonc_alone() {
+fn setup_writes_the_server_into_jsonc() {
   let work = isolated_work_dir("setup-jsonc");
   let (opencode, bin_dir) = setup_env(&work);
+  let bin_name = if cfg!(windows) {
+    "ctxspan.exe"
+  } else {
+    "ctxspan"
+  };
   fs::create_dir_all(&opencode).unwrap();
   fs::write(
     opencode.join("opencode.jsonc"),
-    "{ /* keep */ \"mcp\": {} }\n",
+    "{\n  // note\n  \"mcp\": { \"servers\": { \"other\": { \"type\": \"local\", \"command\": [\"other\"] } } }\n}\n",
   )
   .unwrap();
+  fs::write(opencode.join("opencode.json"), "{\"untouched\":true}\n").unwrap();
 
   ctxspan_cmd(&work)
     .env("CTXSPAN_OPENCODE_DIR", &opencode)
@@ -101,14 +107,46 @@ fn setup_leaves_jsonc_alone() {
     .args(["setup"])
     .assert()
     .success()
-    .stderr(predicates::str::contains("opencode.jsonc"));
+    .stdout(predicates::str::contains("opencode.jsonc"));
 
-  assert!(!opencode.join("opencode.json").exists());
+  let jsonc = fs::read_to_string(opencode.join("opencode.jsonc")).unwrap();
+  assert!(jsonc.contains("// note"), "comment was dropped: {jsonc}");
+  assert!(
+    jsonc.contains("\"other\""),
+    "other server was dropped: {jsonc}"
+  );
+  assert!(
+    jsonc.contains(&bin_dir.join(bin_name).display().to_string()),
+    "ctxspan command was not written: {jsonc}"
+  );
   assert_eq!(
-    fs::read_to_string(opencode.join("opencode.jsonc")).unwrap(),
-    "{ /* keep */ \"mcp\": {} }\n"
+    fs::read_to_string(opencode.join("opencode.json")).unwrap(),
+    "{\"untouched\":true}\n"
   );
   assert!(opencode.join("plugins/ctxspan.ts").is_file());
+
+  cleanup_work_dir(&work);
+}
+
+#[test]
+fn setup_uses_xdg_config_home() {
+  let work = isolated_work_dir("setup-xdg");
+  let bin_dir = work.join("bin");
+  let xdg = work.join("xdg");
+
+  ctxspan_cmd(&work)
+    .env_remove("CTXSPAN_OPENCODE_DIR")
+    .env("XDG_CONFIG_HOME", &xdg)
+    .env("CTXSPAN_SETUP_BIN_DIR", &bin_dir)
+    .env("CTXSPAN_SETUP_SKIP_PATH", "1")
+    .args(["setup"])
+    .assert()
+    .success();
+
+  let cfg: Value =
+    serde_json::from_str(&fs::read_to_string(xdg.join("opencode/opencode.json")).unwrap()).unwrap();
+  assert_eq!(cfg["mcp"]["servers"]["ctxspan"]["command"][1], "serve");
+  assert!(!work.join(".config/opencode/opencode.json").exists());
 
   cleanup_work_dir(&work);
 }
