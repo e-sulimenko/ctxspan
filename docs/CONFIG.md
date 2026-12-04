@@ -104,6 +104,8 @@ ctxspan index         # создаёт .ctxspan/, если его нет; graph.
 ctxspan watch         # тот же index при изменении файлов; Ctrl-C останавливает
 ```
 
+`ctxspan visualize` слушает `127.0.0.1` (порт выбирает ОС), печатает URL и открывает страницу уже построенного `.ctxspan/graph.db`. Без базы команда пишет ту же ошибку, что `check`, и порт не занимает. `--no-open` не открывает браузер. Останов — Ctrl-C, отдельного демона нет. Это не MCP: агент по-прежнему ходит в `ctxspan serve` по stdio. Несколько `--config` команда не принимает.
+
 `CTXSPAN_HOME` перекрывает каталог домашнего `.ctxspan` (тесты).
 
 `--config` — только CLI / тесты / fixtures (layout yaml рядом с `graph.db`). В mcp.json флага нет. Несколько графов: `ctxspan --config a.yaml --config b.yaml find Foo`. `index` / `init` / `check` принимают только один `--config`.

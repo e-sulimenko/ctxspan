@@ -1,5 +1,6 @@
 mod cli;
 mod setup;
+mod visualize;
 mod watch;
 
 use anyhow::Result;

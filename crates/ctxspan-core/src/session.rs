@@ -7,9 +7,11 @@ use rusqlite::{Error as SqlError, ErrorCode};
 
 use crate::memory::MemoryGraph;
 use crate::query::{
-  blast_radius_with_memory, neighbors_with_memory, route_to_data_with_memory, BlastRadiusResponse,
-  CalleesResponse, CallersResponse, CoverageResponse, EnvUsageResponse, FindResponse, GraphQuery,
-  NeighborsResponse, ReferencesResponse, ResolveResult, RouteToDataResponse, StatsResponse,
+  blast_radius_with_memory, cycles_from_memory, hubs_from_memory, module_path_from_memory,
+  modules_from_memory, neighbors_with_memory, route_to_data_with_memory, BlastRadiusResponse,
+  CalleesResponse, CallersResponse, CoverageResponse, CyclesResponse, EnvUsageResponse,
+  FindResponse, GraphQuery, HubsResponse, ModulePathResponse, ModulesResponse, NeighborsResponse,
+  ReferencesResponse, ResolveResult, RouteToDataResponse, StatsResponse,
 };
 use crate::store::GraphStore;
 
@@ -181,6 +183,22 @@ impl GraphSession {
       edge_kinds,
       limit,
     )
+  }
+
+  pub fn cycles(&self, kind: &str, limit: usize) -> Result<CyclesResponse> {
+    Ok(cycles_from_memory(&self.memory, kind, limit))
+  }
+
+  pub fn hubs(&self) -> Result<HubsResponse> {
+    Ok(hubs_from_memory(&self.memory))
+  }
+
+  pub fn modules(&self, limit: usize) -> Result<ModulesResponse> {
+    Ok(modules_from_memory(&self.memory, limit))
+  }
+
+  pub fn module_path(&self, from: &str, to: &str) -> Result<ModulePathResponse> {
+    module_path_from_memory(self.query.store(), &self.memory, from, to)
   }
 }
 

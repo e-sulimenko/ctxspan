@@ -44,6 +44,36 @@ pub struct NeighborsSubgraph {
   pub omitted: usize,
 }
 
+/// One strongly connected component. Nodes are stored graph nodes, or a
+/// synthetic module id when `IMPORTS` collapsed to a module that is not stored.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CycleHit {
+  pub nodes: Vec<Node>,
+  pub edges: Vec<SubgraphEdge>,
+  pub recursive: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CycleHits {
+  pub cycles: Vec<CycleHit>,
+  pub omitted_by_limit: usize,
+}
+
+/// One `fn` node and its `CALLS` degree. Degree zero is omitted before this is built.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct HubHit {
+  pub node: Node,
+  pub degree: usize,
+}
+
+/// IMPORTS collapsed onto mod, pkg, crate, and file. `omitted_by_limit` counts modules left out.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ModuleGraph {
+  pub nodes: Vec<Node>,
+  pub edges: Vec<SubgraphEdge>,
+  pub omitted_by_limit: usize,
+}
+
 pub struct MemoryGraph {
   graph: DiGraph<String, EdgeWeight>,
   index: HashMap<String, NodeIndex>,
@@ -288,6 +318,9 @@ impl MemoryGraph {
     })
   }
 }
+
+#[path = "cycles.rs"]
+mod cycles;
 
 fn merge_subgraphs(a: NeighborsSubgraph, b: NeighborsSubgraph) -> NeighborsSubgraph {
   let mut seen_ids: HashSet<String> = a.nodes.iter().map(|n| n.id.clone()).collect();

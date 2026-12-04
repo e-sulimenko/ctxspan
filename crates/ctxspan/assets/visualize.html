@@ -1,0 +1,1981 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Граф — ctxspan</title>
+  <link rel="stylesheet" href="/visualize.css">
+</head>
+<body>
+  <p id="banner" class="banner" hidden></p>
+  <header>
+    <div class="toolbar">
+      <h1>Граф</h1>
+      <p id="stats" class="stats"></p>
+      <form id="search" class="search" role="search">
+        <label>
+          <span>Поиск</span>
+          <input id="query" type="search" name="q" placeholder="имя или идентификатор" autocomplete="off" spellcheck="false">
+        </label>
+        <button type="submit">Найти</button>
+      </form>
+    </div>
+    <p id="status" role="status"></p>
+    <div id="kinds" class="filters">
+      <span class="filters-label">На рисунке</span>
+      <div class="switch" role="group" aria-label="Набор связей">
+        <button type="button" data-preset="all" aria-pressed="true">Все</button>
+        <button type="button" data-preset="code" aria-pressed="false">Код</button>
+        <button type="button" data-preset="data" aria-pressed="false">Данные</button>
+        <button type="button" data-preset="screen" aria-pressed="false">Экран</button>
+      </div>
+      <details class="filter-more">
+        <summary>Точнее</summary>
+        <div class="filter-groups">
+          <fieldset>
+            <legend>Код</legend>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="CALLS" checked> вызовы</label>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="IMPORTS" checked> импорты</label>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="EXTENDS" checked> наследование</label>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="IMPLEMENTS" checked> реализация</label>
+          </fieldset>
+          <fieldset>
+            <legend>Данные и API</legend>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="HANDLES" checked> маршрут</label>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="READS" checked> чтение</label>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="WRITES" checked> запись</label>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="PUBLISHES" checked> публикация</label>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="CONSUMES" checked> очередь</label>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="RESOLVES" checked> GraphQL</label>
+          </fieldset>
+          <fieldset>
+            <legend>Экран</legend>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="RENDERS" checked> рисует</label>
+            <label class="kind"><input type="checkbox" name="edge-kind" value="USES_HOOK" checked> хук</label>
+          </fieldset>
+        </div>
+      </details>
+      <p id="filter-note" class="filter-note">Набор скрывает рёбра текущего рисунка. Новых узлов он не загружает.</p>
+    </div>
+    <div class="filters">
+      <label class="depth-label">Глубина
+        <select id="depth" aria-label="Глубина окрестности">
+          <option value="1">1</option>
+          <option value="2" selected>2</option>
+          <option value="3">3</option>
+          <option value="4">4</option>
+          <option value="5">5</option>
+        </select>
+      </label>
+      <label class="canvas-find">Найти на рисунке
+        <input id="canvas-query" type="search" placeholder="имя среди нарисованных" autocomplete="off" spellcheck="false">
+      </label>
+      <button type="button" id="keep-marked" class="action secondary">Оставить отмеченные</button>
+      <button type="button" id="show-all-nodes" class="action secondary">Показать все узлы</button>
+    </div>
+    <p id="depth-note" class="filter-note" hidden></p>
+    <p id="node-filter-note" class="filter-note"></p>
+    <p id="edge-card" class="filter-note" hidden></p>
+  </header>
+  <div class="workspace">
+    <div class="canvas-column">
+      <div class="canvas-wrap">
+        <div id="cy" aria-label="Холст графа"></div>
+        <p id="hint" class="hint">Найдите имя или откройте цикл, модули, путь.</p>
+      </div>
+      <p id="omitted" class="omitted" hidden></p>
+      <p id="unlinked" class="unlinked" hidden></p>
+    </div>
+    <aside>
+      <div class="side-tabs" role="tablist" aria-label="Панели графа">
+        <button type="button" class="side-tab" role="tab" data-tab="node" aria-selected="true">Узел</button>
+        <button type="button" class="side-tab" role="tab" data-tab="cycles" aria-selected="false">Циклы</button>
+        <button type="button" class="side-tab" role="tab" data-tab="modules" aria-selected="false">Модули</button>
+        <button type="button" class="side-tab" role="tab" data-tab="hubs" aria-selected="false">Хабы</button>
+        <button type="button" class="side-tab" role="tab" data-tab="route" aria-selected="false">Путь</button>
+        <button type="button" class="side-tab" role="tab" data-tab="holes" aria-selected="false">Дыры</button>
+        <button type="button" class="side-tab" role="tab" data-tab="boundary" aria-selected="false">Граница</button>
+      </div>
+      <div class="side-body">
+        <section class="panel is-active" data-tab="node">
+          <div id="matches-section" hidden>
+            <h2>Совпадения</h2>
+            <div id="matches" class="list"></div>
+          </div>
+          <p id="node-empty" class="note">Нажмите узел на холсте. Здесь будут имя, файл, строка и связи этого рисунка.</p>
+          <div id="node-detail" class="node-detail" hidden>
+            <p id="card-title" class="card-title"></p>
+            <p id="card-kind" class="note"></p>
+            <p id="card-where"></p>
+            <p id="card-id" class="id-line"></p>
+            <div class="node-actions">
+              <button type="button" id="expand-node" class="action">Показать окрестность</button>
+              <button type="button" id="blast-node" class="action secondary">Кого заденет</button>
+              <button type="button" id="mark-node" class="action secondary">Отметить</button>
+              <button type="button" id="hide-node" class="action secondary">Скрыть</button>
+              <button type="button" id="open-node" class="action secondary">Открыть файл</button>
+              <button type="button" id="module-node" class="action secondary" hidden>Её модуль</button>
+              <button type="button" id="show-callers" class="action secondary" hidden>Кто вызывает</button>
+            </div>
+            <p id="card-impact-ru" class="note" hidden>Статический охват. Пустой рисунок не значит, что изменение никого не заденет.</p>
+            <p id="card-impact" class="note"></p>
+            <form id="files-form" class="mini-form" hidden>
+              <label>
+                <span>Файлы правки</span>
+                <textarea id="changed-files" rows="3" placeholder="путь, по одному в строке" spellcheck="false"></textarea>
+              </label>
+              <button type="submit" class="action secondary">Отметить файлы</button>
+            </form>
+            <div id="callers-block" hidden>
+              <h3>Кто вызывает</h3>
+              <div id="card-callers" class="list"></div>
+              <p id="card-callers-note" class="note" hidden></p>
+            </div>
+            <div class="split">
+              <div>
+                <h3>Кто ссылается</h3>
+                <div id="card-in" class="list"></div>
+                <p id="card-in-empty" class="note" hidden>На этом рисунке входящих связей нет.</p>
+              </div>
+              <div>
+                <h3>Куда ссылается</h3>
+                <div id="card-out" class="list"></div>
+                <p id="card-out-empty" class="note" hidden>На этом рисунке исходящих связей нет.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="panel" data-tab="cycles">
+          <h2>Циклы</h2>
+          <p class="note">Список статический. Пустой список не значит, что в работе программы циклов нет.</p>
+          <div class="switch" role="group" aria-label="Вид циклов">
+            <button type="button" id="kind-calls" data-cycle="CALLS" aria-pressed="true">Вызовы</button>
+            <button type="button" id="kind-imports" data-cycle="IMPORTS" aria-pressed="false">Импорты</button>
+          </div>
+          <h3>Связи в нескольких циклах</h3>
+          <div id="shared-edges" class="list"></div>
+          <p id="shared-empty" class="note" hidden>Нет связи, которая входит больше чем в один цикл.</p>
+          <div id="cycles" class="list"></div>
+          <p id="cycle-note" class="note"></p>
+          <p id="cycle-error" class="note" hidden></p>
+        </section>
+        <section class="panel" data-tab="modules">
+          <h2>Модули</h2>
+          <p class="note">Кто импортирует кого. На холсте модули с наибольшим числом связей.</p>
+          <button type="button" id="show-modules" class="action">Показать граф</button>
+          <form id="path-form" class="mini-form">
+            <label>
+              <span>Откуда</span>
+              <input id="path-from" type="text" placeholder="модуль или имя" autocomplete="off" spellcheck="false">
+            </label>
+            <label>
+              <span>Куда</span>
+              <input id="path-to" type="text" placeholder="модуль или имя" autocomplete="off" spellcheck="false">
+            </label>
+            <button type="submit">Показать цепочку</button>
+          </form>
+          <p id="modules-note" class="note"></p>
+          <p id="modules-error" class="note" hidden></p>
+        </section>
+        <section class="panel" data-tab="hubs">
+          <h2>Хабы</h2>
+          <p class="note">Только статические вызовы. Нет входящей связи — не доказательство, что функцию никто не вызывает.</p>
+          <div class="split">
+            <div>
+              <h3>Чаще вызывают</h3>
+              <div id="hubs-called" class="list"></div>
+            </div>
+            <div>
+              <h3>Сами вызывают больше всех</h3>
+              <div id="hubs-calling" class="list"></div>
+            </div>
+          </div>
+          <p id="hubs-note" class="note"></p>
+          <p id="hubs-error" class="note" hidden></p>
+        </section>
+        <section class="panel" data-tab="route">
+          <h2>Путь</h2>
+          <form id="route-form" class="mini-form">
+            <label>
+              <span>Маршрут или операция</span>
+              <input id="route-id" type="text" placeholder="route:… или gql:…" autocomplete="off" spellcheck="false">
+            </label>
+            <button type="submit">Показать</button>
+          </form>
+        </section>
+        <section class="panel" data-tab="holes">
+          <h2>Дыры</h2>
+          <div id="holes" class="list"></div>
+          <p id="holes-error" class="note" hidden></p>
+        </section>
+        <section class="panel" data-tab="boundary">
+          <h2>Граница</h2>
+          <form id="boundary-form" class="mini-form">
+            <label>
+              <span>Пакет, крейт или модуль</span>
+              <input id="boundary-id" type="text" placeholder="pkg:…, crate:… или mod:…" autocomplete="off" spellcheck="false">
+            </label>
+            <button type="submit">Показать</button>
+          </form>
+          <div class="split">
+            <div>
+              <h3>Кто импортирует</h3>
+              <div id="boundary-in" class="list"></div>
+            </div>
+            <div>
+              <h3>Что импортирует</h3>
+              <div id="boundary-out" class="list"></div>
+            </div>
+          </div>
+          <p id="boundary-note" class="note"></p>
+        </section>
+      </div>
+    </aside>
+  </div>
+  <script src="/cytoscape.min.js"></script>
+  <script>
+(function () {
+  var NEIGHBOR_DEPTH = 2;
+  var NODE_COLORS = {
+    fn: "#2f6fad",
+    struct: "#2e7d4f",
+    enum: "#6d4ea3",
+    trait: "#8a5a2b",
+    impl: "#5d6b73",
+    mod: "#2f7a78",
+    file: "#6e675f",
+    crate: "#4c5d73",
+    class: "#7a4e8c",
+    pkg: "#8a6a2a",
+    component: "#c45c26",
+    hook: "#a67c12",
+    route: "#1f7a4d",
+    gql: "#5b45a0",
+    gql_type: "#7d6aad",
+    table: "#2a6f8f",
+    column: "#3d8eb0",
+    collection: "#2a6f8f",
+    topic: "#a33b4a",
+    queue: "#a35b32",
+    exchange: "#8a4034",
+    env: "#7a6a28",
+    const: "#3f7a4a",
+    macro: "#7a4d6a",
+    migration: "#4d5f73",
+    service: "#3d6a58",
+    type: "#4d6490"
+  };
+  var EDGE_COLORS = {
+    CALLS: "#2f5f9e",
+    IMPORTS: "#6a5a8a",
+    HANDLES: "#1f7a4d",
+    READS: "#217a8a",
+    WRITES: "#a34b3b",
+    PUBLISHES: "#b06a1e",
+    CONSUMES: "#8a4568",
+    RESOLVES: "#5a458f",
+    RENDERS: "#c45c26",
+    USES_HOOK: "#a67c12",
+    EXTENDS: "#2f7a52",
+    IMPLEMENTS: "#3d6b62",
+    REFERENCES: "#6e675f",
+    DEFINES: "#8a847a",
+    BINDS: "#8a4a32"
+  };
+  var NODE_LABEL = {
+    fn: "Функция",
+    struct: "Структура",
+    enum: "Перечисление",
+    trait: "Трейт",
+    impl: "Реализация",
+    mod: "Модуль",
+    file: "Файл",
+    crate: "Крейт",
+    class: "Класс",
+    pkg: "Пакет",
+    component: "Компонент",
+    hook: "Хук",
+    route: "Маршрут",
+    gql: "Операция GraphQL",
+    gql_type: "Тип GraphQL",
+    table: "Таблица",
+    column: "Колонка",
+    collection: "Коллекция",
+    topic: "Топик",
+    queue: "Очередь",
+    exchange: "Обменник",
+    env: "Переменная окружения",
+    const: "Константа",
+    macro: "Макрос",
+    migration: "Миграция",
+    service: "Сервис",
+    type: "Тип",
+    ch_table: "Таблица ClickHouse",
+    ch_column: "Колонка ClickHouse",
+    slice: "Слайс"
+  };
+  var EDGE_LABEL = {
+    CALLS: "вызов",
+    IMPORTS: "импорт",
+    HANDLES: "маршрут",
+    READS: "чтение",
+    WRITES: "запись",
+    PUBLISHES: "публикация",
+    CONSUMES: "очередь",
+    RESOLVES: "GraphQL",
+    RENDERS: "рисует",
+    USES_HOOK: "хук",
+    EXTENDS: "наследование",
+    IMPLEMENTS: "реализация",
+    REFERENCES: "ссылка",
+    DEFINES: "определяет",
+    BINDS: "привязка",
+    DOCUMENTS: "документ"
+  };
+  var PRESETS = {
+    all: ["CALLS", "IMPORTS", "HANDLES", "READS", "WRITES", "PUBLISHES", "CONSUMES", "RESOLVES", "RENDERS", "USES_HOOK", "EXTENDS", "IMPLEMENTS"],
+    code: ["CALLS", "IMPORTS", "EXTENDS", "IMPLEMENTS"],
+    data: ["HANDLES", "READS", "WRITES", "PUBLISHES", "CONSUMES", "RESOLVES"],
+    screen: ["RENDERS", "USES_HOOK"]
+  };
+
+  var cy = null;
+  var canvasMode = "empty";
+  var blastOrigin = null;
+  var blastNote = "";
+  var marked = new Set();
+  var concealed = new Set();
+  var catalog = new Map();
+  var selectedId = null;
+  var drawToken = 0;
+  var searchToken = 0;
+  var cycleToken = 0;
+  var currentCycleKind = "";
+  var cyclePayload = null;
+  var cycleItems = [];
+  var boundaryPayload = null;
+
+  var banner = document.getElementById("banner");
+  var stats = document.getElementById("stats");
+  var statusEl = document.getElementById("status");
+  var hint = document.getElementById("hint");
+  var omittedEl = document.getElementById("omitted");
+  var unlinkedEl = document.getElementById("unlinked");
+  var cycleNote = document.getElementById("cycle-note");
+  var cycleError = document.getElementById("cycle-error");
+  var hubsNote = document.getElementById("hubs-note");
+  var hubsError = document.getElementById("hubs-error");
+  var holesError = document.getElementById("holes-error");
+  var boundaryNote = document.getElementById("boundary-note");
+
+  function setStatus(text) {
+    statusEl.textContent = text || "";
+  }
+
+  function setCycleError(text) {
+    cycleError.textContent = text || "";
+    cycleError.hidden = !text;
+  }
+
+  function setHubsError(text) {
+    hubsError.textContent = text || "";
+    hubsError.hidden = !text;
+  }
+
+  function setHolesError(text) {
+    holesError.textContent = text || "";
+    holesError.hidden = !text;
+  }
+
+  function clearUnlinked() {
+    unlinkedEl.hidden = true;
+    unlinkedEl.textContent = "";
+  }
+
+  function showUnlinked(data) {
+    if (data && typeof data.unlinked === "string" && data.unlinked !== "") {
+      unlinkedEl.hidden = false;
+      unlinkedEl.textContent = data.unlinked;
+    }
+  }
+
+  function plural(n, one, few, many) {
+    var abs = Math.abs(Math.trunc(n));
+    var mod10 = abs % 10;
+    var mod100 = abs % 100;
+    if (mod10 === 1 && mod100 !== 11) return one;
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return few;
+    return many;
+  }
+
+  function countPhrase(n, one, few, many) {
+    return n.toLocaleString("ru-RU") + " " + plural(n, one, few, many);
+  }
+
+  function hashColor(key) {
+    var h = 0;
+    var i;
+    for (i = 0; i < key.length; i++) h = (h * 33 + key.charCodeAt(i)) >>> 0;
+    return "hsl(" + (h % 360) + " 42% 42%)";
+  }
+
+  function nodeColor(kind) {
+    if (kind && NODE_COLORS[kind]) return NODE_COLORS[kind];
+    if (!kind) return "#7a756c";
+    return hashColor(kind);
+  }
+
+  function edgeColor(kind) {
+    if (kind && EDGE_COLORS[kind]) return EDGE_COLORS[kind];
+    if (!kind) return "#7a756c";
+    return hashColor(kind);
+  }
+
+  function kindFromId(id) {
+    var s = String(id || "");
+    var i = s.indexOf(":");
+    return i > 0 ? s.slice(0, i) : "";
+  }
+
+  function shortTail(id) {
+    var s = String(id || "");
+    if (!s) return "";
+    var cuts = [];
+    var colon = s.lastIndexOf(":");
+    var hash = s.lastIndexOf("#");
+    var pair = s.lastIndexOf("::");
+    if (colon >= 0) cuts.push(colon + 1);
+    if (hash >= 0) cuts.push(hash + 1);
+    if (pair >= 0) cuts.push(pair + 2);
+    if (!cuts.length) return s;
+    var tail = s.slice(Math.max.apply(null, cuts));
+    return tail || s;
+  }
+
+  function remember(node) {
+    if (!node) return;
+    if (typeof node === "string") {
+      remember({ id: node });
+      return;
+    }
+    if (!node.id) return;
+    var prev = catalog.get(node.id) || {};
+    catalog.set(node.id, {
+      id: node.id,
+      kind: node.kind || prev.kind || kindFromId(node.id),
+      name: node.name != null && node.name !== "" ? node.name : (prev.name || null),
+      path: node.path != null && node.path !== "" ? node.path : (prev.path || null),
+      line: node.line != null && node.line !== "" ? node.line : (prev.line != null ? prev.line : null)
+    });
+  }
+
+  function nodeLabel(kind) {
+    if (kind && NODE_LABEL[kind]) return NODE_LABEL[kind];
+    return kind || "Узел";
+  }
+
+  function edgeLabel(kind) {
+    if (kind && EDGE_LABEL[kind]) return EDGE_LABEL[kind];
+    return kind || "связь";
+  }
+
+  function fillCard(id) {
+    var node = id ? catalog.get(id) : null;
+    var detail = document.getElementById("node-detail");
+    var empty = document.getElementById("node-empty");
+    if (!node) {
+      detail.hidden = true;
+      empty.hidden = false;
+    } else {
+      empty.hidden = true;
+      detail.hidden = false;
+      var title = node.name || shortTail(node.id);
+      document.getElementById("card-title").textContent = title;
+      document.getElementById("card-kind").textContent = nodeLabel(node.kind);
+      var where = node.path || "";
+      if (where && node.line != null) where += ":" + node.line;
+      document.getElementById("card-where").textContent = where || "Файл в графе не записан.";
+      document.getElementById("card-id").textContent = node.id;
+      renderRelations(node.id);
+      var markBtn = document.getElementById("mark-node");
+      markBtn.textContent = marked.has(node.id) ? "Снять отметку" : "Отметить";
+      var modId = moduleIdOf(node);
+      document.getElementById("module-node").hidden = !(node.kind === "fn" && modId);
+      document.getElementById("show-callers").hidden = node.kind !== "fn";
+      document.getElementById("callers-block").hidden = true;
+      document.getElementById("files-form").hidden = canvasMode !== "blast";
+      document.getElementById("card-impact-ru").hidden = canvasMode !== "blast";
+      selectTab("node");
+    }
+    document.querySelectorAll("button[data-id]").forEach(function (btn) {
+      var on = !!id && btn.dataset.id === id;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    paintImpact();
+  }
+
+  function renderRelations(id) {
+    var incoming = document.getElementById("card-in");
+    var outgoing = document.getElementById("card-out");
+    incoming.replaceChildren();
+    outgoing.replaceChildren();
+    if (cy && id) {
+      cy.edges().forEach(function (edge) {
+        if (edge.hasClass("filtered") || edge.hasClass("concealed")) return;
+        var kind = edge.data("kind") || "";
+        var src = edge.data("source");
+        var dst = edge.data("target");
+        var other = null;
+        var list = null;
+        if (dst === id && src !== id) {
+          other = src;
+          list = incoming;
+        } else if (src === id) {
+          other = dst;
+          list = outgoing;
+        }
+        if (!other || !list) return;
+        list.append(relationButton(other, kind, edge.hasClass("low") ? edge.data("confidence") : null));
+      });
+    }
+    document.getElementById("card-in-empty").hidden = incoming.childElementCount !== 0;
+    document.getElementById("card-out-empty").hidden = outgoing.childElementCount !== 0;
+  }
+
+  function relationButton(otherId, kind, confidence) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "row";
+    btn.dataset.id = otherId;
+    var name = document.createElement("span");
+    name.className = "match-name";
+    var stored = catalog.get(otherId);
+    name.textContent = (stored && (stored.name || shortTail(stored.id))) || shortTail(otherId);
+    var meta = document.createElement("span");
+    meta.className = "match-meta";
+    var text = edgeLabel(kind);
+    if (confidence != null && Number.isFinite(Number(confidence))) {
+      text += " · " + formatConfidence(Number(confidence));
+    }
+    meta.textContent = text;
+    btn.append(name, meta);
+    btn.addEventListener("click", function () {
+      focusNode(otherId);
+    });
+    return btn;
+  }
+
+  function focusNode(id) {
+    if (!id) return;
+    selectedId = id;
+    if (cy) {
+      cy.nodes().unselect();
+      cy.nodes().removeClass("root");
+      var node = cy.getElementById(id);
+      if (node.length) {
+        node.addClass("root");
+        node.select();
+      }
+    }
+    fillCard(id);
+    selectTab("node");
+  }
+
+  function setImpact(text) {
+    blastNote = text || "";
+    paintImpact();
+  }
+
+  function paintImpact() {
+    var el = document.getElementById("card-impact");
+    var show = !!(blastNote && selectedId && selectedId === blastOrigin);
+    el.textContent = show ? blastNote : "";
+    el.hidden = !show;
+  }
+
+  function sameSet(left, right) {
+    if (left.length !== right.length) return false;
+    var seen = {};
+    left.forEach(function (item) { seen[item] = true; });
+    return right.every(function (item) { return seen[item]; });
+  }
+
+  function markPreset() {
+    var current = selectedKinds();
+    document.querySelectorAll("[data-preset]").forEach(function (btn) {
+      var on = sameSet(current, PRESETS[btn.dataset.preset] || []);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function applyPreset(name) {
+    var wanted = {};
+    (PRESETS[name] || []).forEach(function (kind) { wanted[kind] = true; });
+    document.querySelectorAll('#kinds input[name="edge-kind"]').forEach(function (input) {
+      input.checked = !!wanted[input.value];
+    });
+    markPreset();
+    applyEdgeFilter();
+  }
+
+  function presetCaption() {
+    var current = selectedKinds();
+    var name = "";
+    Object.keys(PRESETS).forEach(function (key) {
+      if (sameSet(current, PRESETS[key])) name = key;
+    });
+    if (name === "all") return "все виды";
+    if (name === "code") return "вызовы, импорты, наследование и реализация";
+    if (name === "data") return "маршрут, чтение, запись, очереди и GraphQL";
+    if (name === "screen") return "рисунок компонента и хук";
+    if (!current.length) return "ни один вид";
+    return current.map(edgeLabel).join(", ");
+  }
+
+  function applyEdgeFilter() {
+    var note = document.getElementById("filter-note");
+    var caption = presetCaption();
+    if (!cy || cy.edges().length === 0) {
+      note.textContent = cy && cy.nodes().length
+        ? "На рисунке нет рёбер. Набор «" + caption + "» нечего скрывать."
+        : "Набор скрывает рёбра текущего рисунка. Новых узлов он не загружает.";
+      return;
+    }
+    var allowed = {};
+    selectedKinds().forEach(function (kind) { allowed[kind] = true; });
+    cy.batch(function () {
+      cy.edges().forEach(function (edge) {
+        edge.toggleClass("filtered", !allowed[edge.data("kind") || ""]);
+      });
+      cy.nodes().forEach(function (node) {
+        var linked = node.connectedEdges().filter(function (edge) {
+          return !edge.hasClass("filtered");
+        });
+        node.toggleClass("filtered", linked.length === 0);
+      });
+      if (cy.nodes().not(".filtered").length === 0) {
+        cy.nodes().removeClass("filtered");
+      }
+    });
+    var total = cy.edges().length;
+    var hidden = cy.edges(".filtered").length;
+    var shown = total - hidden;
+    if (shown === 0) {
+      note.textContent = "На рисунке нет таких связей (" + caption + "). Скрыто "
+        + countPhrase(hidden, "ребро", "ребра", "рёбер") + ".";
+    } else if (hidden === 0) {
+      note.textContent = "Показаны " + caption + ": "
+        + countPhrase(shown, "ребро", "ребра", "рёбер") + ". Скрывать нечего.";
+    } else {
+      note.textContent = "Показаны " + caption + ": "
+        + shown.toLocaleString("ru-RU") + " из "
+        + countPhrase(total, "ребро", "ребра", "рёбер") + ".";
+    }
+    if (selectedId) renderRelations(selectedId);
+    var visible = cy.elements().not(".filtered").not(".concealed");
+    if (visible.length) cy.fit(visible, 28);
+    dimPicture();
+  }
+
+  function selectedKinds() {
+    return Array.from(document.querySelectorAll('#kinds input[name="edge-kind"]:checked')).map(function (el) {
+      return el.value;
+    });
+  }
+
+  function depthValue() {
+    var n = Number(document.getElementById("depth").value);
+    if (!Number.isFinite(n) || n < 1) return 2;
+    if (n > 5) return 5;
+    return n;
+  }
+
+  function onDepthChange() {
+    var note = document.getElementById("depth-note");
+    if (canvasMode === "neighbors" && selectedId) {
+      note.hidden = true;
+      loadNeighbors(selectedId);
+      return;
+    }
+    if (!canvasMode || canvasMode === "empty" || canvasMode === "neighbors") {
+      note.hidden = true;
+      return;
+    }
+    note.hidden = false;
+    note.textContent = "Глубина меняет только окрестность.";
+  }
+
+  function moduleIdOf(node) {
+    if (!node || !node.id) return "";
+    var kind = node.kind || kindFromId(node.id);
+    if (kind === "mod" || kind === "pkg" || kind === "crate" || kind === "file") return node.id;
+    var rest = node.id.slice(node.id.indexOf(":") + 1);
+    var pair = rest.lastIndexOf("::");
+    if (pair >= 0) return "mod:" + rest.slice(0, pair);
+    var hash = rest.indexOf("#");
+    if (hash >= 0) {
+      var path = rest.slice(0, hash).replace(/\.(tsx|ts|jsx|js|rs)$/, "");
+      return "mod:" + path;
+    }
+    return "";
+  }
+
+  function dimPicture() {
+    if (!cy) return;
+    var q = document.getElementById("canvas-query").value.trim().toLowerCase();
+    cy.nodes().forEach(function (node) {
+      if (!q) {
+        node.removeClass("dim");
+        return;
+      }
+      var stored = catalog.get(node.id()) || {};
+      var hay = [stored.name || "", stored.id || "", node.data("label") || ""].join(" ").toLowerCase();
+      node.toggleClass("dim", hay.indexOf(q) < 0);
+    });
+  }
+
+  function paintMarks() {
+    if (!cy) return;
+    cy.nodes().forEach(function (node) {
+      node.toggleClass("marked", marked.has(node.id()));
+    });
+    var btn = document.getElementById("mark-node");
+    if (selectedId) btn.textContent = marked.has(selectedId) ? "Снять отметку" : "Отметить";
+  }
+
+  function paintConceal() {
+    if (!cy) return;
+    cy.nodes().forEach(function (node) {
+      node.toggleClass("concealed", concealed.has(node.id()));
+    });
+    cy.edges().forEach(function (edge) {
+      var hide = concealed.has(edge.data("source")) || concealed.has(edge.data("target"));
+      edge.toggleClass("concealed", hide);
+    });
+    var total = cy.nodes().length;
+    var shown = total - cy.nodes(".concealed").length;
+    var note = document.getElementById("node-filter-note");
+    note.textContent = shown === total || total === 0
+      ? ""
+      : "Показано " + shown.toLocaleString("ru-RU") + " из " + total.toLocaleString("ru-RU") + " узлов.";
+    if (selectedId) renderRelations(selectedId);
+    var visible = cy.elements().not(".filtered").not(".concealed");
+    if (visible.length) cy.fit(visible, 28);
+  }
+
+  function toggleMark() {
+    if (!selectedId) return;
+    if (marked.has(selectedId)) marked.delete(selectedId);
+    else marked.add(selectedId);
+    paintMarks();
+  }
+
+  function keepMarked() {
+    if (!cy) return;
+    if (!marked.size) {
+      setStatus("Сначала отметьте узлы.");
+      return;
+    }
+    concealed = new Set();
+    cy.nodes().forEach(function (node) {
+      if (!marked.has(node.id())) concealed.add(node.id());
+    });
+    setStatus("");
+    paintConceal();
+  }
+
+  function hideSelected() {
+    if (!selectedId) return;
+    concealed.add(selectedId);
+    marked.delete(selectedId);
+    setStatus("");
+    paintMarks();
+    paintConceal();
+  }
+
+  function showAllNodes() {
+    concealed = new Set();
+    setStatus("");
+    paintConceal();
+  }
+
+  function showEdge(edge) {
+    var card = document.getElementById("edge-card");
+    var file = edge.data("file") || "";
+    var line = edge.data("line");
+    var kind = edgeLabel(edge.data("kind"));
+    if (!file) {
+      card.hidden = false;
+      card.textContent = "Строка этой связи (" + kind + ") в граф не записана.";
+      return;
+    }
+    card.hidden = false;
+    card.textContent = "";
+    var text = document.createElement("span");
+    text.textContent = kind + " · " + file + (line != null ? ":" + line : "") + " ";
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "action secondary";
+    btn.textContent = "Открыть";
+    btn.addEventListener("click", function () { openFile(file, line); });
+    card.append(text, btn);
+  }
+
+  async function openFile(path, line) {
+    if (!path) {
+      setStatus("Файл в графе не записан.");
+      return;
+    }
+    var url = "/api/open?path=" + encodeURIComponent(path);
+    if (line != null && line !== "") url += "&line=" + encodeURIComponent(line);
+    try {
+      var data = await getJson(url);
+      setStatus(data.opened ? "" : "Редактор не открылся. Путь остаётся в карточке.");
+    } catch (err) {
+      setStatus("Редактор не открылся. Путь остаётся в карточке.");
+    }
+  }
+
+  async function showItsModule() {
+    var node = selectedId ? catalog.get(selectedId) : null;
+    var id = moduleIdOf(node);
+    if (!id) {
+      setStatus("Для этой функции модуль не сворачивается.");
+      return;
+    }
+    var token = ++drawToken;
+    setStatus("Загрузка модуля…");
+    try {
+      var data = await getJson("/api/neighbors?id=" + encodeURIComponent(id) + "&depth=1&kinds=IMPORTS");
+      if (token !== drawToken) return;
+      var nodes = Array.isArray(data.nodes) ? data.nodes : [];
+      if (!nodes.length && !(data.edges || []).length) {
+        setStatus("Модуль в графе не найден.");
+        return;
+      }
+      drawGraph(nodes, data.edges || [], data.resolved_id || id, true, "IMPORTS", "module");
+      selectedId = data.resolved_id || id;
+      fillCard(selectedId);
+      setStatus("");
+    } catch (err) {
+      if (token !== drawToken) return;
+      setStatus("Запрос модуля не выполнен.");
+    }
+  }
+
+  async function loadCallers() {
+    if (!selectedId) return;
+    var token = ++drawToken;
+    setStatus("Загрузка вызывающих…");
+    try {
+      var data = await getJson("/api/callers?id=" + encodeURIComponent(selectedId));
+      if (token !== drawToken) return;
+      var callers = Array.isArray(data.callers) ? data.callers : [];
+      var list = document.getElementById("card-callers");
+      list.replaceChildren();
+      callers.forEach(function (entry) {
+        var node = nodeRecord(entry);
+        if (!node) return;
+        remember(node);
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "row";
+        btn.dataset.id = node.id;
+        var name = document.createElement("span");
+        name.className = "match-name";
+        name.textContent = node.name || shortTail(node.id);
+        var meta = document.createElement("span");
+        meta.className = "match-meta";
+        var where = node.path || "";
+        if (where && node.call_line != null) where += ":" + node.call_line;
+        meta.textContent = where;
+        btn.append(name, meta);
+        btn.addEventListener("click", function () { focusNode(node.id); });
+        list.append(btn);
+      });
+      var note = document.getElementById("card-callers-note");
+      if (!callers.length) {
+        note.hidden = false;
+        note.textContent = "Входящих вызовов в графе нет. Это не значит, что функцию никто не вызывает.";
+      } else if (callers.length >= 50) {
+        note.hidden = false;
+        note.textContent = "Показаны первые 50.";
+      } else {
+        note.hidden = true;
+        note.textContent = "";
+      }
+      document.getElementById("callers-block").hidden = false;
+      setStatus("");
+    } catch (err) {
+      if (token !== drawToken) return;
+      setStatus("Запрос вызывающих не выполнен.");
+    }
+  }
+
+  var PATH_STATUS = {
+    chain: "Кратчайшая цепочка импортов. Прямой импорт — цепочка из одного шага.",
+    same: "Оба имени в одном модуле.",
+    none: "Между ними нет цепочки импортов.",
+    missing: "Одно из имён не найдено.",
+    ambiguous: "Имя совпало с несколькими узлами. Укажите идентификатор."
+  };
+
+  async function runModulePath() {
+    var from = document.getElementById("path-from").value.trim();
+    var to = document.getElementById("path-to").value.trim();
+    if (!from || !to) {
+      setStatus("Укажите оба модуля.");
+      return;
+    }
+    var token = ++drawToken;
+    setStatus("Поиск цепочки…");
+    try {
+      var data = await getJson("/api/module-path?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to));
+      if (token !== drawToken) return;
+      var nodes = Array.isArray(data.nodes) ? data.nodes : [];
+      if (data.status === "missing" || data.status === "ambiguous" || !nodes.length) {
+        setStatus(PATH_STATUS[data.status] || "Цепочка не найдена.");
+        return;
+      }
+      var root = nodes[0] && nodes[0].id;
+      drawGraph(nodes, data.edges || [], root, true, "IMPORTS", "path");
+      setStatus(PATH_STATUS[data.status] || "");
+    } catch (err) {
+      if (token !== drawToken) return;
+      setStatus("Запрос цепочки не выполнен.");
+    }
+  }
+
+  function markChangedFiles(evt) {
+    evt.preventDefault();
+    if (!cy) return;
+    var lines = document.getElementById("changed-files").value.split(/\r?\n/).map(function (line) {
+      return line.trim();
+    }).filter(Boolean);
+    var count = 0;
+    cy.nodes().forEach(function (node) {
+      var path = (catalog.get(node.id()) || {}).path || "";
+      var hit = lines.some(function (line) {
+        return path && (path === line || path.endsWith("/" + line) || line.endsWith("/" + path) || line.endsWith(path));
+      });
+      node.toggleClass("changed", hit);
+      if (hit) count += 1;
+    });
+    setStatus(count
+      ? "В этих файлах узлов: " + count + "."
+      : "На рисунке нет узлов из этих файлов.");
+  }
+
+  function simpleCycleKeys(cycle) {
+    var adj = {};
+    (cycle.edges || []).forEach(function (edge) {
+      var record = edgeRecord(edge, currentCycleKind);
+      if (!record) return;
+      (adj[record.src] = adj[record.src] || []).push(record);
+    });
+    var keys = [];
+    var seenKey = {};
+    var limit = 40;
+    function dfs(start, node, stack, seen) {
+      if (keys.length >= limit) return;
+      var nexts = adj[node] || [];
+      for (var i = 0; i < nexts.length; i++) {
+        var edge = nexts[i];
+        if (edge.dst === start && stack.length) {
+          var nodes = stack.map(function (step) { return step.src; });
+          var minAt = 0;
+          nodes.forEach(function (id, index) { if (id < nodes[minAt]) minAt = index; });
+          var rotated = nodes.slice(minAt).concat(nodes.slice(0, minAt));
+          var key = rotated.join(">");
+          if (!seenKey[key]) {
+            seenKey[key] = stack.slice();
+            keys.push(key);
+          }
+          if (keys.length >= limit) return;
+          continue;
+        }
+        if (seen[edge.dst] || stack.length >= 6) continue;
+        seen[edge.dst] = true;
+        stack.push(edge);
+        dfs(start, edge.dst, stack, seen);
+        stack.pop();
+        seen[edge.dst] = false;
+      }
+    }
+    Object.keys(adj).slice(0, 20).forEach(function (start) {
+      if (keys.length >= limit) return;
+      var seen = {};
+      seen[start] = true;
+      dfs(start, start, [], seen);
+    });
+    return { keys: keys, byKey: seenKey };
+  }
+
+  function renderShared(cycles) {
+    var counts = new Map();
+    (cycles || []).forEach(function (cycle, index) {
+      var found = simpleCycleKeys(cycle);
+      found.keys.forEach(function (key) {
+        found.byKey[key].forEach(function (record) {
+          var edgeKey = record.src + "\n" + record.dst + "\n" + record.kind;
+          var row = counts.get(edgeKey);
+          if (!row) {
+            row = { src: record.src, dst: record.dst, kind: record.kind, cycles: {}, loops: [] };
+            counts.set(edgeKey, row);
+          }
+          var mark = index + ":" + key;
+          if (!row.cycles[mark]) {
+            row.cycles[mark] = true;
+            row.loops.push(found.byKey[key]);
+          }
+        });
+      });
+    });
+    var rows = [];
+    counts.forEach(function (row) {
+      row.cycleCount = Object.keys(row.cycles).length;
+      if (row.cycleCount > 1) rows.push(row);
+    });
+    rows.sort(function (a, b) {
+      return b.cycleCount - a.cycleCount || a.src.localeCompare(b.src);
+    });
+    var list = document.getElementById("shared-edges");
+    list.replaceChildren();
+    rows.forEach(function (row) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "row";
+      var name = document.createElement("span");
+      name.className = "cycle-label";
+      name.textContent = shortTail(row.src) + " → " + shortTail(row.dst);
+      var meta = document.createElement("span");
+      meta.className = "match-meta";
+      meta.textContent = countPhrase(row.cycleCount, "цикл", "цикла", "циклов");
+      btn.append(name, meta);
+      btn.addEventListener("click", function () { drawLoops(row); });
+      list.append(btn);
+    });
+    document.getElementById("shared-empty").hidden = rows.length !== 0;
+  }
+
+  function drawLoops(row) {
+    var nodes = [];
+    var edges = [];
+    (row.loops || []).forEach(function (steps) {
+      steps.forEach(function (step) {
+        nodes.push(step.src);
+        nodes.push(step.dst);
+        edges.push(step);
+      });
+    });
+    drawGraph(nodes, edges, row.src, false, row.kind || currentCycleKind, "cycle");
+    selectTab("cycles");
+  }
+
+  function omittedCount(data) {
+    if (!data || data.omitted_by_limit == null) return 0;
+    var n = Number(data.omitted_by_limit);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  function showOmitted(count, unit) {
+    var n = Number(count);
+    if (!Number.isFinite(n) || n <= 0) {
+      omittedEl.hidden = true;
+      omittedEl.textContent = "";
+      return;
+    }
+    var word = unit === "cycles"
+      ? plural(n, "цикл", "цикла", "циклов")
+      : plural(n, "узел", "узла", "узлов");
+    omittedEl.hidden = false;
+    omittedEl.textContent = "Обход не вернул " + n.toLocaleString("ru-RU") + " " + word + ".";
+  }
+
+  function clearCycleActive() {
+    document.querySelectorAll("#cycles button").forEach(function (btn) {
+      btn.classList.remove("is-active");
+      btn.setAttribute("aria-pressed", "false");
+    });
+  }
+
+  function formatConfidence(n) {
+    return (Math.round(n * 100) / 100).toFixed(2);
+  }
+
+  function nodeRecord(entry) {
+    if (typeof entry === "string") return { id: entry, kind: kindFromId(entry) };
+    if (entry && typeof entry === "object" && entry.id) return entry;
+    return null;
+  }
+
+  function edgeRecord(entry, fallbackKind) {
+    if (!entry || typeof entry !== "object") return null;
+    var src = entry.src || entry.source;
+    var dst = entry.dst || entry.target;
+    if (!src || !dst) return null;
+    return {
+      src: src,
+      dst: dst,
+      kind: entry.kind || fallbackKind || "",
+      confidence: entry.confidence,
+      file: entry.provenance && entry.provenance.file ? entry.provenance.file : "",
+      line: entry.provenance && entry.provenance.line != null ? entry.provenance.line : null
+    };
+  }
+
+  function pushNode(elements, seen, entry) {
+    var node = nodeRecord(entry);
+    if (!node || seen.has(node.id)) return;
+    seen.add(node.id);
+    remember(node);
+    var stored = catalog.get(node.id);
+    elements.push({
+      group: "nodes",
+      data: {
+        id: stored.id,
+        label: stored.name || shortTail(stored.id),
+        color: nodeColor(stored.kind),
+        kind: stored.kind || ""
+      }
+    });
+  }
+
+  function drawGraph(nodeEntries, edgeEntries, rootId, selectRoot, fallbackKind, layoutMode) {
+    clearUnlinked();
+    marked = new Set();
+    concealed = new Set();
+    document.getElementById("node-filter-note").textContent = "";
+    document.getElementById("edge-card").hidden = true;
+    blastOrigin = layoutMode === "blast" ? (rootId || null) : null;
+    setImpact("");
+    var elements = [];
+    var seen = new Set();
+    var prepared = [];
+    (nodeEntries || []).forEach(function (entry) {
+      pushNode(elements, seen, entry);
+    });
+    (edgeEntries || []).forEach(function (entry) {
+      var edge = edgeRecord(entry, fallbackKind);
+      if (!edge) return;
+      prepared.push(edge);
+      pushNode(elements, seen, edge.src);
+      pushNode(elements, seen, edge.dst);
+    });
+    prepared.forEach(function (edge, i) {
+      var conf = Number(edge.confidence);
+      var low = Number.isFinite(conf) && conf < 0.8;
+      var label = edgeLabel(edge.kind);
+      if (low) label = label + " " + formatConfidence(conf);
+      elements.push({
+        group: "edges",
+        data: {
+          id: "e" + i,
+          source: edge.src,
+          target: edge.dst,
+          kind: edge.kind || "",
+          confidence: Number.isFinite(conf) ? conf : null,
+          file: edge.file || "",
+          line: edge.line,
+          label: label,
+          color: edgeColor(edge.kind)
+        },
+        classes: low ? "low" : ""
+      });
+    });
+
+    cy.elements().remove();
+    if (!elements.length) {
+      hint.hidden = false;
+      return;
+    }
+    cy.add(elements);
+    var root = rootId && cy.getElementById(rootId).length
+      ? cy.getElementById(rootId)
+      : cy.nodes().first();
+    if (selectRoot && root.length) {
+      root.addClass("root");
+      root.select();
+    }
+    canvasMode = layoutMode || "neighbors";
+    if (layoutMode === "modules") {
+      cy.layout({
+        name: "cose",
+        padding: 28,
+        animate: false,
+        fit: true,
+        nodeDimensionsIncludeLabels: true,
+        nodeRepulsion: 8000,
+        idealEdgeLength: 90
+      }).run();
+      hint.hidden = true;
+      applyEdgeFilter();
+      return;
+    }
+    var flow = layoutMode === "row";
+    var layout = {
+      name: "breadthfirst",
+      roots: root.length ? root : undefined,
+      directed: flow,
+      circle: !flow,
+      padding: 28,
+      spacingFactor: flow ? 1.5 : 1.25,
+      avoidOverlap: true,
+      nodeDimensionsIncludeLabels: true,
+      animate: false,
+      fit: true
+    };
+    if (flow) {
+      layout.transform = function (_node, pos) {
+        return { x: pos.y, y: pos.x };
+      };
+    }
+    cy.layout(layout).run();
+    hint.hidden = true;
+    applyEdgeFilter();
+  }
+
+  function fitSoon() {
+    if (!cy) return;
+    requestAnimationFrame(function () {
+      cy.resize();
+      var visible = cy.elements().not(".filtered").not(".concealed");
+      if (visible.length) cy.fit(visible, 28);
+    });
+  }
+
+  async function getJson(url) {
+    var res = await fetch(url, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res.json();
+  }
+
+  function showMatches(matches) {
+    var section = document.getElementById("matches-section");
+    var list = document.getElementById("matches");
+    list.replaceChildren();
+    if (!matches.length) {
+      section.hidden = true;
+      return;
+    }
+    selectTab("node");
+    matches.forEach(function (node) {
+      if (!node || !node.id) return;
+      remember(node);
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "row";
+      btn.dataset.id = node.id;
+      var on = node.id === selectedId;
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      if (on) btn.classList.add("is-active");
+      var name = document.createElement("span");
+      name.className = "match-name";
+      name.textContent = node.name || shortTail(node.id);
+      var meta = document.createElement("span");
+      meta.className = "match-meta";
+      var bits = [];
+      if (node.kind) bits.push(node.kind);
+      if (node.path) bits.push(node.line != null ? node.path + ":" + node.line : node.path);
+      meta.textContent = bits.join(" · ");
+      btn.append(name, meta);
+      btn.addEventListener("click", function () {
+        setStatus("");
+        loadNeighbors(node.id);
+      });
+      list.append(btn);
+    });
+    section.hidden = list.childElementCount === 0;
+  }
+
+  function applyNeighbors(data, requestedId) {
+    var nodes = Array.isArray(data.nodes) ? data.nodes : [];
+    var candidates = Array.isArray(data.candidates) ? data.candidates : [];
+    nodes.forEach(remember);
+    candidates.forEach(remember);
+    var resolved = data.resolved_id || null;
+    if (!resolved && nodes.length === 0) {
+      if (candidates.length) {
+        showMatches(candidates);
+        setStatus(data.partial
+          ? "Найдено несколько совпадений, показаны не все. Выберите одно."
+          : "Найдено несколько совпадений. Выберите одно.");
+        return;
+      }
+      setStatus("Имя не найдено.");
+      return;
+    }
+    var root = resolved || requestedId;
+    var drawNodes = nodes.slice();
+    if (root && !drawNodes.some(function (n) { return n && n.id === root; })) {
+      drawNodes.unshift(catalog.get(root) || { id: root, kind: kindFromId(root) });
+    }
+    drawGraph(drawNodes, data.edges || [], root, true);
+    selectedId = root;
+    fillCard(root);
+    showOmitted(omittedCount(data), "nodes");
+    clearCycleActive();
+    setStatus("");
+  }
+
+  async function loadNeighbors(id) {
+    if (!id) return;
+    var token = ++drawToken;
+    selectedId = id;
+    if (catalog.has(id)) fillCard(id);
+    var kinds = selectedKinds();
+    // An empty kinds query is the server default set, so the node is drawn alone.
+    if (kinds.length === 0) {
+      var alone = catalog.get(id) || { id: id, kind: kindFromId(id) };
+      drawGraph([alone], [], id, true);
+      fillCard(id);
+      showOmitted(0, "nodes");
+      clearCycleActive();
+      setStatus("");
+      return;
+    }
+    setStatus("Загрузка окрестности…");
+    try {
+      var url = "/api/neighbors?id=" + encodeURIComponent(id)
+        + "&depth=" + depthValue()
+        + "&kinds=" + encodeURIComponent(kinds.join(","));
+      var data = await getJson(url);
+      if (token !== drawToken) return;
+      applyNeighbors(data, id);
+    } catch (err) {
+      if (token !== drawToken) return;
+      setStatus("Запрос окрестности не выполнен.");
+    }
+  }
+
+  async function loadBlast(id) {
+    if (!id) return;
+    var token = ++drawToken;
+    selectedId = id;
+    setStatus("Считаю, кого заденет изменение…");
+    try {
+      var data = await getJson("/api/blast?id=" + encodeURIComponent(id));
+      if (token !== drawToken) return;
+      var nodes = Array.isArray(data.nodes) ? data.nodes : [];
+      var root = data.origin || id;
+      drawGraph(nodes, data.edges || [], root, true, null, "blast");
+      if (token !== drawToken) return;
+      selectedId = root;
+      blastOrigin = root;
+      fillCard(root);
+      showOmitted(omittedCount(data), "nodes");
+      showUnlinked(data);
+      var impact = data.advisory || data.summary || "";
+      if (data.summary && data.advisory && data.summary !== data.advisory) {
+        impact = data.summary + " " + data.advisory;
+      }
+      setImpact(impact);
+      clearCycleActive();
+      setStatus("");
+    } catch (err) {
+      if (token !== drawToken) return;
+      setStatus("Запрос охвата не выполнен.");
+    }
+  }
+
+  async function runSearch() {
+    var q = document.getElementById("query").value.trim();
+    if (!q) {
+      setStatus("Введите имя.");
+      return;
+    }
+    var token = ++searchToken;
+    var mine = ++drawToken;
+    setStatus("Поиск…");
+    try {
+      var data = await getJson("/api/find?q=" + encodeURIComponent(q));
+      if (token !== searchToken || mine !== drawToken) return;
+      var matches = Array.isArray(data.matches) ? data.matches : [];
+      if (matches.length === 0) {
+        showMatches([]);
+        setStatus("Имя не найдено.");
+        return;
+      }
+      if (matches.length === 1) {
+        showMatches([]);
+        remember(matches[0]);
+        setStatus("");
+        loadNeighbors(matches[0].id);
+        return;
+      }
+      showMatches(matches);
+      setStatus(data.partial
+        ? "Найдено несколько совпадений, показаны не все. Выберите одно."
+        : "Найдено несколько совпадений. Выберите одно.");
+    } catch (err) {
+      if (token !== searchToken) return;
+      setStatus("Запрос поиска не выполнен.");
+    }
+  }
+
+  function cycleLabel(cycle) {
+    var parts = (cycle.nodes || []).map(function (entry) {
+      var node = nodeRecord(entry);
+      if (!node) return "";
+      remember(node);
+      var stored = catalog.get(node.id);
+      return (stored && stored.name) || shortTail(node.id);
+    }).filter(Boolean);
+    var text = parts.join(" → ");
+    if (cycle.recursive === true) text = text ? text + " · рекурсия" : "рекурсия";
+    return text || "цикл";
+  }
+
+  function drawCycle(index) {
+    var cycle = cycleItems[index];
+    if (!cycle) return;
+    var token = ++drawToken;
+    var kind = (cyclePayload && cyclePayload.kind) || currentCycleKind;
+    var nodes = cycle.nodes || [];
+    var preferred = null;
+    if (selectedId) {
+      var inside = nodes.some(function (entry) {
+        var node = nodeRecord(entry);
+        return node && node.id === selectedId;
+      });
+      if (inside) preferred = selectedId;
+    }
+    var first = nodeRecord(nodes[0]);
+    var root = preferred || (first && first.id) || null;
+    drawGraph(nodes, cycle.edges || [], root, false, kind, "cycle");
+    if (token !== drawToken) return;
+    showOmitted(omittedCount(cyclePayload), "cycles");
+    document.querySelectorAll("#cycles button").forEach(function (btn) {
+      var on = Number(btn.dataset.index) === index;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  async function loadCycles(kind) {
+    if (cyclePayload && cyclePayload.kind === kind) return;
+    var token = ++cycleToken;
+    currentCycleKind = kind;
+    document.querySelectorAll("[data-cycle]").forEach(function (btn) {
+      btn.setAttribute("aria-pressed", btn.dataset.cycle === kind ? "true" : "false");
+    });
+    setCycleError("");
+    try {
+      var data = await getJson("/api/cycles?kind=" + encodeURIComponent(kind));
+      if (token !== cycleToken) return;
+      cyclePayload = data;
+      cycleItems = Array.isArray(data.cycles) ? data.cycles : [];
+      cycleNote.textContent = typeof data.note === "string" ? data.note : "";
+      renderShared(cycleItems);
+      var list = document.getElementById("cycles");
+      list.replaceChildren();
+      cycleItems.forEach(function (cycle, index) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "row";
+        btn.dataset.index = String(index);
+        btn.setAttribute("aria-pressed", "false");
+        var text = cycleLabel(cycle);
+        var label = document.createElement("span");
+        label.className = "cycle-label";
+        label.textContent = text;
+        btn.append(label);
+        btn.title = text;
+        btn.addEventListener("click", function () { drawCycle(index); });
+        list.append(btn);
+      });
+    } catch (err) {
+      if (token !== cycleToken) return;
+      cyclePayload = null;
+      currentCycleKind = "";
+      cycleItems = [];
+      cycleNote.textContent = "";
+      document.getElementById("cycles").replaceChildren();
+      document.getElementById("shared-edges").replaceChildren();
+      document.getElementById("shared-empty").hidden = true;
+      setCycleError("Список циклов не загрузился.");
+    }
+  }
+
+  function markPressed(btn, id) {
+    var on = !!id && btn.dataset.id === id;
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.classList.toggle("is-active", on);
+  }
+
+  function renderHubs(list, hubs) {
+    list.replaceChildren();
+    (hubs || []).forEach(function (hub) {
+      if (!hub || !hub.id) return;
+      remember(hub);
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "row pair";
+      btn.dataset.id = hub.id;
+      markPressed(btn, selectedId);
+      var name = document.createElement("span");
+      name.className = "match-name";
+      name.textContent = hub.name || hub.id;
+      btn.append(name);
+      if (hub.degree != null && hub.degree !== "") {
+        var deg = document.createElement("span");
+        deg.className = "degree";
+        deg.textContent = String(hub.degree);
+        deg.title = "степень " + deg.textContent;
+        btn.append(deg);
+      }
+      btn.addEventListener("click", function () {
+        setStatus("");
+        loadNeighbors(hub.id);
+      });
+      list.append(btn);
+    });
+  }
+
+  function selectTab(name) {
+    document.querySelectorAll(".side-tab").forEach(function (btn) {
+      var on = btn.dataset.tab === name;
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    document.querySelectorAll(".side-body .panel").forEach(function (panel) {
+      panel.classList.toggle("is-active", panel.dataset.tab === name);
+    });
+  }
+
+  var modulesNote = document.getElementById("modules-note");
+  var modulesError = document.getElementById("modules-error");
+
+  function setModulesError(text) {
+    modulesError.textContent = text || "";
+    modulesError.hidden = !text;
+  }
+
+  async function showModules() {
+    setModulesError("");
+    try {
+      var data = await getJson("/api/modules");
+      var note = typeof data.note === "string" ? data.note : "";
+      if (data.omitted_by_limit > 0) {
+        note = note + " Не на холсте: " + data.omitted_by_limit + ".";
+      }
+      modulesNote.textContent = note;
+      drawGraph(data.nodes || [], data.edges || [], null, false, "IMPORTS", "modules");
+      showOmitted(data.omitted_by_limit || 0, "nodes");
+    } catch (err) {
+      modulesNote.textContent = "";
+      setModulesError("Граф модулей не загрузился.");
+    }
+  }
+
+  async function loadHubs() {
+    setHubsError("");
+    try {
+      var data = await getJson("/api/hubs");
+      renderHubs(document.getElementById("hubs-called"), data.most_called);
+      renderHubs(document.getElementById("hubs-calling"), data.calls_most);
+      hubsNote.textContent = typeof data.note === "string" ? data.note : "";
+    } catch (err) {
+      document.getElementById("hubs-called").replaceChildren();
+      document.getElementById("hubs-calling").replaceChildren();
+      hubsNote.textContent = "";
+      setHubsError("Список хабов не загрузился.");
+    }
+  }
+
+  function missingLabel(key) {
+    if (key === "HANDLES") return "Нет HANDLES";
+    if (key === "READS|WRITES") return "Нет READS или WRITES";
+    if (key === "RESOLVES") return "Нет RESOLVES";
+    return key || "Дыра";
+  }
+
+  function renderHoles(holes) {
+    var root = document.getElementById("holes");
+    root.replaceChildren();
+    var groups = [];
+    var index = new Map();
+    (holes || []).forEach(function (hole) {
+      if (!hole || !hole.id) return;
+      remember(hole);
+      var key = typeof hole.missing === "string" ? hole.missing : "";
+      if (!index.has(key)) {
+        index.set(key, groups.length);
+        groups.push({ key: key, holes: [] });
+      }
+      groups[index.get(key)].holes.push(hole);
+    });
+    groups.forEach(function (group) {
+      var block = document.createElement("div");
+      block.className = "hole-group";
+      var title = document.createElement("h3");
+      title.textContent = missingLabel(group.key);
+      var list = document.createElement("div");
+      list.className = "list";
+      group.holes.forEach(function (hole) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "row";
+        btn.dataset.id = hole.id;
+        markPressed(btn, selectedId);
+        var name = document.createElement("span");
+        name.className = "match-name";
+        name.textContent = hole.name || hole.id;
+        btn.append(name);
+        if (hole.path) {
+          var meta = document.createElement("span");
+          meta.className = "match-meta";
+          meta.textContent = hole.path;
+          btn.append(meta);
+        }
+        btn.addEventListener("click", function () {
+          setStatus("");
+          remember(hole);
+          loadNeighbors(hole.id);
+        });
+        list.append(btn);
+      });
+      block.append(title, list);
+      root.append(block);
+    });
+  }
+
+  async function loadCoverage() {
+    setHolesError("");
+    try {
+      var data = await getJson("/api/coverage");
+      renderHoles(Array.isArray(data.holes) ? data.holes : []);
+    } catch (err) {
+      document.getElementById("holes").replaceChildren();
+      setHolesError("Список дыр не загрузился.");
+    }
+  }
+
+  async function runRoute() {
+    var id = document.getElementById("route-id").value.trim();
+    if (!id) {
+      setStatus("Введите идентификатор route: или gql:.");
+      return;
+    }
+    var token = ++drawToken;
+    setStatus("Загрузка пути…");
+    try {
+      var data = await getJson("/api/route?id=" + encodeURIComponent(id));
+      if (token !== drawToken) return;
+      var nodes = Array.isArray(data.nodes) ? data.nodes.slice() : [];
+      nodes.forEach(remember);
+      var root = data.origin || data.resolved_id || null;
+      if (!root && nodes.length === 0) {
+        drawGraph([], [], null, false);
+        showOmitted(0, "nodes");
+        clearCycleActive();
+        setStatus("Маршрут или операция не найдены.");
+        showUnlinked(data);
+        return;
+      }
+      if (root && !nodes.some(function (node) { return node && node.id === root; })) {
+        nodes.unshift(catalog.get(root) || { id: root, kind: kindFromId(root) });
+      }
+      drawGraph(nodes, data.edges || [], root, true, null, "row");
+      if (token !== drawToken) return;
+      showUnlinked(data);
+      selectedId = root;
+      fillCard(root);
+      showOmitted(omittedCount(data), "nodes");
+      clearCycleActive();
+      setStatus("");
+    } catch (err) {
+      if (token !== drawToken) return;
+      setStatus("Запрос пути не выполнен.");
+    }
+  }
+
+  function renderBoundaryColumn(list, entries) {
+    list.replaceChildren();
+    (entries || []).forEach(function (entry) {
+      var node = nodeRecord(entry);
+      if (!node) return;
+      remember(node);
+      var stored = catalog.get(node.id) || node;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "row";
+      btn.dataset.id = node.id;
+      markPressed(btn, selectedId);
+      var name = document.createElement("span");
+      name.className = "match-name";
+      name.textContent = stored.name || node.id;
+      btn.append(name);
+      btn.addEventListener("click", function () {
+        drawBoundary(node.id);
+      });
+      list.append(btn);
+    });
+  }
+
+  function drawBoundary(clickedId) {
+    var data = boundaryPayload;
+    if (!data || !data.origin) {
+      if (data && typeof data.note === "string") boundaryNote.textContent = data.note;
+      return;
+    }
+    var origin = data.origin;
+    var imported = Array.isArray(data.imported_by) ? data.imported_by : [];
+    var imports = Array.isArray(data.imports) ? data.imports : [];
+    var nodes = [{ id: origin, kind: kindFromId(origin) }];
+    var edges = [];
+    imported.forEach(function (entry) {
+      var node = nodeRecord(entry);
+      if (!node || !node.id) return;
+      nodes.push(node);
+      edges.push({ src: node.id, dst: origin, kind: "IMPORTS" });
+    });
+    imports.forEach(function (entry) {
+      var node = nodeRecord(entry);
+      if (!node || !node.id) return;
+      nodes.push(node);
+      edges.push({ src: origin, dst: node.id, kind: "IMPORTS" });
+    });
+    var token = ++drawToken;
+    drawGraph(nodes, edges, origin, false, "IMPORTS", "boundary");
+    if (token !== drawToken || !cy) return;
+    var center = cy.getElementById(origin);
+    if (center.length) center.addClass("root");
+    var picked = clickedId ? cy.getElementById(clickedId) : center;
+    if (picked.length) picked.select();
+    selectedId = clickedId || origin;
+    fillCard(selectedId);
+    showOmitted(0, "nodes");
+    clearCycleActive();
+    setStatus("");
+  }
+
+  async function runBoundary() {
+    var id = document.getElementById("boundary-id").value.trim();
+    if (!id) {
+      setStatus("Введите идентификатор pkg:, crate: или mod:.");
+      return;
+    }
+    setStatus("Загрузка границы…");
+    try {
+      var data = await getJson("/api/boundaries?id=" + encodeURIComponent(id));
+      boundaryPayload = data;
+      renderBoundaryColumn(document.getElementById("boundary-in"), data.imported_by);
+      renderBoundaryColumn(document.getElementById("boundary-out"), data.imports);
+      boundaryNote.textContent = typeof data.note === "string" ? data.note : "";
+      if (!data.origin) {
+        setStatus(boundaryNote.textContent ? "" : "Граница не найдена.");
+        return;
+      }
+      setStatus("");
+    } catch (err) {
+      boundaryPayload = null;
+      document.getElementById("boundary-in").replaceChildren();
+      document.getElementById("boundary-out").replaceChildren();
+      boundaryNote.textContent = "";
+      setStatus("Запрос границы не выполнен.");
+    }
+  }
+
+  async function loadMeta() {
+    try {
+      var meta = await getJson("/api/meta");
+      if (meta.stale === true) {
+        banner.hidden = false;
+        banner.textContent = meta.stale_reason || "Индекс устарел.";
+        fitSoon();
+      }
+      if (meta.total_nodes != null && meta.total_edges != null) {
+        var nodes = Number(meta.total_nodes);
+        var edges = Number(meta.total_edges);
+        if (Number.isFinite(nodes) && Number.isFinite(edges)) {
+          stats.textContent = countPhrase(nodes, "узел", "узла", "узлов")
+            + " · "
+            + countPhrase(edges, "ребро", "ребра", "рёбер");
+        }
+      }
+    } catch (err) {
+      stats.textContent = "";
+    }
+  }
+
+  function boot() {
+    if (typeof cytoscape !== "function") {
+      setStatus("Библиотека холста не загрузилась.");
+      return;
+    }
+    cy = cytoscape({
+      container: document.getElementById("cy"),
+      elements: [],
+      wheelSensitivity: 0.2,
+      boxSelectionEnabled: false,
+      minZoom: 0.15,
+      maxZoom: 4,
+      style: [
+        {
+          selector: "node",
+          style: {
+            label: "data(label)",
+            "background-color": "data(color)",
+            color: "#1e1c19",
+            "font-size": 11,
+            "text-valign": "bottom",
+            "text-halign": "center",
+            "text-margin-y": 6,
+            "text-max-width": 140,
+            "text-wrap": "ellipsis",
+            "text-background-color": "#fbfaf7",
+            "text-background-opacity": 0.8,
+            "text-background-padding": "2px",
+            width: 26,
+            height: 26,
+            "border-width": 1,
+            "border-color": "#1e1c19",
+            "border-opacity": 0.28
+          }
+        },
+        {
+          selector: "node.root",
+          style: { width: 34, height: 34 }
+        },
+        {
+          selector: "node:selected",
+          style: {
+            "border-width": 3,
+            "border-opacity": 1,
+            "border-color": "#1e1c19"
+          }
+        },
+        {
+          selector: "edge",
+          style: {
+            width: 1.6,
+            "line-color": "data(color)",
+            "target-arrow-color": "data(color)",
+            "target-arrow-shape": "triangle",
+            "arrow-scale": 0.8,
+            "curve-style": "bezier",
+            "control-point-step-size": 40,
+            "loop-direction": "-40deg",
+            "loop-sweep": "70deg",
+            label: "data(label)",
+            "font-size": 9,
+            color: "#3a3834",
+            "text-rotation": "autorotate",
+            "text-background-color": "#fbfaf7",
+            "text-background-opacity": 0.9,
+            "text-background-padding": "2px",
+            "text-margin-y": -8
+          }
+        },
+        {
+          selector: "edge.low",
+          style: {
+            "line-style": "dashed",
+            "line-dash-pattern": [6, 4]
+          }
+        },
+        {
+          selector: ".filtered, .concealed",
+          style: { display: "none" }
+        },
+        {
+          selector: "node.dim",
+          style: { opacity: 0.15 }
+        },
+        {
+          selector: "node.marked",
+          style: {
+            "border-width": 3,
+            "border-color": "#b45309",
+            "border-opacity": 1
+          }
+        },
+        {
+          selector: "node.changed",
+          style: {
+            "border-width": 4,
+            "border-color": "#c2410c",
+            "border-opacity": 1
+          }
+        }
+      ]
+    });
+    cy.on("tap", "node", function (evt) {
+      focusNode(evt.target.id());
+    });
+    cy.on("tap", "edge", function (evt) {
+      showEdge(evt.target);
+    });
+    window.addEventListener("resize", fitSoon);
+    document.getElementById("search").addEventListener("submit", function (evt) {
+      evt.preventDefault();
+      runSearch();
+    });
+    document.getElementById("kinds").addEventListener("change", function () {
+      markPreset();
+      applyEdgeFilter();
+    });
+    document.querySelectorAll("[data-preset]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        applyPreset(btn.dataset.preset);
+      });
+    });
+    document.getElementById("expand-node").addEventListener("click", function () {
+      if (selectedId) loadNeighbors(selectedId);
+    });
+    document.getElementById("blast-node").addEventListener("click", function () {
+      if (selectedId) loadBlast(selectedId);
+    });
+    document.getElementById("mark-node").addEventListener("click", toggleMark);
+    document.getElementById("hide-node").addEventListener("click", hideSelected);
+    document.getElementById("open-node").addEventListener("click", function () {
+      var node = selectedId ? catalog.get(selectedId) : null;
+      if (!node) return;
+      openFile(node.path, node.line);
+    });
+    document.getElementById("module-node").addEventListener("click", showItsModule);
+    document.getElementById("show-callers").addEventListener("click", loadCallers);
+    document.getElementById("keep-marked").addEventListener("click", keepMarked);
+    document.getElementById("show-all-nodes").addEventListener("click", showAllNodes);
+    document.getElementById("depth").addEventListener("change", onDepthChange);
+    document.getElementById("canvas-query").addEventListener("input", dimPicture);
+    document.getElementById("path-form").addEventListener("submit", function (evt) {
+      evt.preventDefault();
+      runModulePath();
+    });
+    document.getElementById("files-form").addEventListener("submit", markChangedFiles);
+    document.getElementById("kind-calls").addEventListener("click", function () {
+      loadCycles("CALLS");
+    });
+    document.getElementById("kind-imports").addEventListener("click", function () {
+      loadCycles("IMPORTS");
+    });
+    document.getElementById("route-form").addEventListener("submit", function (evt) {
+      evt.preventDefault();
+      runRoute();
+    });
+    document.getElementById("boundary-form").addEventListener("submit", function (evt) {
+      evt.preventDefault();
+      runBoundary();
+    });
+    document.querySelectorAll(".side-tab").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        selectTab(btn.dataset.tab);
+      });
+    });
+    document.getElementById("show-modules").addEventListener("click", function () {
+      showModules();
+    });
+    requestAnimationFrame(function () { cy.resize(); });
+    loadMeta();
+    loadCycles("CALLS");
+    loadHubs();
+    loadCoverage();
+  }
+
+  boot();
+})();
+  </script>
+</body>
+</html>

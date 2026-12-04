@@ -7,13 +7,46 @@ use serde::Serialize;
 use crate::graph::Node;
 use crate::memory::{
   effective_blast_radius_edge_kinds, effective_edge_kinds, effective_route_to_data_edge_kinds,
-  MemoryGraph, SubgraphEdge,
+  CycleHit, HubHit, MemoryGraph, ModuleGraph, SubgraphEdge,
 };
 use crate::store::{EdgeDirection, GraphStore, IncidentEdge};
 
 pub const DEFAULT_LIMIT: usize = 50;
 pub const BLAST_RADIUS_ADVISORY: &str =
   "Static analysis only. Dynamic SQL, ORM magic, and runtime-only paths may be missing.";
+
+/// Shown on every cycle list. An empty `cycles` array is not a runtime proof.
+pub const CYCLES_NOTE: &str =
+  "Static cycles only. An empty list does not prove the running program has no cycles.";
+
+pub const CYCLES_UNKNOWN_KIND_NOTE: &str = "cycles reads CALLS or IMPORTS";
+
+pub const CYCLES_MULTI_GRAPH_NOTE: &str = "cycles reads one graph; pass root";
+
+/// Shown on every hub list. A missing incoming edge is not proof the function is unused.
+pub const HUBS_NOTE: &str =
+  "Static CALLS only. No incoming edge is not proof the function is unused.";
+
+pub const HUBS_MULTI_GRAPH_NOTE: &str = "hubs reads one graph; pass root";
+
+pub const MODULES_NOTE: &str =
+  "Modules linked by IMPORTS. The canvas keeps the modules with the most links.";
+
+pub const MODULES_MULTI_GRAPH_NOTE: &str = "modules reads one graph; pass root";
+
+pub const MODULE_PATH_CHAIN_NOTE: &str =
+  "Shortest static IMPORTS chain. A direct import is a chain of one step.";
+
+pub const MODULE_PATH_SAME_NOTE: &str = "These names collapse to the same module.";
+
+pub const MODULE_PATH_NONE_NOTE: &str = "No static IMPORTS chain joins these modules.";
+
+pub const MODULE_PATH_MISSING_NOTE: &str = "One of the names was not found.";
+
+pub const MODULE_PATH_AMBIGUOUS_NOTE: &str =
+  "One of the names matches more than one node. Pass an id.";
+
+pub const MODULE_PATH_MULTI_GRAPH_NOTE: &str = "module path reads one graph; pass root";
 
 pub struct GraphQuery {
   store: GraphStore,
@@ -253,6 +286,66 @@ pub struct NeighborsResponse {
   pub edge_kinds: Vec<String>,
   pub nodes: Vec<NodeRef>,
   pub edges: Vec<SubgraphEdgeRef>,
+  /// Neighbors the walk saw past `limit` and did not return.
+  pub omitted_by_limit: usize,
+}
+
+/// One static strongly connected component.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Cycle {
+  pub nodes: Vec<NodeRef>,
+  pub edges: Vec<SubgraphEdgeRef>,
+  pub recursive: bool,
+}
+
+/// `CALLS` or `IMPORTS` cycles in one graph.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct CyclesResponse {
+  pub kind: String,
+  pub cycles: Vec<Cycle>,
+  pub omitted_by_limit: usize,
+  pub note: String,
+}
+
+/// One `fn` ranked by static `CALLS` degree.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Hub {
+  pub id: String,
+  pub kind: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub name: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub path: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub line: Option<u32>,
+  pub degree: usize,
+}
+
+/// Incoming and outgoing `CALLS` hubs in one graph. Lists are at most 20.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct HubsResponse {
+  pub most_called: Vec<Hub>,
+  pub calls_most: Vec<Hub>,
+  pub note: String,
+}
+
+/// IMPORTS collapsed to modules. Not every module in the repository.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ModulesResponse {
+  pub nodes: Vec<NodeRef>,
+  pub edges: Vec<SubgraphEdgeRef>,
+  pub omitted_by_limit: usize,
+  pub note: String,
+}
+
+/// Shortest collapsed IMPORTS chain between two symbols.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ModulePathResponse {
+  pub nodes: Vec<NodeRef>,
+  pub edges: Vec<SubgraphEdgeRef>,
+  /// `chain`, `same`, `none`, `missing`, or `ambiguous`.
+  pub status: String,
+  pub note: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -532,16 +625,17 @@ pub fn neighbors_with_memory(
   let resolved = resolve_symbol(store, name)?;
   let mut symbol = symbol_response(name, &resolved);
 
-  let (nodes, edges, subgraph_partial) = match resolved {
+  let (nodes, edges, subgraph_partial, omitted_by_limit) = match resolved {
     ResolveResult::Unique(id) => {
       let subgraph = memory.neighbors(&id, depth, edge_kind_filter.as_ref(), limit)?;
       (
         subgraph.nodes.into_iter().map(node_ref).collect(),
         subgraph.edges.into_iter().map(subgraph_edge_ref).collect(),
         subgraph.partial,
+        subgraph.omitted,
       )
     }
-    _ => (Vec::new(), Vec::new(), false),
+    _ => (Vec::new(), Vec::new(), false, 0),
   };
 
   let partial = symbol.partial || subgraph_partial;
@@ -553,7 +647,102 @@ pub fn neighbors_with_memory(
     edge_kinds: edge_kind_labels,
     nodes,
     edges,
+    omitted_by_limit,
   })
+}
+
+pub(crate) fn cycles_from_memory(memory: &MemoryGraph, kind: &str, limit: usize) -> CyclesResponse {
+  if kind != "CALLS" && kind != "IMPORTS" {
+    return CyclesResponse {
+      kind: kind.to_owned(),
+      cycles: Vec::new(),
+      omitted_by_limit: 0,
+      note: CYCLES_UNKNOWN_KIND_NOTE.to_owned(),
+    };
+  }
+  let found = memory.cycles(kind, limit);
+  CyclesResponse {
+    kind: kind.to_owned(),
+    cycles: found.cycles.into_iter().map(cycle_from_hit).collect(),
+    omitted_by_limit: found.omitted_by_limit,
+    note: CYCLES_NOTE.to_owned(),
+  }
+}
+
+fn cycle_from_hit(hit: CycleHit) -> Cycle {
+  Cycle {
+    nodes: hit.nodes.into_iter().map(node_ref).collect(),
+    edges: hit.edges.into_iter().map(subgraph_edge_ref).collect(),
+    recursive: hit.recursive,
+  }
+}
+
+pub(crate) fn hubs_from_memory(memory: &MemoryGraph) -> HubsResponse {
+  let (most_called, calls_most) = memory.hubs();
+  HubsResponse {
+    most_called: most_called.into_iter().map(hub_from_hit).collect(),
+    calls_most: calls_most.into_iter().map(hub_from_hit).collect(),
+    note: HUBS_NOTE.to_owned(),
+  }
+}
+
+pub(crate) fn module_path_from_memory(
+  store: &GraphStore,
+  memory: &MemoryGraph,
+  from: &str,
+  to: &str,
+) -> Result<ModulePathResponse> {
+  let from_resolved = resolve_symbol(store, from)?;
+  let to_resolved = resolve_symbol(store, to)?;
+  let (from_id, to_id) = match (from_resolved, to_resolved) {
+    (ResolveResult::Unique(from_id), ResolveResult::Unique(to_id)) => (from_id, to_id),
+    (ResolveResult::NotFound, _) | (_, ResolveResult::NotFound) => {
+      return Ok(module_path_status("missing", MODULE_PATH_MISSING_NOTE));
+    }
+    _ => return Ok(module_path_status("ambiguous", MODULE_PATH_AMBIGUOUS_NOTE)),
+  };
+  let found = memory.module_import_path(&from_id, &to_id);
+  let note = match found.status {
+    "chain" => MODULE_PATH_CHAIN_NOTE,
+    "same" => MODULE_PATH_SAME_NOTE,
+    _ => MODULE_PATH_NONE_NOTE,
+  };
+  Ok(ModulePathResponse {
+    nodes: found.nodes.into_iter().map(node_ref).collect(),
+    edges: found.edges.into_iter().map(subgraph_edge_ref).collect(),
+    status: found.status.to_owned(),
+    note: note.to_owned(),
+  })
+}
+
+fn module_path_status(status: &str, note: &str) -> ModulePathResponse {
+  ModulePathResponse {
+    nodes: Vec::new(),
+    edges: Vec::new(),
+    status: status.to_owned(),
+    note: note.to_owned(),
+  }
+}
+
+pub(crate) fn modules_from_memory(memory: &MemoryGraph, limit: usize) -> ModulesResponse {
+  let found: ModuleGraph = memory.module_imports(limit);
+  ModulesResponse {
+    nodes: found.nodes.into_iter().map(node_ref).collect(),
+    edges: found.edges.into_iter().map(subgraph_edge_ref).collect(),
+    omitted_by_limit: found.omitted_by_limit,
+    note: MODULES_NOTE.to_owned(),
+  }
+}
+
+fn hub_from_hit(hit: HubHit) -> Hub {
+  Hub {
+    id: hit.node.id,
+    kind: hit.node.kind,
+    name: hit.node.name,
+    path: hit.node.path,
+    line: hit.node.line,
+    degree: hit.degree,
+  }
 }
 
 pub fn blast_radius_with_memory(
@@ -892,6 +1081,7 @@ mod tests {
   use super::*;
   use crate::extractor::ExtractResult;
   use crate::graph::{Edge, Node};
+  use crate::memory::MemoryGraph;
   use std::fs;
   use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -1252,6 +1442,23 @@ mod tests {
       .edges
       .iter()
       .all(|e| { e.provenance.as_ref().map(|p| p.extractor.as_str()) == Some("test") }));
+    assert_eq!(result.omitted_by_limit, 0);
+    let json = serde_json::to_value(&result).unwrap();
+    assert_eq!(json["omitted_by_limit"], 0);
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn neighbors_omitted_by_limit_counts_dropped_nodes() {
+    let (path, query) = setup_query();
+
+    let result = query.neighbors("a", 1, None, 1).unwrap();
+    assert_eq!(result.nodes.len(), 1);
+    assert_eq!(result.omitted_by_limit, 1);
+    assert!(result.symbol.partial);
+    let json = serde_json::to_value(&result).unwrap();
+    assert_eq!(json["omitted_by_limit"], 1);
 
     let _ = fs::remove_file(path);
   }
@@ -1739,5 +1946,403 @@ mod tests {
     }));
 
     let _ = fs::remove_file(path);
+  }
+
+  fn bare_node(id: &str, kind: &str) -> Node {
+    Node {
+      id: id.to_owned(),
+      kind: kind.to_owned(),
+      name: None,
+      path: None,
+      line: None,
+    }
+  }
+
+  fn calls_edge(src: &str, dst: &str) -> Edge {
+    Edge::new(src, dst, "CALLS", 0.9)
+  }
+
+  #[test]
+  fn calls_cycles_keep_loop_and_recursion() {
+    let mut recursion = Edge::new("fn:d", "fn:d", "CALLS", 1.0);
+    recursion.source_extractor = Some("rust".to_owned());
+    recursion.source_path = Some("src/lib.rs".to_owned());
+    recursion.source_line = Some(12);
+    let graph = MemoryGraph::from_parts(
+      vec![
+        bare_node("fn:a", "fn"),
+        bare_node("fn:b", "fn"),
+        bare_node("fn:c", "fn"),
+        bare_node("fn:d", "fn"),
+        bare_node("fn:e", "fn"),
+        bare_node("fn:f", "fn"),
+        bare_node("component:x", "component"),
+        bare_node("component:y", "component"),
+      ],
+      vec![
+        calls_edge("fn:a", "fn:b"),
+        calls_edge("fn:b", "fn:c"),
+        calls_edge("fn:c", "fn:a"),
+        recursion,
+        calls_edge("fn:e", "fn:f"),
+        calls_edge("component:x", "component:y"),
+        calls_edge("component:y", "component:x"),
+      ],
+    );
+
+    let result = cycles_from_memory(&graph, "CALLS", 10);
+    assert_eq!(result.kind, "CALLS");
+    assert_eq!(result.note, CYCLES_NOTE);
+    assert_eq!(result.omitted_by_limit, 0);
+    assert_eq!(result.cycles.len(), 2);
+
+    let abc = &result.cycles[0];
+    assert!(!abc.recursive);
+    let abc_ids: Vec<_> = abc.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert_eq!(abc_ids, vec!["fn:a", "fn:b", "fn:c"]);
+    assert_eq!(abc.edges.len(), 3);
+    assert!(abc
+      .edges
+      .iter()
+      .any(|edge| edge.src == "fn:a" && edge.dst == "fn:b"));
+    assert!(abc
+      .edges
+      .iter()
+      .any(|edge| edge.src == "fn:b" && edge.dst == "fn:c"));
+    assert!(abc
+      .edges
+      .iter()
+      .any(|edge| edge.src == "fn:c" && edge.dst == "fn:a"));
+
+    let recursive = &result.cycles[1];
+    assert!(recursive.recursive);
+    assert_eq!(recursive.nodes.len(), 1);
+    assert_eq!(recursive.nodes[0].id, "fn:d");
+    assert_eq!(recursive.edges.len(), 1);
+    assert_eq!(recursive.edges[0].src, "fn:d");
+    assert_eq!(recursive.edges[0].dst, "fn:d");
+    assert_eq!(recursive.edges[0].kind, "CALLS");
+    assert_eq!(recursive.edges[0].confidence, 1.0);
+    let provenance = recursive.edges[0].provenance.as_ref().unwrap();
+    assert_eq!(provenance.extractor, "rust");
+    assert_eq!(provenance.file.as_deref(), Some("src/lib.rs"));
+    assert_eq!(provenance.line, Some(12));
+
+    let present: Vec<_> = result
+      .cycles
+      .iter()
+      .flat_map(|cycle| cycle.nodes.iter().map(|node| node.id.as_str()))
+      .collect();
+    assert!(!present.contains(&"fn:e"));
+    assert!(!present.contains(&"fn:f"));
+    assert!(!present.contains(&"component:x"));
+    assert!(!present.contains(&"component:y"));
+  }
+
+  #[test]
+  fn imports_cycles_collapse_to_modules() {
+    let graph = MemoryGraph::from_parts(
+      vec![
+        Node {
+          id: "mod:a".to_owned(),
+          kind: "mod".to_owned(),
+          name: Some("a".to_owned()),
+          path: Some("src/a.rs".to_owned()),
+          line: Some(1),
+        },
+        Node {
+          id: "mod:b".to_owned(),
+          kind: "mod".to_owned(),
+          name: Some("b".to_owned()),
+          path: Some("src/b.rs".to_owned()),
+          line: Some(2),
+        },
+        bare_node("fn:a::handler", "fn"),
+      ],
+      vec![
+        Edge::new("mod:a", "mod:b", "IMPORTS", 0.9),
+        Edge::new("mod:b", "mod:a", "IMPORTS", 0.8),
+        Edge::new("mod:a", "fn:a::handler", "IMPORTS", 0.7),
+      ],
+    );
+
+    let result = cycles_from_memory(&graph, "IMPORTS", 10);
+    assert_eq!(result.kind, "IMPORTS");
+    assert_eq!(result.note, CYCLES_NOTE);
+    assert_eq!(result.omitted_by_limit, 0);
+    assert_eq!(result.cycles.len(), 1);
+    let cycle = &result.cycles[0];
+    assert!(!cycle.recursive);
+    assert_eq!(cycle.nodes.len(), 2);
+    assert_eq!(cycle.nodes[0].id, "mod:a");
+    assert_eq!(cycle.nodes[0].kind, "mod");
+    assert_eq!(cycle.nodes[0].name.as_deref(), Some("a"));
+    assert_eq!(cycle.nodes[0].path.as_deref(), Some("src/a.rs"));
+    assert_eq!(cycle.nodes[0].line, Some(1));
+    assert_eq!(cycle.nodes[1].id, "mod:b");
+    assert_eq!(cycle.edges.len(), 2);
+    assert!(cycle.edges.iter().all(|edge| edge.provenance.is_none()));
+    assert!(cycle.edges.iter().all(|edge| edge.src != edge.dst));
+    assert!(cycle
+      .edges
+      .iter()
+      .any(|edge| edge.src == "mod:a" && edge.dst == "mod:b" && edge.confidence == 0.9));
+    assert!(cycle
+      .edges
+      .iter()
+      .any(|edge| edge.src == "mod:b" && edge.dst == "mod:a" && edge.confidence == 0.8));
+    assert!(cycle.nodes.iter().all(|node| node.id != "fn:a::handler"));
+  }
+
+  #[test]
+  fn calls_cycles_limit_omits_components() {
+    let graph = MemoryGraph::from_parts(
+      vec![
+        bare_node("fn:m::a", "fn"),
+        bare_node("fn:m::b", "fn"),
+        bare_node("fn:m::c", "fn"),
+        bare_node("fn:m::d", "fn"),
+      ],
+      vec![
+        calls_edge("fn:m::a", "fn:m::b"),
+        calls_edge("fn:m::b", "fn:m::a"),
+        calls_edge("fn:m::c", "fn:m::d"),
+        calls_edge("fn:m::d", "fn:m::c"),
+      ],
+    );
+
+    let result = cycles_from_memory(&graph, "CALLS", 1);
+    assert_eq!(result.omitted_by_limit, 1);
+    assert_eq!(result.cycles.len(), 1);
+    let ids: Vec<_> = result.cycles[0]
+      .nodes
+      .iter()
+      .map(|node| node.id.as_str())
+      .collect();
+    assert_eq!(ids, vec!["fn:m::a", "fn:m::b"]);
+    assert!(!result.cycles[0].recursive);
+  }
+
+  #[test]
+  fn imports_cycles_collapse_unstored_modules() {
+    let graph = MemoryGraph::from_parts(
+      vec![
+        bare_node("fn:server::routes::create_user", "fn"),
+        bare_node("fn:server::routes::other", "fn"),
+        bare_node("fn:server::db::load", "fn"),
+        bare_node("fn:web/src/api/users.ts#createUser", "fn"),
+        bare_node("fn:web/src/api/db.ts#load", "fn"),
+      ],
+      vec![
+        Edge::new(
+          "fn:server::routes::create_user",
+          "fn:server::db::load",
+          "IMPORTS",
+          0.9,
+        ),
+        Edge::new(
+          "fn:server::routes::create_user",
+          "fn:server::db::load",
+          "IMPORTS",
+          0.25,
+        ),
+        Edge::new(
+          "fn:server::db::load",
+          "fn:server::routes::create_user",
+          "IMPORTS",
+          0.5,
+        ),
+        Edge::new(
+          "fn:server::routes::create_user",
+          "fn:server::routes::other",
+          "IMPORTS",
+          0.4,
+        ),
+        Edge::new(
+          "fn:web/src/api/users.ts#createUser",
+          "fn:web/src/api/db.ts#load",
+          "IMPORTS",
+          0.8,
+        ),
+        Edge::new(
+          "fn:web/src/api/db.ts#load",
+          "fn:web/src/api/users.ts#createUser",
+          "IMPORTS",
+          0.8,
+        ),
+      ],
+    );
+
+    let result = cycles_from_memory(&graph, "IMPORTS", 10);
+    assert_eq!(result.cycles.len(), 2);
+    assert!(result.cycles.iter().all(|cycle| !cycle.recursive));
+
+    let server = result
+      .cycles
+      .iter()
+      .find(|cycle| cycle.nodes.iter().any(|node| node.id == "mod:server::db"))
+      .unwrap();
+    let server_ids: Vec<_> = server.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert_eq!(server_ids, vec!["mod:server::db", "mod:server::routes"]);
+    assert!(server.nodes.iter().all(|node| {
+      node.kind == "mod" && node.name.is_none() && node.path.is_none() && node.line.is_none()
+    }));
+    assert!(server.edges.iter().all(|edge| edge.provenance.is_none()));
+    assert!(server.edges.iter().any(|edge| {
+      edge.src == "mod:server::routes" && edge.dst == "mod:server::db" && edge.confidence == 0.25
+    }));
+    assert_eq!(
+      server
+        .edges
+        .iter()
+        .filter(|edge| edge.src == "mod:server::routes" && edge.dst == "mod:server::db")
+        .count(),
+      1
+    );
+
+    let web = result
+      .cycles
+      .iter()
+      .find(|cycle| {
+        cycle
+          .nodes
+          .iter()
+          .any(|node| node.id == "mod:web/src/api/users")
+      })
+      .unwrap();
+    let web_ids: Vec<_> = web.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert_eq!(web_ids, vec!["mod:web/src/api/db", "mod:web/src/api/users"]);
+  }
+
+  #[test]
+  fn cycles_unknown_kind_is_empty() {
+    let graph = MemoryGraph::from_parts(
+      vec![bare_node("fn:a", "fn"), bare_node("fn:b", "fn")],
+      vec![calls_edge("fn:a", "fn:b"), calls_edge("fn:b", "fn:a")],
+    );
+
+    let result = cycles_from_memory(&graph, "calls", 10);
+    assert!(result.cycles.is_empty());
+    assert_eq!(result.omitted_by_limit, 0);
+    assert_eq!(result.kind, "calls");
+    assert_eq!(result.note, CYCLES_UNKNOWN_KIND_NOTE);
+  }
+
+  #[test]
+  fn modules_keeps_the_import_links_with_the_most_degree() {
+    let graph = MemoryGraph::from_parts(
+      vec![
+        bare_node("mod:a", "mod"),
+        bare_node("mod:b", "mod"),
+        bare_node("mod:c", "mod"),
+        bare_node("mod:d", "mod"),
+        bare_node("mod:e", "mod"),
+        bare_node("fn:web/src/a.ts#foo", "fn"),
+        bare_node("fn:web/src/b.ts#bar", "fn"),
+      ],
+      vec![
+        Edge::new("mod:a", "mod:b", "IMPORTS", 0.9),
+        Edge::new("mod:a", "mod:c", "IMPORTS", 0.9),
+        Edge::new("mod:b", "mod:c", "IMPORTS", 0.9),
+        Edge::new("mod:d", "mod:e", "IMPORTS", 0.9),
+        Edge::new("fn:web/src/a.ts#foo", "fn:web/src/b.ts#bar", "IMPORTS", 0.9),
+      ],
+    );
+    let result = modules_from_memory(&graph, 3);
+    let ids: Vec<_> = result.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert_eq!(ids, vec!["mod:a", "mod:b", "mod:c"]);
+    assert!(result
+      .edges
+      .iter()
+      .any(|edge| edge.src == "mod:a" && edge.dst == "mod:b" && edge.kind == "IMPORTS"));
+    assert!(!result.edges.iter().any(|edge| edge.src == "mod:d"));
+    assert_eq!(result.omitted_by_limit, 4);
+    assert_eq!(result.note, MODULES_NOTE);
+  }
+
+  #[test]
+  fn module_path_is_the_shortest_import_chain() {
+    let mut via = Edge::new("mod:a", "mod:b", "IMPORTS", 0.9);
+    via.source_path = Some("src/a.rs".to_owned());
+    via.source_line = Some(4);
+    let graph = MemoryGraph::from_parts(
+      vec![
+        bare_node("mod:a", "mod"),
+        bare_node("mod:b", "mod"),
+        bare_node("mod:c", "mod"),
+        bare_node("mod:e", "mod"),
+      ],
+      vec![
+        via,
+        Edge::new("mod:b", "mod:c", "IMPORTS", 0.9),
+        Edge::new("mod:a", "mod:c", "IMPORTS", 0.8),
+      ],
+    );
+    let direct = graph.module_import_path("mod:a", "mod:c");
+    assert_eq!(direct.status, "chain");
+    assert_eq!(direct.edges.len(), 1);
+    assert_eq!(direct.edges[0].dst, "mod:c");
+    let same = graph.module_import_path("mod:a", "mod:a");
+    assert_eq!(same.status, "same");
+    assert!(same.edges.is_empty());
+    let missing = graph.module_import_path("mod:a", "mod:e");
+    assert_eq!(missing.status, "none");
+    assert!(missing.edges.is_empty());
+    let stepped = graph.module_import_path("mod:b", "mod:c");
+    assert_eq!(stepped.status, "chain");
+    assert_eq!(stepped.edges[0].src, "mod:b");
+    let with_file = graph.module_import_path("mod:a", "mod:b");
+    assert_eq!(with_file.edges[0].source_path.as_deref(), Some("src/a.rs"));
+    assert_eq!(with_file.edges[0].source_line, Some(4));
+  }
+
+  #[test]
+  fn hubs_ranks_most_called_by_incoming_calls() {
+    let mut called = bare_node("fn:a", "fn");
+    called.name = Some("a".to_owned());
+    called.path = Some("src/a.rs".to_owned());
+    called.line = Some(4);
+    let graph = MemoryGraph::from_parts(
+      vec![
+        called,
+        bare_node("fn:b", "fn"),
+        bare_node("fn:c", "fn"),
+        bare_node("fn:d", "fn"),
+        bare_node("fn:e", "fn"),
+        bare_node("fn:idle", "fn"),
+        bare_node("component:ui", "component"),
+      ],
+      vec![
+        calls_edge("fn:c", "fn:a"),
+        calls_edge("fn:d", "fn:a"),
+        calls_edge("fn:e", "fn:a"),
+        calls_edge("fn:c", "fn:b"),
+        calls_edge("component:ui", "fn:a"),
+        calls_edge("fn:a", "component:ui"),
+      ],
+    );
+
+    let result = hubs_from_memory(&graph);
+    assert_eq!(result.note, HUBS_NOTE);
+    assert_eq!(result.most_called.len(), 2);
+    assert_eq!(result.most_called[0].id, "fn:a");
+    assert_eq!(result.most_called[0].kind, "fn");
+    assert_eq!(result.most_called[0].name.as_deref(), Some("a"));
+    assert_eq!(result.most_called[0].path.as_deref(), Some("src/a.rs"));
+    assert_eq!(result.most_called[0].line, Some(4));
+    assert_eq!(result.most_called[0].degree, 3);
+    assert_eq!(result.most_called[1].id, "fn:b");
+    assert_eq!(result.most_called[1].degree, 1);
+    assert!(result
+      .most_called
+      .iter()
+      .all(|hub| hub.id != "fn:idle" && hub.id != "fn:c" && hub.degree > 0));
+
+    let calls: Vec<_> = result
+      .calls_most
+      .iter()
+      .map(|hub| (hub.id.as_str(), hub.degree))
+      .collect();
+    assert_eq!(calls, vec![("fn:c", 2), ("fn:d", 1), ("fn:e", 1)]);
   }
 }

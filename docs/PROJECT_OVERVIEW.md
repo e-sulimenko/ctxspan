@@ -246,6 +246,7 @@ ctxspan не заменяет Cursor, а работает в связке:
 | `ctxspan boundaries NAME` | IMPORTS через границу pkg/crate/mod |
 | `ctxspan span --text TEXT` | Пакет по якорям из текста. Пустой stdout, если якорей нет |
 | `ctxspan watch [PATH]` | Инкрементальный index при изменении файлов |
+| `ctxspan visualize [PATH]` | Страница графа на `127.0.0.1`; `--no-open` не открывает браузер |
 | `ctxspan setup` | Бинарник в PATH, плагин OpenCode и MCP |
 | `ctxspan serve` | MCP-сервер, stdio |
 | `ctxspan check FILE.json` | Сравнить граф с эталоном (для CI) |

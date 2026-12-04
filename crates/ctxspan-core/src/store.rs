@@ -637,7 +637,7 @@ impl GraphStore {
   /// Nodes that exist but lack the expected usage edge (CONTAINS/DEFINES do not count).
   pub fn coverage_holes(&self) -> Result<Vec<(Node, String)>> {
     let mut stmt = self.conn.prepare(
-      "SELECT n.id, n.kind, n.name, n.path,
+      "SELECT n.id, n.kind, n.name, n.path, n.line,
               CASE
                 WHEN n.kind = 'route' THEN 'HANDLES'
                 WHEN n.kind IN ('table', 'ch_table', 'collection') THEN 'READS|WRITES'
@@ -665,7 +665,7 @@ impl GraphStore {
     let mut rows = stmt.query([])?;
     let mut out = Vec::new();
     while let Some(row) = rows.next()? {
-      let missing: String = row.get(4)?;
+      let missing: String = row.get(5)?;
       out.push((row_to_node(row)?, missing));
     }
     Ok(out)
@@ -798,6 +798,29 @@ mod tests {
       ],
       edges: vec![Edge::new("fn:demo::a", "fn:demo::b", "CALLS", 0.9)],
     }
+  }
+
+  #[test]
+  fn coverage_holes_keep_the_node_line() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let result = ExtractResult {
+      nodes: vec![Node {
+        id: "route:GET /health".to_owned(),
+        kind: "route".to_owned(),
+        name: Some("GET /health".to_owned()),
+        path: Some("src/main.rs".to_owned()),
+        line: Some(12),
+      }],
+      edges: vec![],
+    };
+    let mut store = GraphStore::open(&path).unwrap();
+    store.replace_all(&result, "express-routes").unwrap();
+    let holes = store.coverage_holes().unwrap();
+    assert_eq!(holes.len(), 1);
+    assert_eq!(holes[0].0.line, Some(12));
+    assert_eq!(holes[0].1, "HANDLES");
+    let _ = fs::remove_file(&path);
   }
 
   #[test]

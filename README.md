@@ -116,6 +116,7 @@ After `ctxspan init` and `ctxspan index` in the repo, add to Cursor MCP settings
 | `init [PATH]` | Create repo `.ctxspan/` and `~/.ctxspan/ctxspan.yaml` if missing |
 | `index [PATH]` | Scan repo and build graph (`--force` = full rebuild). Creates `.ctxspan/` when it is missing |
 | `watch [PATH]` | Incremental index when files change. Skips `.ctxspan/`, `.git`, `target`, `node_modules` |
+| `visualize [PATH]` | Open the indexed graph in a browser on `127.0.0.1` (`--no-open` skips the browser) |
 | `find NAME` | Find symbol by name |
 | `shared NAME` | Same `topic`, `route`, or `env` id across `--config` graphs. Does not merge them |
 | `boundaries NAME` | IMPORTS that cross a `pkg`, `crate`, or `mod` |

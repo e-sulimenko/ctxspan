@@ -74,6 +74,15 @@ pub enum Command {
     #[arg(default_value = ".")]
     path: PathBuf,
   },
+  /// Open the indexed graph in a browser. Ctrl-C stops.
+  Visualize {
+    /// Repository root
+    #[arg(default_value = ".")]
+    path: PathBuf,
+    /// Do not open a browser
+    #[arg(long)]
+    no_open: bool,
+  },
   /// Find a symbol by name
   Find { name: String },
   /// Same topic, route, or env id across loaded graphs. Does not merge databases.
@@ -223,7 +232,10 @@ pub fn run() -> Result<()> {
     Command::Setup => crate::setup::run_setup(),
     other => {
       if cli.config.is_empty() {
-        if let Command::Index { path, .. } | Command::Watch { path, .. } = other {
+        if let Command::Index { path, .. }
+        | Command::Watch { path, .. }
+        | Command::Visualize { path, .. } = other
+        {
           ensure_index_repo(path, &cwd)?;
         }
       }
@@ -237,6 +249,10 @@ pub fn run() -> Result<()> {
         Command::Watch { path } => {
           let meta = require_single_meta(&metas, "watch")?;
           run_watch(meta, path)
+        }
+        Command::Visualize { no_open, .. } => {
+          let meta = require_single_meta(&metas, "visualize")?;
+          crate::visualize::run_visualize(meta, *no_open)
         }
         Command::Check { file } => {
           let meta = require_single_meta(&metas, "check")?;

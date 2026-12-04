@@ -35,6 +35,7 @@ ctxspan-extract-fastify = { path = "../ctxspan-extract-fastify" }
 ctxspan-extract-redux = { path = "../ctxspan-extract-redux" }
 ctxspan-mcp = { path = "../ctxspan-mcp" }
 notify.workspace = true
+tiny_http.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

@@ -14,9 +14,12 @@ use crate::memory::{
 };
 use crate::query::{
   node_ref, BlastRadiusResponse, BoundariesResponse, CalleesResponse, CallersResponse,
-  CoverageHole, CoverageResponse, CoverageSummary, EnvUsageResponse, FindResponse, GraphStats,
-  NeighborsResponse, NodeRef, ReferencesResponse, ResolveResult, RouteToDataResponse, SharedName,
-  SharedResponse, SharedSite, StatsResponse, SymbolResponse, BLAST_RADIUS_ADVISORY,
+  CoverageHole, CoverageResponse, CoverageSummary, CyclesResponse, EnvUsageResponse, FindResponse,
+  GraphStats, HubsResponse, ModulePathResponse, ModulesResponse, NeighborsResponse, NodeRef,
+  ReferencesResponse, ResolveResult, RouteToDataResponse, SharedName, SharedResponse, SharedSite,
+  StatsResponse, SymbolResponse, BLAST_RADIUS_ADVISORY, CYCLES_MULTI_GRAPH_NOTE, CYCLES_NOTE,
+  CYCLES_UNKNOWN_KIND_NOTE, HUBS_MULTI_GRAPH_NOTE, HUBS_NOTE, MODULES_MULTI_GRAPH_NOTE,
+  MODULES_NOTE, MODULE_PATH_CHAIN_NOTE, MODULE_PATH_MULTI_GRAPH_NOTE,
 };
 use crate::session::GraphSession;
 use crate::store::GraphStore;
@@ -645,6 +648,7 @@ impl MultiGraph {
           edge_kinds: edge_kind_labels,
           nodes: Vec::new(),
           edges: Vec::new(),
+          omitted_by_limit: 0,
         })
       }
       MultiResolve::NotFound => {
@@ -655,9 +659,96 @@ impl MultiGraph {
           edge_kinds: edge_kind_labels,
           nodes: Vec::new(),
           edges: Vec::new(),
+          omitted_by_limit: 0,
         })
       }
     }
+  }
+
+  pub fn cycles(&mut self, kind: &str, limit: usize, root: Option<&str>) -> Result<CyclesResponse> {
+    self.refresh_if_stale()?;
+    let selected: Vec<_> = self.filtered(root).collect();
+    if selected.len() != 1 {
+      let note = if selected.len() > 1 {
+        CYCLES_MULTI_GRAPH_NOTE
+      } else if kind == "CALLS" || kind == "IMPORTS" {
+        CYCLES_NOTE
+      } else {
+        CYCLES_UNKNOWN_KIND_NOTE
+      };
+      return Ok(CyclesResponse {
+        kind: kind.to_owned(),
+        cycles: Vec::new(),
+        omitted_by_limit: 0,
+        note: note.to_owned(),
+      });
+    }
+    selected[0].1.cycles(kind, limit)
+  }
+
+  pub fn hubs(&mut self, root: Option<&str>) -> Result<HubsResponse> {
+    self.refresh_if_stale()?;
+    let selected: Vec<_> = self.filtered(root).collect();
+    if selected.len() != 1 {
+      let note = if selected.len() > 1 {
+        HUBS_MULTI_GRAPH_NOTE
+      } else {
+        HUBS_NOTE
+      };
+      return Ok(HubsResponse {
+        most_called: Vec::new(),
+        calls_most: Vec::new(),
+        note: note.to_owned(),
+      });
+    }
+    selected[0].1.hubs()
+  }
+
+  pub fn modules(&mut self, limit: usize, root: Option<&str>) -> Result<ModulesResponse> {
+    self.refresh_if_stale()?;
+    let selected: Vec<_> = self.filtered(root).collect();
+    if selected.len() != 1 {
+      let note = if selected.len() > 1 {
+        MODULES_MULTI_GRAPH_NOTE
+      } else {
+        MODULES_NOTE
+      };
+      return Ok(ModulesResponse {
+        nodes: Vec::new(),
+        edges: Vec::new(),
+        omitted_by_limit: 0,
+        note: note.to_owned(),
+      });
+    }
+    selected[0].1.modules(limit)
+  }
+
+  pub fn module_path(
+    &mut self,
+    from: &str,
+    to: &str,
+    root: Option<&str>,
+  ) -> Result<ModulePathResponse> {
+    self.refresh_if_stale()?;
+    let selected: Vec<_> = self.filtered(root).collect();
+    if selected.len() != 1 {
+      let note = if selected.len() > 1 {
+        MODULE_PATH_MULTI_GRAPH_NOTE
+      } else {
+        MODULE_PATH_CHAIN_NOTE
+      };
+      return Ok(ModulePathResponse {
+        nodes: Vec::new(),
+        edges: Vec::new(),
+        status: "missing".to_owned(),
+        note: note.to_owned(),
+      });
+    }
+    selected[0].1.module_path(from, to)
+  }
+
+  pub fn repo_root(&self) -> Option<&std::path::Path> {
+    self.graphs.first().map(|(meta, _)| meta.root.as_path())
   }
 
   pub fn blast_radius(
@@ -1160,6 +1251,63 @@ mod tests {
     assert!(stats_json.get("graphs").is_none());
 
     let _ = fs::remove_dir_all(&repo);
+  }
+
+  fn write_graph_with_edges(repo: &Path, nodes: Vec<Node>, edges: Vec<Edge>) -> PathBuf {
+    let config_path = default_config_path(repo);
+    Config::template().write(&config_path).unwrap();
+    let config = Config::load(&config_path).unwrap();
+    let db = config.graph_db_path(&config_path);
+    let mut store = GraphStore::open(&db).unwrap();
+    store
+      .replace_all(&ExtractResult { nodes, edges }, "test")
+      .unwrap();
+    config_path
+  }
+
+  #[test]
+  fn cycles_reads_one_graph() {
+    let repo_a = unique_tmp("cyc-a");
+    let repo_b = unique_tmp("cyc-b");
+    let config_a = write_graph_with_edges(
+      &repo_a,
+      vec![fn_node("fn:a", "a"), fn_node("fn:b", "b")],
+      vec![
+        Edge::new("fn:a", "fn:b", "CALLS", 0.9),
+        Edge::new("fn:b", "fn:a", "CALLS", 0.9),
+      ],
+    );
+    let config_b = write_graph(&repo_b, vec![fn_node("fn:b::only", "only")]);
+
+    let mut graphs = MultiGraph::open(&[config_a.clone(), config_b]).unwrap();
+    let many = graphs.cycles("CALLS", 10, None).unwrap();
+    assert!(many.cycles.is_empty());
+    assert_eq!(many.omitted_by_limit, 0);
+    assert_eq!(many.kind, "CALLS");
+    assert_eq!(many.note, CYCLES_MULTI_GRAPH_NOTE);
+
+    let one = graphs.cycles("CALLS", 10, Some("cyc-a")).unwrap();
+    assert_eq!(one.note, CYCLES_NOTE);
+    assert_eq!(one.cycles.len(), 1);
+    let ids: Vec<_> = one.cycles[0]
+      .nodes
+      .iter()
+      .map(|node| node.id.as_str())
+      .collect();
+    assert_eq!(ids, vec!["fn:a", "fn:b"]);
+
+    let unknown = graphs.cycles("READS", 10, Some("cyc-a")).unwrap();
+    assert!(unknown.cycles.is_empty());
+    assert_eq!(unknown.omitted_by_limit, 0);
+    assert_eq!(unknown.note, CYCLES_UNKNOWN_KIND_NOTE);
+
+    let mut single = MultiGraph::open(&[config_a]).unwrap();
+    let alone = single.cycles("CALLS", 10, None).unwrap();
+    assert_eq!(alone.cycles.len(), 1);
+    assert_eq!(alone.note, CYCLES_NOTE);
+
+    let _ = fs::remove_dir_all(&repo_a);
+    let _ = fs::remove_dir_all(&repo_b);
   }
 
   #[test]
