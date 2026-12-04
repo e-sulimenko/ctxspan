@@ -104,8 +104,12 @@ pub struct EdgeRef {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct FindResponse {
   pub query: String,
+  /// `ok`, `not_found`, or `partial`.
+  pub status: String,
   pub partial: bool,
   pub matches: Vec<NodeRef>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub next_step: Option<String>,
 }
 
 /// One graph that contains a shared topic, route, or env id.
@@ -158,11 +162,15 @@ pub struct BoundariesResponse {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct SymbolResponse {
   pub symbol: String,
+  /// `ok`, `not_found`, `ambiguous`, `no_edges`, or `unlinked`.
+  pub status: String,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub resolved_id: Option<String>,
   pub partial: bool,
   #[serde(skip_serializing_if = "Vec::is_empty")]
   pub candidates: Vec<NodeRef>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub next_step: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -422,16 +430,34 @@ impl GraphQuery {
 
   pub fn find(&self, name: &str, limit: usize) -> Result<FindResponse> {
     let total = self.store.count_matching_nodes(name)?;
-    let matches = self
+    let matches: Vec<NodeRef> = self
       .store
       .find_nodes(name, limit)?
       .into_iter()
       .map(find_node_ref)
       .collect();
+    let partial = total > limit;
+    let status = if matches.is_empty() {
+      "not_found"
+    } else if partial {
+      "partial"
+    } else {
+      "ok"
+    };
+    let next_step = match status {
+      "not_found" => Some(
+        "Try find with the exact node id or a shorter case-sensitive symbol name; check stats if the index may be stale."
+          .to_owned(),
+      ),
+      "partial" => Some("Use a more specific symbol name or exact node id.".to_owned()),
+      _ => None,
+    };
     Ok(FindResponse {
       query: name.to_owned(),
-      partial: total > limit,
+      status: status.to_owned(),
+      partial,
       matches,
+      next_step,
     })
   }
 
@@ -448,6 +474,7 @@ impl GraphQuery {
         .collect(),
       _ => Vec::new(),
     };
+    let symbol = with_edge_guidance(symbol, callers.is_empty(), "incoming CALLS");
     Ok(CallersResponse { symbol, callers })
   }
 
@@ -464,6 +491,7 @@ impl GraphQuery {
         .collect(),
       _ => Vec::new(),
     };
+    let symbol = with_edge_guidance(symbol, callees.is_empty(), "outgoing CALLS");
     Ok(CalleesResponse { symbol, callees })
   }
 
@@ -784,6 +812,12 @@ pub fn blast_radius_with_memory(
   };
   let partial = symbol.partial || subgraph_partial || unlinked.is_some();
   symbol.partial = partial;
+  if let Some(note) = &unlinked {
+    symbol.status = "unlinked".to_owned();
+    symbol.next_step = Some(format!(
+      "The symbol exists, but this path is incomplete: {note} Use references to inspect its known static edges."
+    ));
+  }
   let summary = impact_summary(nodes.len(), omitted_by_limit, unlinked.as_deref());
 
   Ok(BlastRadiusResponse {
@@ -839,6 +873,12 @@ pub fn route_to_data_with_memory(
   };
   let partial = symbol.partial || subgraph_partial || unlinked.is_some();
   symbol.partial = partial;
+  if let Some(note) = &unlinked {
+    symbol.status = "unlinked".to_owned();
+    symbol.next_step = Some(format!(
+      "The symbol exists, but this path is incomplete: {note} Use references to inspect its known static edges."
+    ));
+  }
 
   Ok(RouteToDataResponse {
     symbol,
@@ -952,23 +992,46 @@ fn symbol_response(name: &str, resolved: &ResolveResult) -> SymbolResponse {
   match resolved {
     ResolveResult::Unique(id) => SymbolResponse {
       symbol: name.to_owned(),
+      status: "ok".to_owned(),
       resolved_id: Some(id.clone()),
       partial: false,
       candidates: Vec::new(),
+      next_step: None,
     },
     ResolveResult::NotFound => SymbolResponse {
       symbol: name.to_owned(),
+      status: "not_found".to_owned(),
       resolved_id: None,
       partial: false,
       candidates: Vec::new(),
+      next_step: Some(
+        "Run find with the exact node id or a shorter case-sensitive symbol name; check stats if the index may be stale."
+          .to_owned(),
+      ),
     },
     ResolveResult::Ambiguous(nodes) => SymbolResponse {
       symbol: name.to_owned(),
+      status: "ambiguous".to_owned(),
       resolved_id: None,
       partial: true,
       candidates: nodes.iter().cloned().map(node_ref).collect(),
+      next_step: Some("Repeat the request with one candidate id.".to_owned()),
     },
   }
+}
+
+fn with_edge_guidance(
+  mut symbol: SymbolResponse,
+  empty: bool,
+  edge_description: &str,
+) -> SymbolResponse {
+  if empty && symbol.status == "ok" {
+    symbol.status = "no_edges".to_owned();
+    symbol.next_step = Some(format!(
+      "The symbol exists, but no {edge_description} were extracted. Use references to inspect other known static edges; an empty result is not proof that source-level calls do not exist."
+    ));
+  }
+  symbol
 }
 
 pub(crate) fn node_ref(node: Node) -> NodeRef {
@@ -1315,7 +1378,13 @@ mod tests {
 
     let result = query.find("helper", DEFAULT_LIMIT).unwrap();
     assert_eq!(result.matches.len(), 2);
+    assert_eq!(result.status, "ok");
     assert!(!result.partial);
+
+    let missing = query.find("missing", DEFAULT_LIMIT).unwrap();
+    assert_eq!(missing.status, "not_found");
+    assert!(missing.matches.is_empty());
+    assert!(missing.next_step.is_some());
 
     let _ = fs::remove_file(path);
   }
@@ -1346,6 +1415,10 @@ mod tests {
       serde_json::json!(0.9f32)
     );
 
+    let leaf = query.callees("b", DEFAULT_LIMIT).unwrap();
+    assert_eq!(leaf.symbol.status, "no_edges");
+    assert!(leaf.symbol.next_step.is_some());
+
     let _ = fs::remove_file(path);
   }
 
@@ -1355,6 +1428,8 @@ mod tests {
 
     let callers = query.callers("helper", DEFAULT_LIMIT).unwrap();
     assert!(callers.symbol.partial);
+    assert_eq!(callers.symbol.status, "ambiguous");
+    assert!(callers.symbol.next_step.is_some());
     assert_eq!(callers.symbol.candidates.len(), 2);
     assert!(callers.callers.is_empty());
 

@@ -274,10 +274,27 @@ impl MultiGraph {
         matches.push(m);
       }
     }
+    let status = if matches.is_empty() {
+      "not_found"
+    } else if partial {
+      "partial"
+    } else {
+      "ok"
+    };
+    let next_step = match status {
+      "not_found" => Some(
+        "Try find with the exact node id or a shorter case-sensitive symbol name; check stats if the index may be stale."
+          .to_owned(),
+      ),
+      "partial" => Some("Use a more specific symbol name, exact node id, or root filter.".to_owned()),
+      _ => None,
+    };
     Ok(FindResponse {
       query: name.to_owned(),
+      status: status.to_owned(),
       partial,
       matches,
+      next_step,
     })
   }
 
@@ -904,18 +921,25 @@ fn attach_root_symbol(symbol: &mut SymbolResponse, root: Option<&str>) {
 fn not_found_symbol(name: &str) -> SymbolResponse {
   SymbolResponse {
     symbol: name.to_owned(),
+    status: "not_found".to_owned(),
     resolved_id: None,
     partial: false,
     candidates: Vec::new(),
+    next_step: Some(
+      "Run find with the exact node id or a shorter case-sensitive symbol name; check stats if the index may be stale."
+        .to_owned(),
+    ),
   }
 }
 
 fn ambiguous_symbol(name: &str, candidates: Vec<NodeRef>) -> SymbolResponse {
   SymbolResponse {
     symbol: name.to_owned(),
+    status: "ambiguous".to_owned(),
     resolved_id: None,
     partial: true,
     candidates,
+    next_step: Some("Repeat the request with one candidate id or add a root filter.".to_owned()),
   }
 }
 
@@ -964,9 +988,11 @@ fn boundaries_of_node(
     return Ok(BoundariesResponse {
       symbol: SymbolResponse {
         symbol: name.to_owned(),
+        status: "ok".to_owned(),
         resolved_id: Some(id.clone()),
         partial: false,
         candidates: Vec::new(),
+        next_step: Some("Use boundaries with a pkg, crate, or mod node.".to_owned()),
       },
       origin: Some(id),
       imported_by: Vec::new(),
@@ -1009,9 +1035,11 @@ fn finish_boundary(
   Ok(BoundariesResponse {
     symbol: SymbolResponse {
       symbol: query.to_owned(),
+      status: "ok".to_owned(),
       resolved_id: Some(origin.to_owned()),
       partial: truncated,
       candidates: Vec::new(),
+      next_step: truncated.then(|| "Use a narrower boundary or root filter.".to_owned()),
     },
     origin: Some(origin.to_owned()),
     imported_by,

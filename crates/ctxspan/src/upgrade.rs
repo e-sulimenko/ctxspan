@@ -55,6 +55,131 @@ fn non_empty_env(key: &str) -> Option<String> {
   env::var(key).ok().filter(|value| !value.is_empty())
 }
 
+/// curl, then the same request again when a proxy answers 407.
+///
+/// A corporate proxy often answers 407 while the release page still opens in
+/// a browser. The second try skips the proxy. In WSL a third try uses Windows
+/// `curl.exe`, which can answer that proxy with the Windows login.
+fn curl_run(args: &[&str]) -> Result<std::process::Output> {
+  let owned: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
+  let first = Command::new("curl")
+    .args(&owned)
+    .output()
+    .context("run curl")?;
+  if first.status.success() || !is_proxy_auth(&String::from_utf8_lossy(&first.stderr)) {
+    return Ok(first);
+  }
+  let mut direct = vec!["--noproxy".to_string(), "*".to_string()];
+  direct.extend(owned.iter().cloned());
+  let second = Command::new("curl")
+    .args(&direct)
+    .output()
+    .context("run curl without the proxy")?;
+  if second.status.success() {
+    return Ok(second);
+  }
+  if let Some(program) = windows_curl() {
+    let mut authed = vec![
+      "--proxy-anyauth".to_string(),
+      "--proxy-user".to_string(),
+      ":".to_string(),
+    ];
+    authed.extend(owned);
+    if let Ok(third) = Command::new(program).args(&authed).output() {
+      if third.status.success() {
+        return Ok(third);
+      }
+    }
+  }
+  Ok(first)
+}
+
+fn windows_curl() -> Option<&'static str> {
+  if cfg!(windows) || in_wsl() {
+    Some(if cfg!(windows) { "curl" } else { "curl.exe" })
+  } else {
+    None
+  }
+}
+
+fn in_wsl() -> bool {
+  #[cfg(any(target_os = "macos", target_os = "windows"))]
+  {
+    false
+  }
+  #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+  {
+    if env::var_os("WSL_DISTRO_NAME").is_some() || env::var_os("WSL_INTEROP").is_some() {
+      return true;
+    }
+    fs::read_to_string("/proc/sys/kernel/osrelease")
+      .map(|text| {
+        let text = text.to_ascii_lowercase();
+        text.contains("microsoft") || text.contains("wsl")
+      })
+      .unwrap_or(false)
+  }
+}
+
+fn is_proxy_auth(stderr: &str) -> bool {
+  stderr.contains("error: 407")
+}
+
+fn fetch_error(stderr: &str) -> String {
+  if is_proxy_auth(stderr) {
+    proxy_blocked("could not read the latest release")
+  } else if stderr.contains("404") {
+    format!("no published release at {RELEASES}")
+  } else {
+    format!(
+      "could not read the latest release ({REPO}): {}",
+      stderr.trim()
+    )
+  }
+}
+
+fn transfer_error(stderr: &str) -> String {
+  if is_proxy_auth(stderr) {
+    proxy_blocked("download failed")
+  } else {
+    format!("download failed: {}. See {RELEASES}", stderr.trim())
+  }
+}
+
+fn proxy_blocked(what: &str) -> String {
+  format!(
+    "{what}: a proxy asked for authentication (HTTP 407) before GitHub answered.{hint} The release list is {RELEASES}. Run the command again with HTTPS_PROXY and HTTP_PROXY unset when GitHub is reachable directly, or download the file in a browser.",
+    hint = proxy_hint()
+  )
+}
+
+fn proxy_hint() -> String {
+  for key in [
+    "HTTPS_PROXY",
+    "https_proxy",
+    "HTTP_PROXY",
+    "http_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+  ] {
+    if let Some(value) = non_empty_env(key) {
+      return format!(" {key} points at {}.", proxy_host(&value));
+    }
+  }
+  String::new()
+}
+
+fn proxy_host(url: &str) -> String {
+  let rest = url.split("://").nth(1).unwrap_or(url);
+  let host = rest.split('@').next_back().unwrap_or(rest);
+  let host = host.split('/').next().unwrap_or(host);
+  if host.is_empty() {
+    "a proxy".to_string()
+  } else {
+    host.to_string()
+  }
+}
+
 /// Release file names for this OS, first match wins.
 pub(crate) fn asset_names(os: &str, arch: &str) -> Result<Vec<&'static str>> {
   let names = match (os, arch) {
@@ -102,23 +227,18 @@ fn trusted_download_url(url: &str) -> bool {
 }
 
 fn fetch_latest() -> Result<Release> {
-  let output = Command::new("curl")
-    .args([
-      "-fsSL",
-      "-A",
-      "ctxspan",
-      "-H",
-      "Accept: application/vnd.github+json",
-      LATEST,
-    ])
-    .output()
-    .context("run curl to read the latest GitHub release")?;
+  let output = curl_run(&[
+    "-fsSL",
+    "--connect-timeout",
+    "20",
+    "-A",
+    "ctxspan",
+    "-H",
+    "Accept: application/vnd.github+json",
+    LATEST,
+  ])?;
   if !output.status.success() {
-    let err = String::from_utf8_lossy(&output.stderr);
-    if err.contains("404") {
-      bail!("no published release at {RELEASES}");
-    }
-    bail!("could not read the latest release ({REPO}): {err}");
+    bail!("{}", fetch_error(&String::from_utf8_lossy(&output.stderr)));
   }
   serde_json::from_slice(&output.stdout).context("parse the GitHub release")
 }
@@ -127,15 +247,24 @@ fn download(url: &str, dest: &Path) -> Result<()> {
   if !trusted_download_url(url) {
     bail!("refusing to download {url}");
   }
-  let status = Command::new("curl")
-    .args(["-fsSL", "--retry", "2", "-A", "ctxspan", "-o"])
-    .arg(dest)
-    .arg(url)
-    .status()
-    .context("run curl to download the release")?;
-  if !status.success() {
+  let output = curl_run(&[
+    "-fsSL",
+    "--retry",
+    "2",
+    "--connect-timeout",
+    "20",
+    "-A",
+    "ctxspan",
+    "-o",
+    &dest.to_string_lossy(),
+    url,
+  ])?;
+  if !output.status.success() {
     let _ = fs::remove_file(dest);
-    bail!("download failed ({status}). See {RELEASES}");
+    bail!(
+      "{}",
+      transfer_error(&String::from_utf8_lossy(&output.stderr))
+    );
   }
   let len = fs::metadata(dest).map(|meta| meta.len()).unwrap_or(0);
   if len == 0 {
@@ -228,7 +357,9 @@ fn clear_quarantine(path: &Path) {
 
 #[cfg(test)]
 mod tests {
-  use super::{asset_names, pick_asset, trusted_download_url, Asset};
+  use super::{
+    asset_names, fetch_error, is_proxy_auth, pick_asset, proxy_host, trusted_download_url, Asset,
+  };
 
   #[test]
   fn release_file_matches_the_host() {
@@ -262,6 +393,24 @@ mod tests {
     let names = asset_names("linux", "x86_64").unwrap();
     let picked = pick_asset(&assets, &names).unwrap();
     assert_eq!(picked.name, "ctxspan-linux-x86_64");
+  }
+
+  #[test]
+  fn a_proxy_407_is_not_a_missing_release() {
+    let stderr = "curl: (22) The requested URL returned error: 407\n";
+    assert!(is_proxy_auth(stderr));
+    let message = fetch_error(stderr);
+    assert!(message.contains("407"));
+    assert!(message.contains(super::RELEASES));
+    assert!(!message.contains("no published release"));
+  }
+
+  #[test]
+  fn proxy_host_drops_userinfo() {
+    assert_eq!(
+      proxy_host("http://user:secret@proxy.corp:8080"),
+      "proxy.corp:8080"
+    );
   }
 
   #[test]

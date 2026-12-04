@@ -202,6 +202,17 @@ fn serve_reloads_petgraph_after_index() {
   assert!(serve_started_at > 0);
   assert!(first_memory_loaded_at > 0);
 
+  let missing_find = serve.call_tool("find", json!({ "name": "missing_probe" }));
+  assert_eq!(missing_find["status"], "not_found", "{missing_find}");
+  assert!(missing_find["next_step"].is_string(), "{missing_find}");
+
+  let missing_route = serve.call_tool(
+    "route_to_data",
+    json!({ "name": "gql:Query.missing_probe" }),
+  );
+  assert_eq!(missing_route["status"], "not_found", "{missing_route}");
+  assert!(missing_route["next_step"].is_string(), "{missing_route}");
+
   let missing = serve.call_tool("blast_radius", json!({ "name": "after_reload_probe" }));
   assert!(
     missing.get("origin").and_then(|v| v.as_str()).is_none(),

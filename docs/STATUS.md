@@ -699,6 +699,8 @@ OQ-22: 587 рёбер, cold index 0.22 с → триггер A (cold serve &gt; 
 
 ## В работе
 
+[USAGE_REPORT_PLAN.md](USAGE_REPORT_PLAN.md): usage-отчёт разобран на проверяемые этапы. P0-срез честных пустых ответов начат: `find` и symbol-tools возвращают additive `status`/`next_step`; `callers`/`callees` различают `no_edges`, impact/route — `unlinked`. Следующий шаг — usage fixture/golden с object-literal resolver и ложным unique-method `CALLS`.
+
 [GAPS.md](GAPS.md): строка записана там, где есть узел tree-sitter. Без строки остаются SQL-миграции, Prisma-схема, ClickHouse `.sql`, typedef GraphQL и `.env.example`. Узел с одним статическим ребром по-прежнему выглядит полным. OpenAPI-клиент с сервером не связан. §6 только отдельным решением.
 
 План страницы графа: [VISUALIZE.md](VISUALIZE.md). Рекомендованные пункты списка на странице: отметка узлов, поиск по рисунку, файл ребра, глубина окрестности, цепочка импортов, общие рёбра простых циклов, модуль функции, список вызывающих, файлы правки на охвате.
@@ -706,6 +708,8 @@ OQ-22: 587 рёбер, cold index 0.22 с → триггер A (cold serve &gt; 
 ---
 
 ## Дальше
+
+Usage-отчёт: [USAGE_REPORT_PLAN.md](USAGE_REPORT_PLAN.md), следующий минимальный этап — §2, воспроизводимый JS usage fixture/golden; затем object-literal resolver и import-aware `CALLS` отдельными diff.
 
 Не embeddings / HTTP MCP / tsc / OQ-22 / v0.9 без явной просьбы. Страница графа — [VISUALIZE.md](VISUALIZE.md), сначала срез 1. Порядок сверки с идеей — [GAPS.md](GAPS.md) § «В каком порядке». Поставка пользователю — скачанный бинарник и `ctxspan setup`, дальше `ctxspan upgrade`. Локальная сборка пяти файлов — `scripts/build-binaries.sh`.
 
@@ -789,19 +793,19 @@ OQ-22: 587 рёбер, cold index 0.22 с → триггер A (cold serve &gt; 
 
 **Дата:** 2026-12-04
 
-`ctxspan setup` пишет MCP-сервер `ctxspan` в глобальный конфиг, который OpenCode реально применяет. Если в каталоге есть `opencode.jsonc`, сервер дописывается в него, комментарии остаются. Каталог — `$XDG_CONFIG_HOME/opencode`, когда переменная задана, иначе `~/.config/opencode` внутри той системы, где запущен `setup` (в WSL это домашний каталог Linux, не профиль Windows).
+Usage-отчёт разобран в [USAGE_REPORT_PLAN.md](USAGE_REPORT_PLAN.md): отделены актуальные дефекты от уже реализованных возможностей (`incremental`, `watch`, GraphQL extractor, `confidence`). Начат P0: `find` и ответы с разрешением символа получили additive `status`/`next_step`; `callers`/`callees` помечают `no_edges`, `blast_radius`/`route_to_data` — `unlinked`. MCP instructions запрещают трактовать пустой массив как доказанное отсутствие связи. Добавлены unit и MCP E2E; `cargo test --workspace` прошёл после отдельного повтора visualize-тестов с разрешённым локальным портом.
 
 ### Dogfooding ctxspan
 
 | Поле | Значение |
 |------|----------|
 | **Использован** | нет |
-| **Этап** | — |
-| **Index** | не нужен: состав графа не менялся |
+| **Этап** | код · проверка через CLI и MCP E2E |
+| **Index** | `cargo run -p ctxspan -- index .`: 83 indexed / 129 skipped, 3057 nodes / 5913 edges |
 | **Tools** | — |
-| **Оценка** | не использовался |
-| **Улучшить** | `setup` пишет конфиг OpenCode, в графе этого нет |
-| **Рекомендации** | хотелось бы, чтобы `setup` называл полный путь записанного файла в одной строке, которую можно открыть |
+| **Оценка** | частично: MCP не подключён в текущем harness; контракт проверен JSON-RPC E2E и CLI `find`/`stats` |
+| **Улучшить** | нужен MCP tool в текущей сессии, чтобы проверить новый ответ тем же клиентом; reload MCP остаётся ручным шагом пользователя |
+| **Рекомендации** | после P0 добавить компактный `summary`-формат с оценкой размера ответа; затем встроенный source fallback вместо внешнего grep |
 
 ---
 
@@ -809,6 +813,8 @@ OQ-22: 587 рёбер, cold index 0.22 с → триггер A (cold serve &gt; 
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-12-04 | Usage-отчёт: план исправлений; `status`/`next_step` для пустых и неполных graph-tool ответов |
+| 2026-12-04 | `ctxspan upgrade` при HTTP 407 повторяет запрос мимо прокси и в WSL через `curl.exe` |
 | 2026-12-04 | `ctxspan setup` пишет MCP-сервер в `opencode.jsonc`, если он есть, и в `$XDG_CONFIG_HOME/opencode` |
 | 2026-12-04 | `ctxspan upgrade` ставит последний GitHub Release для этой ОС на место текущего бинарника |
 | 2026-12-04 | Охват включает входящие IMPORTS/EXTENDS/IMPLEMENTS; кнопка «Кого заденет» остаётся нажатой |
