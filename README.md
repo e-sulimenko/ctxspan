@@ -8,17 +8,46 @@ Scope: [docs/V0.7.md](docs/V0.7.md) (closed: [docs/V0.6.md](docs/V0.6.md) … [d
 
 ## Install
 
-Download the binary for your system (`ctxspan` on macOS and Linux, `ctxspan.exe` on Windows). Rust is only for building that file from this repo.
+Download a finished binary. Rust is not part of this.
 
-From the directory that contains the binary:
+The files are on the GitHub release: <https://github.com/e-sulimenko/ctxspan/releases>
+
+| System | File |
+|--------|------|
+| macOS, Apple Silicon | `ctxspan-macos-aarch64` |
+| Ubuntu, x86_64 | `ctxspan-linux-x86_64` |
+| Windows 10 or 11, 64-bit | `ctxspan-windows-x86_64.exe` |
+
+An Intel Mac or Ubuntu on arm64 is not in that release. Those two files are built with the script in [Build the binary yourself](#build-the-binary-yourself).
+
+On macOS and Ubuntu, rename the download to `ctxspan` and mark it executable:
+
+```bash
+mv ctxspan-macos-aarch64 ctxspan   # or ctxspan-linux-x86_64
+chmod +x ctxspan
+```
+
+A browser download on macOS is often blocked until quarantine is cleared:
+
+```bash
+xattr -d com.apple.quarantine ctxspan
+```
+
+On Windows, keep the name `ctxspan.exe`.
+
+From the directory that contains the file:
 
 ```bash
 ./ctxspan setup
 ```
 
-`setup` copies the binary onto `PATH` (`~/.local/bin` on macOS and Ubuntu, `%USERPROFILE%\bin` on Windows), writes the OpenCode plugin to `~/.config/opencode/plugins/ctxspan.ts`, and adds the `ctxspan` MCP server to `~/.config/opencode/opencode.json`. The plugin calls `ctxspan span` before the model. MCP is there for tools; OpenCode does not have to decide to call it.
+```powershell
+.\ctxspan.exe setup
+```
 
-Restart OpenCode and open a new terminal. Check with `ctxspan --version`.
+`setup` copies that file onto `PATH` (`~/.local/bin` on macOS and Ubuntu, `%USERPROFILE%\bin` on Windows), writes the OpenCode plugin to `~/.config/opencode/plugins/ctxspan.ts`, and adds the `ctxspan` MCP server to `~/.config/opencode/opencode.json`. The plugin calls `ctxspan span` before the model.
+
+Open a new terminal and restart OpenCode. Check with `ctxspan --version`.
 
 In each repository:
 
@@ -28,11 +57,29 @@ ctxspan index
 
 `index` creates `.ctxspan/` when the repository does not have one yet. Run it again after the code changes.
 
-If the only OpenCode config is `opencode.jsonc`, `setup` still installs the plugin and leaves that file unchanged. A missing binary or a missing graph is reported in the system prompt. An empty span means the message had nothing the graph could resolve.
+If `setup` could not edit `PATH`, the manual steps are in [docs/CONFIG.md](docs/CONFIG.md). If OpenCode has only `opencode.jsonc`, `setup` still installs the plugin and leaves that file unchanged.
 
-Manual `PATH` steps, if `setup` could not edit the shell config: [docs/CONFIG.md](docs/CONFIG.md).
+## Build the binary yourself
 
-Build from source, then run the same command:
+Skip this when the release file above is the one you need.
+
+On macOS, this writes five files into `dist/`:
+
+```bash
+./scripts/build-binaries.sh
+```
+
+| File | Runs on |
+|------|---------|
+| `dist/ctxspan-macos-aarch64` | macOS 11 and newer, Apple Silicon |
+| `dist/ctxspan-macos-x86_64` | macOS 11 and newer, Intel |
+| `dist/ctxspan-ubuntu-x86_64` | Ubuntu 22.04 and newer, x86_64 |
+| `dist/ctxspan-ubuntu-aarch64` | Ubuntu 22.04 and newer, arm64 |
+| `dist/ctxspan-windows-x86_64.exe` | Windows 10 and 11, 64-bit |
+
+Needs `cargo install --locked cargo-zigbuild`. Zig 0.14–0.16 is taken from `PATH`; otherwise the script downloads 0.15.2 into `dist/zig`. Then run `setup` on the file for your machine, for example `./dist/ctxspan-macos-aarch64 setup`.
+
+One binary for the machine you are compiling on, without the other four:
 
 ```bash
 cargo install --path crates/ctxspan
@@ -56,6 +103,8 @@ ctxspan env-usage JWT_SECRET
 Full rebuild: `ctxspan index --force`.
 
 ### Try the fixtures in this repo
+
+These commands compile ctxspan from this checkout. They are not the install path.
 
 Rust (v0.1 regression):
 
@@ -89,7 +138,7 @@ cargo run -p ctxspan -- --config fixtures/fullstack-slice/.ctxspan/ctxspan.yaml 
 
 ## MCP in Cursor
 
-After `ctxspan init` and `ctxspan index` in the repo, add to Cursor MCP settings (`mcp.json`). No `--config`. If Cursor uses another cwd, set `"cwd": "${workspaceFolder}"`.
+After `ctxspan index` in the repo, add the binary from `setup` to Cursor MCP settings (`mcp.json`): `~/.local/bin/ctxspan` on macOS and Ubuntu, `%USERPROFILE%\bin\ctxspan.exe` on Windows. No `--config`. If Cursor uses another cwd, set `"cwd": "${workspaceFolder}"`.
 
 ```json
 {

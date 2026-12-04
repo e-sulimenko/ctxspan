@@ -92,6 +92,8 @@ if ($userPath -notlike "*$env:USERPROFILE\bin*") {
 
 Собрать файл самому, если готового нет: `cargo install --path crates/ctxspan` (кладёт бинарник в `~/.cargo/bin`, этот каталог уже в `PATH`) или `cargo build --release -p ctxspan` и дальше скопировать `target/release/ctxspan` как выше.
 
+Все пять файлов сразу: `./scripts/build-binaries.sh` на macOS. В `dist/` кладёт Apple Silicon и Intel (macOS 11 и новее), Ubuntu x86_64 и arm64 (22.04 и новее, glibc 2.35) и Windows 10/11 x64. Нужен `cargo install --locked cargo-zigbuild`. Zig 0.14–0.16 берётся из PATH, иначе скрипт скачивает 0.15.2 в `dist/zig`. Какой файл для какой системы — `dist/README.txt`.
+
 ---
 
 Инициализация:
