@@ -50,6 +50,8 @@ pub struct Cli {
 pub enum Command {
   /// Copy this binary onto PATH and install the OpenCode plugin and MCP server
   Setup,
+  /// Download the latest GitHub release for this OS and replace this binary
+  Upgrade,
   /// Create repo `.ctxspan/` (graph.db after index) and `~/.ctxspan/ctxspan.yaml` if missing
   Init {
     /// Repository root (where .ctxspan/ will be created)
@@ -230,6 +232,7 @@ pub fn run() -> Result<()> {
       Ok(())
     }
     Command::Setup => crate::setup::run_setup(),
+    Command::Upgrade => crate::upgrade::run_upgrade(),
     other => {
       if cli.config.is_empty() {
         if let Command::Index { path, .. }
@@ -241,7 +244,7 @@ pub fn run() -> Result<()> {
       }
       let metas = resolve_metas(&cli.config, &cwd)?;
       match other {
-        Command::Init { .. } | Command::Setup => unreachable!(),
+        Command::Init { .. } | Command::Setup | Command::Upgrade => unreachable!(),
         Command::Index { path, force } => {
           let meta = require_single_meta(&metas, "index")?;
           run_index(meta, path, *force)

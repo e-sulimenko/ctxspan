@@ -49,6 +49,14 @@ From the directory that contains the file:
 
 Open a new terminal and restart OpenCode. Check with `ctxspan --version`.
 
+Later, replace this binary with the newest GitHub release for the same machine:
+
+```bash
+ctxspan upgrade
+```
+
+That looks up the latest release, downloads the file for this OS, and puts it in place of the binary you just ran. Intel Mac and Ubuntu arm64 are upgraded only when that file is in the release. There is no release to download until one is published.
+
 In each repository:
 
 ```bash

@@ -100,6 +100,7 @@ if ($userPath -notlike "*$env:USERPROFILE\bin*") {
 
 ```bash
 ctxspan setup         # PATH + плагин OpenCode + MCP; граф репозитория не нужен
+ctxspan upgrade       # последний GitHub Release для этой ОС вместо текущего бинарника
 ctxspan init          # ~/.ctxspan/ctxspan.yaml если нет; <repo>/.ctxspan/; .gitignore
 ctxspan init --force  # перезаписать домашний yaml
 ctxspan index         # создаёт .ctxspan/, если его нет; graph.db в этом репо
@@ -107,6 +108,8 @@ ctxspan watch         # тот же index при изменении файлов
 ```
 
 `ctxspan visualize` слушает `127.0.0.1` (порт выбирает ОС), печатает URL и открывает страницу уже построенного `.ctxspan/graph.db`. Масштаб холста — кнопки −/+, процент между ними; 100% — размер узла как нарисован. Граф модулей — круг на каждый компонент, соседние узлы на расстоянии 280. В окно он не вписывается: целиком его видно уменьшением масштаба. В WSL браузер Windows открывается через `wslview` или `cmd.exe /C start`, не через `xdg-open`. Если браузер не открылся, страница всё равно слушает напечатанный URL. Без базы команда пишет ту же ошибку, что `check`, и порт не занимает. `--no-open` не открывает браузер. Останов — Ctrl-C, отдельного демона нет. Это не MCP: агент по-прежнему ходит в `ctxspan serve` по stdio. Несколько `--config` команда не принимает.
+
+`ctxspan upgrade` читает последний релиз `e-sulimenko/ctxspan` и подменяет запущенный файл. Имена файлов те же, что у скачивания: `ctxspan-macos-aarch64`, `ctxspan-macos-x86_64`, `ctxspan-linux-x86_64` (запасной `ctxspan-ubuntu-x86_64`), `ctxspan-linux-aarch64` (запасной `ctxspan-ubuntu-aarch64`), `ctxspan-windows-x86_64.exe`. Нужен `curl`. Пока релиза нет, команда пишет, что публичного релиза нет, и текущий файл не трогает.
 
 `CTXSPAN_HOME` перекрывает каталог домашнего `.ctxspan` (тесты).
 

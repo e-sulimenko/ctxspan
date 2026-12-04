@@ -1,5 +1,6 @@
 mod cli;
 mod setup;
+mod upgrade;
 mod visualize;
 mod watch;
 
