@@ -52,8 +52,7 @@ fn is_clickhouse_table(upper: &str) -> bool {
 }
 
 fn parse_create_table(statement: &str) -> Option<ChTable> {
-  let upper = statement.to_uppercase();
-  let create_idx = upper.find("CREATE TABLE")?;
+  let create_idx = ctxspan_core::find_ascii_ignore_case(statement, "CREATE TABLE")?;
   let mut rest = statement[create_idx + "CREATE TABLE".len()..].trim_start();
   rest = skip_if_not_exists(rest);
 
@@ -70,8 +69,7 @@ fn parse_create_table(statement: &str) -> Option<ChTable> {
 }
 
 fn parse_materialized_view(statement: &str) -> Option<ChMv> {
-  let upper = statement.to_uppercase();
-  let idx = upper.find("CREATE MATERIALIZED VIEW")?;
+  let idx = ctxspan_core::find_ascii_ignore_case(statement, "CREATE MATERIALIZED VIEW")?;
   let mut rest = statement[idx + "CREATE MATERIALIZED VIEW".len()..].trim_start();
   rest = skip_if_not_exists(rest);
 
@@ -93,7 +91,7 @@ fn parse_materialized_view(statement: &str) -> Option<ChMv> {
     None
   };
 
-  let as_idx = find_as_select(&upper)?;
+  let as_idx = find_as_select(statement)?;
   let select_sql = statement[as_idx..].trim();
   let sources = parse_ch_query(select_sql);
 
@@ -106,21 +104,32 @@ fn parse_materialized_view(statement: &str) -> Option<ChMv> {
 }
 
 fn skip_if_not_exists(rest: &str) -> &str {
-  if rest.to_uppercase().starts_with("IF NOT EXISTS") {
-    rest["IF NOT EXISTS".len()..].trim_start()
-  } else {
-    rest
-  }
+  ctxspan_core::strip_ascii_ignore_case(rest, "IF NOT EXISTS")
+    .map(str::trim_start)
+    .unwrap_or(rest)
 }
 
-fn find_as_select(upper: &str) -> Option<usize> {
+fn find_as_select(statement: &str) -> Option<usize> {
   let mut start = 0;
-  while let Some(rel) = upper[start..].find("AS SELECT") {
+  while start < statement.len() {
+    let Some(rel) = ctxspan_core::find_ascii_ignore_case(&statement[start..], "AS SELECT") else {
+      return None;
+    };
     let abs = start + rel;
-    if abs == 0 || upper.as_bytes()[abs - 1].is_ascii_whitespace() {
+    let prev_ok = abs == 0
+      || statement[..abs]
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_whitespace());
+    if prev_ok {
       return Some(abs);
     }
-    start = abs + 1;
+    let step = statement[abs..]
+      .chars()
+      .next()
+      .map(|c| c.len_utf8())
+      .unwrap_or(1);
+    start = abs + step;
   }
   None
 }
@@ -212,8 +221,10 @@ fn strip_comments(content: &str) -> String {
   let mut out = String::new();
   let mut chars = content.chars().peekable();
   while let Some(c) = chars.next() {
-    if c == '-' && chars.peek() == Some(&'-') {
-      chars.next();
+    if c == '-' && chars.peek() == Some(&'-') || c == '#' {
+      if c == '-' {
+        chars.next();
+      }
       while let Some(ch) = chars.next() {
         if ch == '\n' {
           out.push('\n');

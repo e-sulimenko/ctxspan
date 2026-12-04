@@ -31,8 +31,7 @@ pub fn parse_ch_query(sql: &str) -> Vec<QueryAccess> {
 }
 
 fn parse_insert(statement: &str) -> Vec<QueryAccess> {
-  let upper = statement.to_uppercase();
-  let Some(idx) = upper.find("INSERT INTO") else {
+  let Some(idx) = ctxspan_core::find_ascii_ignore_case(statement, "INSERT INTO") else {
     return Vec::new();
   };
   let rest = statement[idx + "INSERT INTO".len()..].trim_start();
@@ -49,8 +48,7 @@ fn parse_insert(statement: &str) -> Vec<QueryAccess> {
 }
 
 fn parse_update(statement: &str) -> Vec<QueryAccess> {
-  let upper = statement.to_uppercase();
-  let Some(idx) = upper.find("UPDATE") else {
+  let Some(idx) = ctxspan_core::find_ascii_ignore_case(statement, "UPDATE") else {
     return Vec::new();
   };
   let rest = statement[idx + "UPDATE".len()..].trim_start();
@@ -67,8 +65,7 @@ fn parse_update(statement: &str) -> Vec<QueryAccess> {
 }
 
 fn parse_delete(statement: &str) -> Vec<QueryAccess> {
-  let upper = statement.to_uppercase();
-  let Some(idx) = upper.find("DELETE FROM") else {
+  let Some(idx) = ctxspan_core::find_ascii_ignore_case(statement, "DELETE FROM") else {
     return Vec::new();
   };
   let rest = statement[idx + "DELETE FROM".len()..].trim_start();
@@ -146,9 +143,8 @@ fn parse_select(statement: &str) -> Vec<QueryAccess> {
 }
 
 fn split_from(statement: &str) -> Option<(&str, &str)> {
-  let upper = statement.to_uppercase();
   for pat in [" FROM ", "\nFROM ", "\tFROM "] {
-    if let Some(idx) = upper.find(pat) {
+    if let Some(idx) = ctxspan_core::find_ascii_ignore_case(statement, pat) {
       return Some((
         statement[..idx].trim(),
         statement[idx + pat.len()..].trim_start(),
@@ -168,7 +164,6 @@ fn is_ident(name: &str) -> bool {
 }
 
 fn take_until_keywords<'a>(input: &'a str, keywords: &[&str]) -> Option<&'a str> {
-  let upper = input.to_uppercase();
   let mut end = input.len();
   for keyword in keywords {
     if *keyword == "(" {
@@ -177,9 +172,9 @@ fn take_until_keywords<'a>(input: &'a str, keywords: &[&str]) -> Option<&'a str>
       }
       continue;
     }
-    if let Some(idx) = upper.find(&format!(" {keyword} ")) {
+    if let Some(idx) = ctxspan_core::find_ascii_ignore_case(input, &format!(" {keyword} ")) {
       end = end.min(idx);
-    } else if let Some(idx) = upper.find(&format!(" {keyword}")) {
+    } else if let Some(idx) = ctxspan_core::find_ascii_ignore_case(input, &format!(" {keyword}")) {
       end = end.min(idx);
     }
   }
@@ -195,8 +190,10 @@ fn strip_comments(content: &str) -> String {
   let mut out = String::new();
   let mut chars = content.chars().peekable();
   while let Some(c) = chars.next() {
-    if c == '-' && chars.peek() == Some(&'-') {
-      chars.next();
+    if c == '-' && chars.peek() == Some(&'-') || c == '#' {
+      if c == '-' {
+        chars.next();
+      }
       while let Some(ch) = chars.next() {
         if ch == '\n' {
           out.push('\n');

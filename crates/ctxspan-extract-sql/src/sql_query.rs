@@ -31,8 +31,7 @@ pub fn parse_sql_query(sql: &str) -> Vec<QueryAccess> {
 }
 
 fn parse_insert(statement: &str) -> Vec<QueryAccess> {
-  let upper = statement.to_uppercase();
-  let Some(idx) = upper.find("INSERT INTO") else {
+  let Some(idx) = ctxspan_core::find_ascii_ignore_case(statement, "INSERT INTO") else {
     return Vec::new();
   };
   let rest = statement[idx + "INSERT INTO".len()..].trim_start();
@@ -75,8 +74,7 @@ fn parse_insert(statement: &str) -> Vec<QueryAccess> {
 }
 
 fn parse_update(statement: &str) -> Vec<QueryAccess> {
-  let upper = statement.to_uppercase();
-  let Some(idx) = upper.find("UPDATE") else {
+  let Some(idx) = ctxspan_core::find_ascii_ignore_case(statement, "UPDATE") else {
     return Vec::new();
   };
   let rest = statement[idx + "UPDATE".len()..].trim_start();
@@ -93,10 +91,10 @@ fn parse_update(statement: &str) -> Vec<QueryAccess> {
     target_id: table_node,
   }];
 
-  let Some(set_idx) = upper.find(" SET ") else {
+  let Some(set_idx) = ctxspan_core::find_ascii_ignore_case(statement, " SET ") else {
     return accesses;
   };
-  let set_part = statement[set_idx + 5..].trim();
+  let set_part = statement[set_idx + " SET ".len()..].trim();
   let Some(set_body) = take_until_keywords(set_part, &["WHERE", "RETURNING"]) else {
     return accesses;
   };
@@ -116,8 +114,7 @@ fn parse_update(statement: &str) -> Vec<QueryAccess> {
 }
 
 fn parse_delete(statement: &str) -> Vec<QueryAccess> {
-  let upper = statement.to_uppercase();
-  let Some(idx) = upper.find("DELETE FROM") else {
+  let Some(idx) = ctxspan_core::find_ascii_ignore_case(statement, "DELETE FROM") else {
     return Vec::new();
   };
   let rest = statement[idx + "DELETE FROM".len()..].trim_start();
@@ -134,11 +131,10 @@ fn parse_delete(statement: &str) -> Vec<QueryAccess> {
 }
 
 fn parse_select(statement: &str) -> Vec<QueryAccess> {
-  let upper = statement.to_uppercase();
-  let Some(from_idx) = upper.find(" FROM ") else {
+  let Some(from_idx) = ctxspan_core::find_ascii_ignore_case(statement, " FROM ") else {
     return Vec::new();
   };
-  let after_from = statement[from_idx + 6..].trim_start();
+  let after_from = statement[from_idx + " FROM ".len()..].trim_start();
   let Some(table_part) = take_until_keywords(
     after_from,
     &[
@@ -220,12 +216,11 @@ fn parse_table_name(raw: &str) -> Option<(String, String)> {
 }
 
 fn take_until_keywords<'a>(input: &'a str, keywords: &[&str]) -> Option<&'a str> {
-  let upper = input.to_uppercase();
   let mut end = input.len();
   for keyword in keywords {
-    if let Some(idx) = upper.find(&format!(" {keyword} ")) {
+    if let Some(idx) = ctxspan_core::find_ascii_ignore_case(input, &format!(" {keyword} ")) {
       end = end.min(idx);
-    } else if let Some(idx) = upper.find(&format!(" {keyword}")) {
+    } else if let Some(idx) = ctxspan_core::find_ascii_ignore_case(input, &format!(" {keyword}")) {
       if idx == 0 || !input[..idx].trim().contains(' ') {
         end = end.min(idx);
       }
@@ -243,8 +238,10 @@ fn strip_comments(content: &str) -> String {
   let mut out = String::new();
   let mut chars = content.chars().peekable();
   while let Some(c) = chars.next() {
-    if c == '-' && chars.peek() == Some(&'-') {
-      chars.next();
+    if c == '-' && chars.peek() == Some(&'-') || c == '#' {
+      if c == '-' {
+        chars.next();
+      }
       while let Some(ch) = chars.next() {
         if ch == '\n' {
           out.push('\n');
@@ -289,6 +286,14 @@ mod tests {
     assert!(accesses
       .iter()
       .any(|a| { a.kind == WRITES && a.target_id == "column:public.users.user_id" }));
+  }
+
+  #[test]
+  fn parse_select_after_hash_comment() {
+    let accesses = parse_sql_query("# Журнал\nSELECT user_id FROM public.users WHERE id = $1");
+    assert!(accesses
+      .iter()
+      .any(|a| { a.kind == READS && a.target_id == "column:public.users.user_id" }));
   }
 
   #[test]

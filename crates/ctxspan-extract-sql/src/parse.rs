@@ -51,8 +51,10 @@ fn strip_comments(content: &str) -> String {
   let mut out = String::new();
   let mut chars = content.chars().peekable();
   while let Some(c) = chars.next() {
-    if c == '-' && chars.peek() == Some(&'-') {
-      chars.next();
+    if c == '-' && chars.peek() == Some(&'-') || c == '#' {
+      if c == '-' {
+        chars.next();
+      }
       while let Some(ch) = chars.next() {
         if ch == '\n' {
           out.push('\n');
@@ -100,12 +102,11 @@ fn is_clickhouse_table_ddl(upper: &str) -> bool {
 }
 
 fn parse_create_table(statement: &str) -> Option<TableColumns> {
-  let upper = statement.to_uppercase();
-  let create_idx = upper.find("CREATE TABLE")?;
+  let create_idx = ctxspan_core::find_ascii_ignore_case(statement, "CREATE TABLE")?;
   let mut rest = statement[create_idx + "CREATE TABLE".len()..].trim_start();
 
-  if rest.to_uppercase().starts_with("IF NOT EXISTS") {
-    rest = rest["IF NOT EXISTS".len()..].trim_start();
+  if let Some(after) = ctxspan_core::strip_ascii_ignore_case(rest, "IF NOT EXISTS") {
+    rest = after.trim_start();
   }
 
   let open_paren = rest.find('(')?;
@@ -184,11 +185,10 @@ fn split_top_level_commas(input: &str) -> Vec<String> {
 }
 
 fn parse_alter_add_column(statement: &str) -> Option<(String, String, String)> {
-  let upper = statement.to_uppercase();
-  let alter_idx = upper.find("ALTER TABLE")?;
+  let alter_idx = ctxspan_core::find_ascii_ignore_case(statement, "ALTER TABLE")?;
   let rest = statement[alter_idx + "ALTER TABLE".len()..].trim_start();
 
-  let add_idx = rest.to_uppercase().find("ADD COLUMN")?;
+  let add_idx = ctxspan_core::find_ascii_ignore_case(rest, "ADD COLUMN")?;
   let qualified = rest[..add_idx].trim();
   let after_add = rest[add_idx + "ADD COLUMN".len()..].trim();
 
@@ -209,6 +209,17 @@ fn parse_alter_add_column(statement: &str) -> Option<(String, String, String)> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn parse_create_after_hash_comment() {
+    let sql = "# Журнал\nCREATE TABLE users (user_id UUID);";
+    let parsed = parse_sql_file(sql);
+    let cols = parsed
+      .tables
+      .get(&(String::from("public"), String::from("users")))
+      .unwrap();
+    assert_eq!(cols, &["user_id"]);
+  }
 
   #[test]
   fn parse_create_table_public_schema() {

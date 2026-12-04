@@ -470,34 +470,191 @@ fn gql_from_value(node: TsNode, source: &str) -> Option<String> {
   None
 }
 
+const GQL_OPS: &[(&str, &str)] = &[
+  ("subscription", "Subscription"),
+  ("mutation", "Mutation"),
+  ("query", "Query"),
+];
+
+/// Words that introduce a type name. `type Query` is not the operation keyword `query`.
+const GQL_NAME_CONTEXT: &[&str] = &[
+  "type",
+  "interface",
+  "enum",
+  "input",
+  "union",
+  "scalar",
+  "schema",
+  "extend",
+  "implements",
+  "on",
+  "fragment",
+];
+
 fn parse_gql_op_id(text: &str) -> Option<String> {
-  let trimmed = text.trim();
-  let (ty, after) = if let Some(rest) = strip_gql_keyword(trimmed, "query") {
-    ("Query", rest)
-  } else if let Some(rest) = strip_gql_keyword(trimmed, "mutation") {
-    ("Mutation", rest)
-  } else if let Some(rest) = strip_gql_keyword(trimmed, "subscription") {
-    ("Subscription", rest)
-  } else {
-    return None;
-  };
-  let brace = after.find('{')?;
-  let body = after[brace + 1..].trim_start();
-  let field = first_gql_ident(body)?;
+  let (ty, after) = find_gql_operation(text)?;
+  let body = selection_set_body(after)?;
+  let field = first_gql_ident(skip_gql_noise(body))?;
   Some(format!("{ty}.{field}"))
 }
 
-fn strip_gql_keyword<'a>(s: &'a str, kw: &str) -> Option<&'a str> {
-  let t = s.trim_start();
-  if t.len() < kw.len() || !t[..kw.len()].eq_ignore_ascii_case(kw) {
-    return None;
+fn find_gql_operation(text: &str) -> Option<(&'static str, &str)> {
+  let mut i = 0;
+  let mut prev = "";
+  while i < text.len() {
+    let rest = &text[i..];
+    let c = rest.chars().next()?;
+    if c.is_whitespace() || c == ',' {
+      i += c.len_utf8();
+      continue;
+    }
+    if c == '#' {
+      i = skip_gql_line(text, i);
+      continue;
+    }
+    if rest.starts_with("\"\"\"") {
+      i = skip_gql_block_string(text, i);
+      prev = "";
+      continue;
+    }
+    if c == '"' || c == '\'' {
+      i = skip_gql_string(text, i, c);
+      prev = "";
+      continue;
+    }
+    if let Some((ty, len)) = gql_op_at(rest) {
+      if !gql_name_context(prev) {
+        return Some((ty, &text[i + len..]));
+      }
+    }
+    if c == '_' || c.is_ascii_alphanumeric() {
+      let start = i;
+      i = skip_gql_ident(text, i);
+      prev = &text[start..i];
+      continue;
+    }
+    prev = "";
+    i += c.len_utf8();
   }
-  let rest = &t[kw.len()..];
-  if rest.is_empty() || rest.starts_with(|c: char| c.is_whitespace() || c == '{' || c == '(') {
-    Some(rest)
-  } else {
-    None
+  None
+}
+
+fn gql_name_context(prev: &str) -> bool {
+  GQL_NAME_CONTEXT
+    .iter()
+    .any(|kw| prev.eq_ignore_ascii_case(kw))
+}
+
+fn gql_op_at(s: &str) -> Option<(&'static str, usize)> {
+  for (kw, ty) in GQL_OPS {
+    let Some(prefix) = s.get(..kw.len()) else {
+      continue;
+    };
+    if !prefix.eq_ignore_ascii_case(kw) {
+      continue;
+    }
+    let boundary = s[kw.len()..]
+      .chars()
+      .next()
+      .map(|c| !(c.is_ascii_alphanumeric() || c == '_'))
+      .unwrap_or(true);
+    if boundary {
+      return Some((*ty, kw.len()));
+    }
   }
+  None
+}
+
+fn selection_set_body(text: &str) -> Option<&str> {
+  let mut i = 0;
+  while i < text.len() {
+    let rest = &text[i..];
+    let c = rest.chars().next()?;
+    if c.is_whitespace() || c == ',' {
+      i += c.len_utf8();
+      continue;
+    }
+    if c == '#' {
+      i = skip_gql_line(text, i);
+      continue;
+    }
+    if rest.starts_with("\"\"\"") {
+      i = skip_gql_block_string(text, i);
+      continue;
+    }
+    if c == '"' || c == '\'' {
+      i = skip_gql_string(text, i, c);
+      continue;
+    }
+    if c == '{' {
+      return Some(&text[i + 1..]);
+    }
+    i += c.len_utf8();
+  }
+  None
+}
+
+fn skip_gql_noise(text: &str) -> &str {
+  let mut i = 0;
+  while i < text.len() {
+    let rest = &text[i..];
+    let c = rest.chars().next().unwrap();
+    if c.is_whitespace() || c == ',' {
+      i += c.len_utf8();
+      continue;
+    }
+    if c == '#' {
+      i = skip_gql_line(text, i);
+      continue;
+    }
+    break;
+  }
+  &text[i..]
+}
+
+fn skip_gql_ident(text: &str, start: usize) -> usize {
+  let mut i = start;
+  while let Some(c) = text[i..].chars().next() {
+    if c == '_' || c.is_ascii_alphanumeric() {
+      i += c.len_utf8();
+    } else {
+      break;
+    }
+  }
+  i
+}
+
+fn skip_gql_line(text: &str, i: usize) -> usize {
+  text[i..]
+    .find('\n')
+    .map(|rel| i + rel + 1)
+    .unwrap_or(text.len())
+}
+
+fn skip_gql_string(text: &str, i: usize, quote: char) -> usize {
+  let mut chars = text[i..].chars();
+  let mut consumed = chars.next().map(|c| c.len_utf8()).unwrap_or(0);
+  while let Some(c) = chars.next() {
+    consumed += c.len_utf8();
+    if c == '\\' {
+      if let Some(n) = chars.next() {
+        consumed += n.len_utf8();
+      }
+      continue;
+    }
+    if c == quote {
+      break;
+    }
+  }
+  i + consumed
+}
+
+fn skip_gql_block_string(text: &str, i: usize) -> usize {
+  let rest = text.get(i + 3..).unwrap_or("");
+  rest
+    .find("\"\"\"")
+    .map(|rel| i + 3 + rel + 3)
+    .unwrap_or(text.len())
 }
 
 fn first_gql_ident(s: &str) -> Option<&str> {
@@ -1586,6 +1743,53 @@ export function Login() {
       &result,
       "component:src/Counter.tsx#ServerCounter",
       "gql:Query.serverCounter"
+    ));
+  }
+
+  #[test]
+  fn gql_operation_after_cyrillic_comment() {
+    let src = "# Журнал аудита: чтение через GraphQL (B-37), CSV — REST GET /audit-logs/export.\n\nquery AuditLogs(\n$from: String\n) {\n  auditLogs { id }\n}\n";
+    assert_eq!(parse_gql_op_id(src).as_deref(), Some("Query.auditLogs"));
+  }
+
+  #[test]
+  fn gql_keyword_inside_comment_or_type_name_is_not_an_operation() {
+    assert_eq!(
+      parse_gql_op_id("# query Hidden\ntype Query {\n  users: [User]\n}\n"),
+      None
+    );
+    assert_eq!(
+      parse_gql_op_id("# комментарий\nmutation Login {\n  login { id }\n}\n").as_deref(),
+      Some("Mutation.login")
+    );
+  }
+
+  #[test]
+  fn graphql_file_with_leading_comment_binds_operation() {
+    let seed = vec![seed_node(
+      "fn:src/audit.tsx#AuditPage",
+      "fn",
+      "AuditPage",
+      "src/audit.tsx",
+    )];
+    let result = extract_with_seed(
+      &[
+        (
+          "src/audit-logs.graphql",
+          "# Журнал аудита: чтение через GraphQL (B-37), CSV — REST GET /audit-logs/export.\n\nquery AuditLogs($from: String) {\n  auditLogs { id }\n}\n",
+        ),
+        (
+          "src/audit.tsx",
+          "import { useQuery } from '@apollo/client';\nimport AUDIT from './audit-logs.graphql';\nexport function AuditPage() {\n  useQuery(AUDIT);\n  return null;\n}\n",
+        ),
+      ],
+      &seed,
+    );
+    assert!(result.nodes.iter().any(|n| n.id == "gql:Query.auditLogs"));
+    assert!(calls(
+      &result,
+      "fn:src/audit.tsx#AuditPage",
+      "gql:Query.auditLogs"
     ));
   }
 }
