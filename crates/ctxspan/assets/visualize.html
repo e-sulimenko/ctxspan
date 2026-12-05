@@ -9,7 +9,13 @@
 <body>
   <a class="skip-link" href="#panels">К содержанию</a>
   <p id="live" class="sr-only" aria-live="polite" aria-atomic="true"></p>
-  <p id="banner" class="banner" hidden></p>
+  <div id="banner" class="banner" hidden>
+    <p id="banner-text"></p>
+    <details id="banner-details" class="banner-more" hidden>
+      <summary>Подробности</summary>
+      <p id="banner-raw" class="note"></p>
+    </details>
+  </div>
   <header>
     <div class="toolbar">
       <h1>Граф</h1>
@@ -67,8 +73,8 @@
       <div class="legend-grid">
         <div><span>Узлы</span><span>цвет — вид (функция, модуль, таблица, маршрут…); подпись — имя.</span></div>
         <div><span>Рёбра</span><span>цвет и подпись — вид связи; стрелка — направление; пунктир — низкая уверенность.</span></div>
-        <div><span>Severity</span><span>кольцо: <b>критично</b> / <b>высоко</b> / <b>средне</b> / <b>низко</b>; сплошное — зависит, пунктир — эффект.</span></div>
-        <div><span>Уверенность</span><span>0.00–1.00; ниже 0.80 подписана на ребре и понижает severity.</span></div>
+        <div><span>Важность</span><span>кольцо: <b>критично</b> / <b>высоко</b> / <b>средне</b> / <b>низко</b>; сплошное — зависит, пунктир — эффект.</span></div>
+        <div><span>Уверенность</span><span>0.00–1.00; ниже 0.80 подписана на ребре и понижает важность.</span></div>
         <div><span>Оговорка</span><span>только статический анализ: динамические вызовы, ORM-магия и runtime-регистрация могут быть не видны.</span></div>
       </div>
     </details>
@@ -113,11 +119,11 @@
       <span class="legend-chip seed">изменено</span>
       <span class="legend-chip dep">зависит (сплошное кольцо)</span>
       <span class="legend-chip eff">эффект (пунктир)</span>
-      <span class="legend-chip sev-critical">critical</span>
-      <span class="legend-chip sev-high">high</span>
-      <span class="legend-chip sev-medium">medium</span>
-      <span class="legend-chip sev-low">low</span>
-      <span class="legend-note">Цвет кольца — severity; стиль кольца — направление. Стрелка — направление ребра; при «против рёбер» цепочка идёт против стрелок.</span>
+      <span class="legend-chip sev-critical">критично</span>
+      <span class="legend-chip sev-high">высоко</span>
+      <span class="legend-chip sev-medium">средне</span>
+      <span class="legend-chip sev-low">низко</span>
+      <span class="legend-note">Цвет кольца — важность; стиль кольца — направление. Стрелка — направление ребра; при «против рёбер» цепочка идёт против стрелок.</span>
     </div>
     <div class="filters">
       <label class="depth-label">Глубина
@@ -178,7 +184,7 @@
         <button type="button" class="side-tab" role="tab" data-tab="node" aria-selected="true">Обзор</button>
         <button type="button" class="side-tab" role="tab" data-tab="impact" aria-selected="false">Изменения</button>
       </div>
-      <details id="diag-tabs" class="diag-tabs">
+      <details id="diag-tabs" class="diag-tabs" open>
         <summary id="diag-summary">Диагностика</summary>
         <div class="diag-row" role="tablist" aria-label="Диагностические панели">
           <button type="button" class="side-tab" role="tab" data-tab="cycles" aria-selected="false">Циклы</button>
@@ -310,11 +316,11 @@
               <p id="impact-unmatched" class="note" hidden></p>
             </div>
           </div>
-          <div id="impact-sev" class="sev-chips" aria-label="Цели по severity" hidden></div>
+          <div id="impact-sev" class="sev-chips" aria-label="Цели по важности" hidden></div>
           <div id="impact-toolbar" class="impact-toolbar" hidden>
             <label class="inline-label">Сортировка
               <select id="impact-sort" aria-label="Сортировка целей">
-                <option value="severity" selected>severity</option>
+                <option value="severity" selected>важность</option>
                 <option value="distance">расстояние</option>
                 <option value="file">файл</option>
                 <option value="name">имя</option>
@@ -332,10 +338,10 @@
           </div>
           <div class="impact-filters">
             <div id="impact-filters-sev" class="switch" role="group" aria-label="Severity" hidden>
-              <label class="kind"><input type="checkbox" data-sev="critical" checked> critical</label>
-              <label class="kind"><input type="checkbox" data-sev="high" checked> high</label>
-              <label class="kind"><input type="checkbox" data-sev="medium" checked> medium</label>
-              <label class="kind"><input type="checkbox" data-sev="low" checked> low</label>
+              <label class="kind"><input type="checkbox" data-sev="critical" checked> критично</label>
+              <label class="kind"><input type="checkbox" data-sev="high" checked> высоко</label>
+              <label class="kind"><input type="checkbox" data-sev="medium" checked> средне</label>
+              <label class="kind"><input type="checkbox" data-sev="low" checked> низко</label>
             </div>
             <div id="impact-filters-dir" class="switch" role="group" aria-label="Направление" hidden>
               <label class="kind"><input type="checkbox" data-dir="dependent" checked> зависит</label>
@@ -659,6 +665,9 @@
 
   var cy = null;
   var canvasMode = "empty";
+  // The id the current picture was drawn for; a canvas may contain this id as
+  // a neighbour of another root, which must not be mistaken for "same picture".
+  var canvasAnchor = null;
   var blastOrigin = null;
   var blastNote = "";
   var blastRaw = "";
@@ -702,6 +711,7 @@
   var repoFilter = "";
   var workspaceMeta = null;
   var workspaceLinks = [];
+  var headerTotals = null;
   var lastWalk = null;
   var lastImpactRequest = null;
   var impactLimit = 50;
@@ -797,6 +807,27 @@
     return Math.round(n / 86400) + " дн";
   }
 
+  function ageLongRu(seconds) {
+    var n = Number(seconds);
+    if (!Number.isFinite(n) || n < 0) return "";
+    if (n < 60) return "меньше минуты";
+    var total = Math.round(n / 60);
+    var days = Math.floor(total / 1440);
+    var hours = Math.floor((total % 1440) / 60);
+    var minutes = total % 60;
+    if (days > 0) return days + " дн" + (hours ? " " + hours + " ч" : "");
+    if (hours > 0) return hours + " ч" + (minutes ? " " + minutes + " мин" : "");
+    return Math.max(1, minutes) + " мин";
+  }
+
+  function staleSummary(meta) {
+    var age = meta && meta.index_age_seconds != null
+      ? ageLongRu(meta.index_age_seconds)
+      : "";
+    return "Индекс устарел" + (age ? ": " + age + " назад" : "")
+      + ". Запустите `ctxspan index`, чтобы ответы были точными.";
+  }
+
   function formatStamp(seconds) {
     var n = Number(seconds);
     if (!Number.isFinite(n) || n <= 0) return "";
@@ -860,8 +891,14 @@
       kind: node.kind || prev.kind || kindFromId(node.id),
       name: node.name != null && node.name !== "" ? node.name : (prev.name || null),
       path: node.path != null && node.path !== "" ? node.path : (prev.path || null),
-      line: node.line != null && node.line !== "" ? node.line : (prev.line != null ? prev.line : null)
+      line: node.line != null && node.line !== "" ? node.line : (prev.line != null ? prev.line : null),
+      root: node.root != null && node.root !== "" ? node.root : (prev.root || null)
     });
+  }
+
+  function nodeRoot(id) {
+    var node = id ? catalog.get(id) : null;
+    return node && node.root ? node.root : null;
   }
 
   function nodeLabel(kind) {
@@ -899,7 +936,10 @@
       document.getElementById("card-kind").textContent = nodeLabel(node.kind);
       var where = node.path || "";
       if (where && node.line != null) where += ":" + node.line;
-      document.getElementById("card-where").textContent = where || "Файл в графе не записан.";
+      if (node.root) where += (where ? " · " : "") + "репо: " + basename(node.root);
+      var whereEl = document.getElementById("card-where");
+      whereEl.textContent = where || "Файл в графе не записан.";
+      whereEl.title = node.root || where || "";
       document.getElementById("card-id").textContent = node.id;
       document.getElementById("editor-fallback").hidden = true;
       hideWhy();
@@ -1041,7 +1081,8 @@
     spots.hidden = true;
     spotsList.replaceChildren();
     try {
-      var data = await requestJson(withRoot("/api/explain?id=" + encodeURIComponent(nodeId)), "объясняю узел");
+      var scope = (catalog.get(nodeId) || {}).root || null;
+      var data = await requestJson(withRoot("/api/explain?id=" + encodeURIComponent(nodeId), scope), "объясняю узел");
       // `nodeId` is the neighbour of the selected node, so its side of the
       // edge is the opposite direction of what the card row shows.
       var list = direction === "in" ? (data.outgoing || []) : (data.incoming || []);
@@ -1538,11 +1579,12 @@
   async function loadCallers() {
     if (!selectedId) return;
     var depth = Number(document.getElementById("callers-depth").value) || 2;
+    var scope = (catalog.get(selectedId) || {}).root || null;
     var token = ++drawToken;
     setStatus("Загрузка вызывающих…");
     try {
       var data = await requestJson(withRoot("/api/callers-tree?id=" + encodeURIComponent(selectedId)
-        + "&depth=" + depth), "загружаю вызывающих");
+        + "&depth=" + depth, scope), "загружаю вызывающих");
       if (token !== drawToken) return;
       var root = data.resolved_id || selectedId;
       callersData = data;
@@ -1884,6 +1926,19 @@
     return parts.join(" + ");
   }
 
+  function sourceLabelRu(sources, ref) {
+    var list = Array.isArray(sources) ? sources : [];
+    var parts = list.map(function (name) {
+      if (name === "files") return "файлы";
+      if (name === "since") return ref ? "с " + ref : "с коммита";
+      if (name === "staged") return "проиндексированные изменения";
+      if (name === "working_tree") return "рабочее дерево";
+      if (name === "stdin") return "поток stdin";
+      return String(name);
+    });
+    return parts.join(" + ");
+  }
+
   function selectedReviewFiles() {
     var files = lastImpact && lastImpact.query && Array.isArray(lastImpact.query.files)
       ? lastImpact.query.files
@@ -1966,7 +2021,7 @@
   }
 
   function navState() {
-    var state = { tab: currentTab(), sel: selectedId || null, sort: impactSort, kind: impactKind, file: impactFileFilter };
+    var state = { tab: currentTab(), sel: selectedId || null, root: selectedId ? nodeRoot(selectedId) : null, sort: impactSort, kind: impactKind, file: impactFileFilter };
     if (lastImpact) {
       var sevOn = [];
       document.querySelectorAll("#impact-panel input[data-sev]").forEach(function (input) {
@@ -1984,8 +2039,14 @@
     return state;
   }
 
+  // Set while a `popstate` restore is in flight: any `selectTab`/`fillCard`
+  // work that the restore triggers must not push a new history entry, or the
+  // browser forward stack is truncated.
+  var historyRestoring = false;
+  var historyRestoreToken = 0;
+
   function pushHistory() {
-    if (initInProgress) return;
+    if (initInProgress || historyRestoring) return;
     if (!window.history || !history.pushState) {
       updateHash();
       return;
@@ -2005,7 +2066,7 @@
     updateHash();
   }
 
-  function applyNavState(state) {
+  async function applyNavState(state) {
     if (!state) return;
     if (state.sort && state.sort !== impactSort) {
       impactSort = state.sort;
@@ -2033,27 +2094,88 @@
     var fileEl = document.getElementById("impact-file-filter");
     if (fileEl && state.file != null) fileEl.value = state.file;
     if (lastImpact) applyImpactFilters();
-    if (state.sel && cy && cy.getElementById(state.sel).length) {
-      focusNode(state.sel, true);
-    } else if (!state.sel) {
+    if (state.tab === "impact") {
+      selectTab("impact", true);
+      if (state.sel && impactTargetById.has(state.sel)) {
+        selectImpactTarget(impactTargetById.get(state.sel), null);
+      }
+      updateCrumbs();
+      return;
+    }
+    var onCanvas = !!(state.sel && cy && cy.getElementById(state.sel).length);
+    var stateRoot = state.root || nodeRoot(state.sel);
+    var nodeLike = !state.tab || state.tab === "node";
+    // A module/path/cycle/overlay picture stays useful when another of its
+    // nodes is focused (that is what a click inside it does). A plain
+    // neighbourhood picture is tied to its root: another neighbour is not the
+    // same picture and must be re-drawn on Back/Forward.
+    var keepPicture = canvasMode !== "neighbors" && canvasMode !== "empty";
+    if (state.sel) {
+      if (state.tab === "modules") {
+        await openModule(state.sel);
+      } else if (state.tab === "cycles" && cycleItems.length) {
+        var cycleIndex = -1;
+        cycleItems.forEach(function (cycle, index) {
+          if (cycleIndex >= 0) return;
+          var found = (cycle.nodes || []).some(function (entry) {
+            var node = nodeRecord(entry);
+            return node && node.id === state.sel;
+          });
+          if (found) cycleIndex = index;
+        });
+        if (cycleIndex >= 0) {
+          selectTab("cycles", true);
+          drawCycle(cycleIndex);
+        } else {
+          await loadNeighbors(state.sel, 1, stateRoot);
+        }
+      } else if (state.tab === "route") {
+        // Back/Forward into a route: rebuild the same route picture.
+        document.getElementById("route-id").value = state.sel;
+        await runRoute(stateRoot);
+      } else if (state.tab === "boundary") {
+        document.getElementById("boundary-id").value = state.sel;
+        var boundary = await runBoundary(stateRoot);
+        if (boundary && boundary.origin) {
+          selectTab("boundary", true);
+          drawBoundary(state.sel);
+        }
+      } else if (onCanvas && state.tab !== "cycles" && (!nodeLike || canvasAnchor === state.sel || keepPicture)) {
+        // The same picture: only move the focus (e.g. a click inside a module
+        // or overlay graph). A different anchor means the selected id is merely
+        // a neighbour of another root, so the picture must be rebuilt.
+        focusNode(state.sel, true);
+        if (state.tab) selectTab(state.tab, true);
+      } else {
+        // Back/Forward to a node that is no longer on the canvas: rebuild its
+        // neighbourhood instead of leaving the card without a picture.
+        selectedId = state.sel;
+        await loadNeighbors(state.sel, 1, stateRoot);
+      }
+    } else {
       selectedId = null;
       fillCard(null);
-    }
-    if (state.tab) selectTab(state.tab, true);
-    if (state.tab === "impact" && state.sel && impactTargetById.has(state.sel)) {
-      selectImpactTarget(impactTargetById.get(state.sel), null);
+      if (state.tab) selectTab(state.tab, true);
     }
     updateCrumbs();
   }
 
   function handleEscape() {
+    var shortcuts = document.getElementById("shortcuts");
+    if (shortcuts && shortcuts.open) {
+      shortcuts.open = false;
+      return;
+    }
     var suggest = document.getElementById("search-suggest");
     if (suggest && !suggest.hidden) {
       closeSuggest();
       return;
     }
     var menu = document.getElementById("export-menu");
-    if (menu) menu.open = false;
+    if (menu && menu.open) {
+      menu.open = false;
+      return;
+    }
     if (selectionTrail.length > 1) {
       selectionTrail.pop();
       var prev = selectionTrail[selectionTrail.length - 1];
@@ -2157,7 +2279,7 @@
         ? impactSource.sources
         : (Array.isArray(query.sources) ? query.sources : []);
       lines.push("## Изменение");
-      lines.push("- источник: " + (sourceLabel(sources, impactSource ? impactSource.ref : null) || "files"));
+      lines.push("- источник: " + (sourceLabelRu(sources, impactSource ? impactSource.ref : null) || "файлы"));
       lines.push("- файлов: " + (summary.files != null ? summary.files : 0)
         + " · изменённых узлов: " + (summary.changed_nodes != null ? summary.changed_nodes : 0)
         + " · целей: " + (summary.affected_nodes != null ? summary.affected_nodes : impactRows.length));
@@ -2300,6 +2422,13 @@
   }
 
   function closeSuggest() {
+    // Invalidate an in-flight `/api/find` and a pending debounce so a late
+    // response cannot re-open a list the user already dismissed.
+    suggestState.token += 1;
+    if (suggestState.timer) {
+      clearTimeout(suggestState.timer);
+      suggestState.timer = null;
+    }
     var box = document.getElementById("search-suggest");
     if (box) {
       box.hidden = true;
@@ -2383,7 +2512,7 @@
       closeSuggest();
       hideMatches();
       remember(item.node);
-      loadNeighbors(item.node.id, 1);
+      loadNeighbors(item.node.id, 1, item.node.root);
     }
   }
 
@@ -2432,6 +2561,7 @@
         var group = groups[index.get(kind)];
         var label = (isExactMatch(node, q) ? "= " : "") + (node.name || shortTail(node.id));
         var meta = node.kind || "";
+        if (node.root) meta += (meta ? " · " : "") + "репо: " + basename(node.root);
         if (node.path) meta += (meta ? " · " : "") + node.path + (node.line != null ? ":" + node.line : "");
         group.items.push({ label: label, meta: meta, node: node });
         group.kind = kind;
@@ -2487,8 +2617,19 @@
     var timer = null;
     var token = 0;
     function close() {
+      // Invalidate an in-flight `/api/find` and a pending debounce.
+      token += 1;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
       box.hidden = true;
       box.replaceChildren();
+    }
+    function choose(node) {
+      input.value = node.id;
+      close();
+      input.focus();
     }
     input.addEventListener("input", function () {
       if (timer) clearTimeout(timer);
@@ -2518,11 +2659,9 @@
             if (node.root) suggestBits.push("репо: " + basename(node.root));
             meta.textContent = suggestBits.join(" · ");
             btn.append(name, meta);
-            btn.addEventListener("mousedown", function (evt) {
+            btn.addEventListener("click", function (evt) {
               evt.preventDefault();
-              input.value = node.id;
-              close();
-              input.focus();
+              choose(node);
             });
             box.append(btn);
           });
@@ -2533,10 +2672,19 @@
       }, 260);
     });
     input.addEventListener("blur", function () {
-      setTimeout(close, 150);
+      setTimeout(function () {
+        // A click on a suggestion keeps focus inside the list long enough for
+        // the click handler to run, so do not close under the user's cursor.
+        if (document.activeElement && box.contains(document.activeElement)) return;
+        close();
+      }, 150);
     });
     input.addEventListener("keydown", function (evt) {
-      if (evt.key === "Escape") close();
+      if (evt.key === "Escape" && !box.hidden) {
+        // The first Esc closes the list only; it must not clear the selection.
+        evt.stopPropagation();
+        close();
+      }
     });
   }
 
@@ -2635,10 +2783,12 @@
 
     cy.elements().remove();
     if (!elements.length) {
+      canvasAnchor = null;
       hint.hidden = false;
       return;
     }
     cy.add(elements);
+    canvasAnchor = rootId || null;
     var root = rootId && cy.getElementById(rootId).length
       ? cy.getElementById(rootId)
       : cy.nodes().first();
@@ -2901,8 +3051,11 @@
     var seen = new Set();
     var out = [];
     (matches || []).forEach(function (node) {
-      if (!node || !node.id || seen.has(node.id)) return;
-      seen.add(node.id);
+      if (!node || !node.id) return;
+      // In a workspace the same id exists in more than one repo: keep both.
+      var key = (node.root || "") + "\u0000" + node.id;
+      if (seen.has(key)) return;
+      seen.add(key);
       out.push(node);
     });
     return out;
@@ -2920,7 +3073,7 @@
     });
   }
 
-  function showMatches(matches, query) {
+  function showMatches(matches, query, onPick) {
     var section = document.getElementById("matches-section");
     var list = document.getElementById("matches");
     var title = document.getElementById("matches-title");
@@ -2973,15 +3126,20 @@
         btn.append(name, meta);
         btn.addEventListener("click", function () {
           setStatus("");
-          loadNeighbors(node.id, 1);
+          if (onPick) {
+            onPick(node);
+            return;
+          }
+          loadNeighbors(node.id, 1, node.root);
         });
         list.append(btn);
       });
     });
     section.hidden = list.childElementCount === 0;
+    if (!section.hidden) hideStartCard();
   }
 
-  function applyNeighbors(data, requestedId) {
+  function applyNeighbors(data, requestedId, keepTab) {
     var nodes = Array.isArray(data.nodes) ? data.nodes : [];
     var candidates = Array.isArray(data.candidates) ? data.candidates : [];
     nodes.forEach(remember);
@@ -3005,7 +3163,7 @@
     }
     drawGraph(drawNodes, data.edges || [], root, true);
     selectedId = root;
-    fillCard(root);
+    fillCard(root, keepTab);
     showOmitted(omittedCount(data), "nodes", omittedCount(data) > 0);
     addCrossRepoLinks();
     maybeTimeToFirstTarget();
@@ -3014,11 +3172,14 @@
     announce("Выбран " + ((catalog.get(root) || {}).name || root) + "; узлов: " + cy.nodes().length);
   }
 
-  async function loadNeighbors(id, depthOverride) {
+  async function loadNeighbors(id, depthOverride, rootOverride, keepTab) {
     if (!id) return;
     var token = ++drawToken;
+    // The active repo chip wins over a remembered root; an explicit candidate
+    // root (a match, a hole, a saved view) wins over both.
+    var scope = rootOverride || repoFilter || nodeRoot(id) || null;
     selectedId = id;
-    if (catalog.has(id)) fillCard(id);
+    if (catalog.has(id)) fillCard(id, keepTab);
     var kinds = selectedKinds();
     var depth = depthOverride != null ? depthOverride : depthValue();
     if (depthOverride != null) {
@@ -3029,7 +3190,7 @@
     if (kinds.length === 0) {
       var alone = catalog.get(id) || { id: id, kind: kindFromId(id) };
       drawGraph([alone], [], id, true);
-      fillCard(id);
+      fillCard(id, keepTab);
       showOmitted(0, "nodes");
       clearCycleActive();
       setStatus("");
@@ -3037,16 +3198,16 @@
     }
     var limitEl = document.getElementById("walk-limit");
     var limit = limitEl ? Number(limitEl.value) || 50 : 50;
-    lastWalk = { id: id, depth: depth, kinds: kinds.slice(), limit: limit };
+    lastWalk = { id: id, depth: depth, kinds: kinds.slice(), limit: limit, root: scope };
     setStatus("Загрузка окрестности…");
     try {
       var url = withRoot("/api/neighbors?id=" + encodeURIComponent(id)
         + "&depth=" + depth
         + "&kinds=" + encodeURIComponent(kinds.join(","))
-        + "&limit=" + limit);
+        + "&limit=" + limit, scope);
       var data = await requestJson(url, "загружаю окрестность");
       if (token !== drawToken) return;
-      applyNeighbors(data, id);
+      applyNeighbors(data, id, keepTab);
     } catch (err) {
       if (token !== drawToken) return;
       if (err && err.name === "AbortError") return;
@@ -3054,9 +3215,11 @@
     }
   }
 
-  async function loadBlast(id) {
+  async function loadBlast(id, keepTab) {
     if (!id) return;
     var token = ++drawToken;
+    // The active repo chip wins over a remembered root.
+    var scope = repoFilter || nodeRoot(id) || null;
     selectedId = id;
     lastWalk = null;
     affectedMode = "blast";
@@ -3072,10 +3235,10 @@
     setStatus("Считаю, кого заденет изменение…");
     try {
       var data = await requestJson(withRoot("/api/blast?id=" + encodeURIComponent(id)
-        + "&depth=3&limit=" + limit), "считаю blast");
+        + "&depth=3&limit=" + limit, scope), "считаю blast");
       if (token !== drawToken) return;
-      lastBlastRequest = { id: id, limit: limit };
-      renderBlast(data, id);
+      lastBlastRequest = { id: id, limit: limit, root: scope, keepTab: !!keepTab };
+      renderBlast(data, id, keepTab);
       showOmitted(omittedCount(data), "nodes", omittedCount(data) > 0);
       addCrossRepoLinks();
       maybeTimeToFirstTarget();
@@ -3110,13 +3273,13 @@
         showMatches([]);
         remember(unique[0]);
         setStatus("");
-        loadNeighbors(unique[0].id, 1);
+        loadNeighbors(unique[0].id, 1, unique[0].root);
         return;
       }
       showMatches(matches, q);
       setStatus(countPhrase(unique.length, "совпадение", "совпадения", "совпадений")
         + (openFirst ? "." : ". Enter откроет первое."));
-      if (openFirst) loadNeighbors(unique[0].id, 1);
+      if (openFirst) loadNeighbors(unique[0].id, 1, unique[0].root);
     } catch (err) {
       if (token !== searchToken) return;
       setStatus("Запрос поиска не выполнен.");
@@ -3152,9 +3315,17 @@
     }
     var first = nodeRecord(nodes[0]);
     var root = preferred || (first && first.id) || null;
-    drawGraph(nodes, cycle.edges || [], root, false, kind, "cycle");
+    drawGraph(nodes, cycle.edges || [], root, !!root, kind, "cycle");
     if (token !== drawToken) return;
     lastCycleIndex = index;
+    // Keep the card, crumbs and live region in step with the drawn cycle:
+    // otherwise they still describe the node selected before the click.
+    if (root) {
+      selectedId = root;
+      fillCard(root, true);
+    }
+    updateCrumbs();
+    announce("Цикл " + (index + 1) + " из " + cycleItems.length + ": " + cycleLabel(cycle));
     showOmitted(omittedCount(cyclePayload), "cycles");
     document.querySelectorAll("#cycles button").forEach(function (btn) {
       var on = Number(btn.dataset.index) === index;
@@ -3337,6 +3508,7 @@
         meta.className = "match-meta";
         var bits = [];
         if (hub.kind) bits.push(nodeLabel(hub.kind));
+        if (hub.root) bits.push("репо: " + basename(hub.root));
         if (hub.path) bits.push(hub.path + (hub.line != null ? ":" + hub.line : ""));
         if (bits.length) meta.textContent = bits.join(" · ");
         btn.append(meta);
@@ -3349,7 +3521,7 @@
         }
         btn.addEventListener("click", function () {
           setStatus("");
-          loadNeighbors(hub.id);
+          loadNeighbors(hub.id, null, hub.root);
         });
         list.append(btn);
       });
@@ -3374,7 +3546,10 @@
     boundary: "Введите пакет и нажмите «Показать»."
   };
   var TAB_OWNS = {
-    node: ["neighbors", "blast", "module", "callers", "impact"],
+    // A click inside a module/cycle picture turns the tab into `node` but must
+    // keep the picture; the module/cycle tabs keep their own ownership too, so
+    // switching to impact/route/boundary/holes still clears it.
+    node: ["neighbors", "blast", "module", "module-focus", "modules", "cycle", "callers", "impact", "row", "path", "boundary"],
     impact: ["impact"],
     cycles: ["cycle", "loops"],
     modules: ["modules", "module-focus"],
@@ -3396,10 +3571,18 @@
     if (empty) empty.hidden = false;
   }
 
+  function tabHint(name) {
+    if (name === "impact" && affectedMode === "blast") {
+      return "Blast идёт от узла: целей не найдено.";
+    }
+    return TAB_HINT[name] || TAB_HINT.node;
+  }
+
   function clearCanvasForTab(name) {
     if (!cy) return;
     cy.elements().remove();
     canvasMode = "empty";
+    canvasAnchor = null;
     overlayMode = "";
     overlayRoles = new Map();
     pathTotal = 0;
@@ -3407,14 +3590,16 @@
     paintViewButtons();
     hideStartCard();
     hint.hidden = false;
-    hint.textContent = TAB_HINT[name] || TAB_HINT.node;
+    hint.textContent = tabHint(name);
     applyZoomClasses();
   }
 
   function updateCanvasEmptyState(name) {
     var empty = !cy || cy.nodes().length === 0;
     var start = document.getElementById("start-card");
-    var showStart = empty && name === "node" && canvasMode === "empty";
+    var matches = document.getElementById("matches-section");
+    var matchesVisible = matches && !matches.hidden;
+    var showStart = empty && name === "node" && canvasMode === "empty" && !matchesVisible && !selectedId;
     if (start) start.hidden = !showStart;
     if (showStart) {
       hint.hidden = true;
@@ -3422,7 +3607,7 @@
     }
     if (empty) {
       hint.hidden = false;
-      hint.textContent = TAB_HINT[name] || TAB_HINT.node;
+      hint.textContent = tabHint(name);
     } else {
       hint.hidden = true;
     }
@@ -3442,7 +3627,7 @@
     var diagSummary = document.getElementById("diag-summary");
     if (diag && diagSummary) {
       var diagActive = DIAG_TABS.indexOf(name) >= 0;
-      diag.open = diagActive;
+      if (diagActive) diag.open = true;
       if (diagActive) {
         var active = document.querySelector('.side-tab[data-tab="' + name + '"]');
         diagSummary.textContent = "Диагностика: " + (active ? active.textContent : name);
@@ -3499,17 +3684,30 @@
 
   async function loadDiscoveryKinds(kinds) {
     // One request per kind so a long `mod:` list cannot crowd out `pkg:`.
-    var lists = await Promise.all(kinds.map(function (kind) {
-      return getJson(withRoot("/api/kinds?kinds=" + encodeURIComponent(kind) + "&limit=20"))
-        .then(function (data) { return Array.isArray(data.nodes) ? data.nodes : []; })
-        .catch(function () { return []; });
-    }));
+    // In an all-repos workspace `/api/kinds` only returns the first graph, so
+    // ask every repo with the same limit and merge the copies by (root, id).
+    var scopes = [null];
+    if (!repoFilter && workspaceMeta && Array.isArray(workspaceMeta.repos)) {
+      var roots = workspaceMeta.repos.map(function (repo) { return repo && repo.root; }).filter(Boolean);
+      if (roots.length > 1) scopes = roots;
+    }
+    var jobs = [];
+    scopes.forEach(function (scope) {
+      kinds.forEach(function (kind) {
+        jobs.push(getJson(withRoot("/api/kinds?kinds=" + encodeURIComponent(kind) + "&limit=20", scope))
+          .then(function (data) { return Array.isArray(data.nodes) ? data.nodes : []; })
+          .catch(function () { return []; }));
+      });
+    });
+    var lists = await Promise.all(jobs);
     var out = [];
     var seen = new Set();
     lists.forEach(function (list) {
       list.forEach(function (node) {
-        if (!node || !node.id || seen.has(node.id)) return;
-        seen.add(node.id);
+        if (!node || !node.id) return;
+        var key = (node.root || "") + "\u0000" + node.id;
+        if (seen.has(key)) return;
+        seen.add(key);
         out.push(node);
       });
     });
@@ -3528,6 +3726,7 @@
     var meta = document.createElement("span");
     meta.className = "match-meta";
     var bits = [node.kind || kindFromId(node.id)];
+    if (node.root) bits.push("репо: " + basename(node.root));
     if (node.path) bits.push(node.path + (node.line != null ? ":" + node.line : ""));
     meta.textContent = bits.join(" · ");
     btn.append(name, meta);
@@ -3547,7 +3746,7 @@
       box.append(suggestionRow(node, function (picked) {
         var input = document.getElementById("boundary-id");
         if (input) input.value = picked.id;
-        runBoundary();
+        runBoundary(picked.root || null);
       }));
     });
     box.hidden = nodes.length === 0;
@@ -3567,7 +3766,7 @@
       box.append(suggestionRow(node, function (picked) {
         var input = document.getElementById("route-id");
         if (input) input.value = picked.id;
-        runRoute();
+        runRoute(picked.root || null);
       }));
     });
     box.hidden = nodes.length === 0;
@@ -3606,7 +3805,11 @@
       }).filter(Boolean).sort(function (a, b) {
         return b.degree - a.degree || String(a.node.id).localeCompare(String(b.node.id));
       }).slice(0, 50);
+      var allRepos = !!workspaceMeta && !repoFilter;
       list.replaceChildren();
+      modulesNote.textContent = allRepos && !rows.length
+        ? "Выберите репозиторий: модули строятся в рамках одного репозитория."
+        : "";
       rows.forEach(function (row) {
         remember(row.node);
         var btn = document.createElement("button");
@@ -3632,7 +3835,7 @@
         btn.addEventListener("click", function () { openModule(row.node.id); });
         list.append(btn);
       });
-      empty.hidden = rows.length !== 0;
+      empty.hidden = rows.length !== 0 || allRepos;
     } catch (err) {
       modulesLoaded = false;
       list.replaceChildren();
@@ -3645,21 +3848,26 @@
     if (!id) return;
     setModulesError("");
     var token = ++drawToken;
+    var scope = nodeRoot(id);
     setStatus("Загрузка модуля…");
     try {
-      var data = await requestJson(withRoot("/api/neighbors?id=" + encodeURIComponent(id) + "&depth=1&kinds=IMPORTS"), "загружаю модуль");
+      var data = await requestJson(withRoot("/api/neighbors?id=" + encodeURIComponent(id) + "&depth=1&kinds=IMPORTS", scope), "загружаю модуль");
       if (token !== drawToken) return;
       var nodes = Array.isArray(data.nodes) ? data.nodes : [];
       if (!nodes.length && !(data.edges || []).length) {
         setStatus("Модуль в графе не найден.");
         return;
       }
+      // A deep link/reload starts with an empty catalog: the card needs the
+      // module node metadata, not only the canvas elements.
+      nodes.forEach(remember);
       var root = data.resolved_id || id;
       drawGraph(nodes, data.edges || [], root, true, "IMPORTS", "module-focus");
       selectedId = root;
       fillCard(root, true);
       selectTab("modules");
       setStatus("");
+      announce("Выбран " + ((catalog.get(root) || {}).name || root) + "; узлов: " + cy.nodes().length);
     } catch (err) {
       if (token !== drawToken) return;
       setStatus("Запрос модуля не выполнен.");
@@ -3690,7 +3898,12 @@
     try {
       var data = await requestJson(withRoot("/api/hubs"), "загружаю хабы");
       hubsData = data;
-      hubsNote.textContent = "Статический расчёт по CALLS. Нет входящей связи — не доказательство, что функцию никто не вызывает.";
+      var hubsAllRepos = !!workspaceMeta && !repoFilter;
+      var hubCount = (Array.isArray(data.most_called) ? data.most_called.length : 0)
+        + (Array.isArray(data.calls_most) ? data.calls_most.length : 0);
+      hubsNote.textContent = hubsAllRepos && !hubCount
+        ? "Выберите репозиторий: хабы считаются в рамках одного репозитория."
+        : "Статический расчёт по CALLS. Нет входящей связи — не доказательство, что функцию никто не вызывает.";
       setRawDetail("hubs-raw", "hubs-note-raw", typeof data.note === "string" ? data.note : "");
       renderHubsAll();
     } catch (err) {
@@ -3718,6 +3931,16 @@
     return re.test(path) || re.test(id);
   }
 
+  function syncHoleChips() {
+    var select = document.getElementById("holes-kind");
+    var current = select ? select.value : "";
+    document.querySelectorAll("#holes-counts .sev-chip").forEach(function (chip) {
+      var on = (chip.dataset.kind || "") === current;
+      chip.classList.toggle("is-active", on);
+      chip.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
   function renderHoleCounts(rows) {
     var box = document.getElementById("holes-counts");
     if (!box) return;
@@ -3727,21 +3950,29 @@
       counts.set(key, (counts.get(key) || 0) + 1);
     });
     box.replaceChildren();
+    var kindSelect = document.getElementById("holes-kind");
+    var current = kindSelect ? kindSelect.value : "";
     var keys = Array.from(counts.keys()).sort();
     keys.forEach(function (key) {
       var chip = document.createElement("button");
       chip.type = "button";
       chip.className = "sev-chip";
+      chip.dataset.kind = key;
+      var on = current === key;
+      chip.classList.toggle("is-active", on);
+      chip.setAttribute("aria-pressed", on ? "true" : "false");
       chip.textContent = missingLabel(key) + " " + counts.get(key);
       chip.title = "показать только этот вид дыры";
       chip.addEventListener("click", function () {
         var select = document.getElementById("holes-kind");
         if (select) select.value = key;
         renderHoles();
+        syncHoleChips();
       });
       box.append(chip);
     });
     box.hidden = keys.length === 0;
+    syncHoleChips();
   }
 
   function renderHoles() {
@@ -3793,13 +4024,14 @@
         var meta = document.createElement("span");
         meta.className = "match-meta";
         var bits = [nodeLabel(hole.kind || kindFromId(hole.id))];
+        if (hole.root) bits.push("репо: " + basename(hole.root));
         if (hole.path) bits.push(hole.path);
         meta.textContent = bits.join(" · ");
         btn.append(meta);
         btn.addEventListener("click", function () {
           setStatus("");
           remember(hole);
-          loadNeighbors(hole.id);
+          loadNeighbors(hole.id, null, hole.root);
         });
         list.append(btn);
       });
@@ -3875,7 +4107,7 @@
     }
   }
 
-  async function runRoute() {
+  async function runRoute(rootOverride) {
     var id = document.getElementById("route-id").value.trim();
     if (!id) {
       setStatus("Выберите маршрут или операцию из списка.");
@@ -3884,8 +4116,19 @@
     var token = ++drawToken;
     setStatus("Загрузка пути…");
     try {
-      var data = await requestJson(withRoot("/api/route?id=" + encodeURIComponent(id)), "загружаю путь");
+      var data = await requestJson(withRoot("/api/route?id=" + encodeURIComponent(id), rootOverride), "загружаю путь");
       if (token !== drawToken) return;
+      if (data.status === "ambiguous") {
+        var candidates = Array.isArray(data.candidates) ? data.candidates.slice() : [];
+        if (candidates.length) {
+          showMatches(candidates, id, function (picked) {
+            document.getElementById("route-id").value = picked.id;
+            runRoute(picked.root || null);
+          });
+          setStatus("Маршрут есть в нескольких репозиториях — выберите репозиторий.");
+          return;
+        }
+      }
       var nodes = Array.isArray(data.nodes) ? data.nodes.slice() : [];
       nodes.forEach(remember);
       var root = data.origin || data.resolved_id || null;
@@ -3974,7 +4217,7 @@
     setStatus("");
   }
 
-  async function runBoundary() {
+  async function runBoundary(rootOverride) {
     var id = document.getElementById("boundary-id").value.trim();
     if (!id) {
       setStatus("Выберите пакет, крейт или модуль из списка.");
@@ -3982,7 +4225,25 @@
     }
     setStatus("Загрузка границы…");
     try {
-      var data = await requestJson(withRoot("/api/boundaries?id=" + encodeURIComponent(id)), "загружаю границу");
+      var data = await requestJson(withRoot("/api/boundaries?id=" + encodeURIComponent(id), rootOverride), "загружаю границу");
+      if (data.status === "ambiguous") {
+        boundaryPayload = null;
+        var candidates = Array.isArray(data.candidates) ? data.candidates.slice() : [];
+        document.getElementById("boundary-in").replaceChildren();
+        document.getElementById("boundary-out").replaceChildren();
+        boundaryNote.textContent = "";
+        setRawDetail("boundary-raw", "boundary-note-raw", typeof data.note === "string" ? data.note : "");
+        if (candidates.length) {
+          showMatches(candidates, id, function (picked) {
+            document.getElementById("boundary-id").value = picked.id;
+            runBoundary(picked.root || null);
+          });
+          setStatus("Граница есть в нескольких репозиториях — выберите репозиторий.");
+        } else {
+          setStatus("Граница не найдена.");
+        }
+        return null;
+      }
       boundaryPayload = data;
       renderBoundaryColumn(document.getElementById("boundary-in"), data.imported_by);
       renderBoundaryColumn(document.getElementById("boundary-out"), data.imports);
@@ -3992,10 +4253,11 @@
       setRawDetail("boundary-raw", "boundary-note-raw", typeof data.note === "string" ? data.note : "");
       if (!data.origin) {
         setStatus(boundaryNote.textContent ? "" : "Граница не найдена.");
-        return;
+        return null;
       }
       setStatus("");
       selectTab("boundary", true);
+      return data;
     } catch (err) {
       boundaryPayload = null;
       document.getElementById("boundary-in").replaceChildren();
@@ -4003,6 +4265,7 @@
       boundaryNote.textContent = "";
       setRawDetail("boundary-raw", "boundary-note-raw", "");
       setStatus("Запрос границы не выполнен.");
+      return null;
     }
   }
 
@@ -4012,13 +4275,23 @@
     var ageEl = document.getElementById("index-age");
     try {
       var meta = await getJson("/api/meta");
+      var bannerText = document.getElementById("banner-text");
+      var bannerDetails = document.getElementById("banner-details");
+      var bannerRaw = document.getElementById("banner-raw");
       if (meta.stale === true) {
         banner.hidden = false;
-        banner.textContent = meta.stale_reason || "Индекс устарел.";
+        if (bannerText) bannerText.textContent = staleSummary(meta);
+        if (bannerDetails && bannerRaw) {
+          var rawReason = typeof meta.stale_reason === "string" ? meta.stale_reason : "";
+          bannerDetails.hidden = !rawReason;
+          bannerRaw.textContent = rawReason;
+        }
         fitSoon();
       } else {
         banner.hidden = true;
-        banner.textContent = "";
+        if (bannerText) bannerText.textContent = "";
+        if (bannerDetails) bannerDetails.hidden = true;
+        if (bannerRaw) bannerRaw.textContent = "";
       }
       var root = typeof meta.root === "string" ? meta.root : "";
       repoRoot = root;
@@ -4064,9 +4337,8 @@
         var nodes = Number(meta.total_nodes);
         var edges = Number(meta.total_edges);
         if (Number.isFinite(nodes) && Number.isFinite(edges)) {
-          stats.textContent = countPhrase(nodes, "узел", "узла", "узлов")
-            + " · "
-            + countPhrase(edges, "ребро", "ребра", "рёбер");
+          headerTotals = { nodes: nodes, edges: edges };
+          paintHeaderStats();
         }
       }
       renderRepoChips(meta);
@@ -4138,7 +4410,7 @@
     } else if (mode === "callers") {
       note.textContent = "Стрелка — вызов от вызывающего к вызываемому.";
     } else {
-      note.textContent = "Цвет кольца — severity; стиль кольца — направление.";
+      note.textContent = "Цвет кольца — важность; стиль кольца — направление.";
     }
   }
 
@@ -4148,6 +4420,17 @@
     if (sev === "medium") return "средне";
     if (sev === "low") return "низко";
     return sev || "";
+  }
+
+  function matchedByRu(kind) {
+    if (kind === "exact") return "точное совпадение";
+    if (kind === "suffix") return "по окончанию пути";
+    if (kind === "contains") return "по части пути";
+    if (kind === "directory") return "по каталогу";
+    if (kind === "ambiguous") return "уточните путь";
+    if (kind === "none") return "не сопоставлен";
+    if (kind === "test_excluded") return "тестовый файл скрыт";
+    return kind || "";
   }
 
   function dirLabel(dir) {
@@ -4211,6 +4494,7 @@
       var prev = records.get(node.id);
       if (prev) {
         if (meta.role === "target") prev.role = "target";
+        if (!prev.root && node.root) prev.root = node.root;
         Object.keys(meta).forEach(function (key) {
           if (key === "role") return;
           if (prev[key] == null || prev[key] === "" || meta.role === "target") {
@@ -4224,7 +4508,8 @@
         kind: node.kind || kindFromId(node.id),
         name: node.name,
         path: node.path,
-        line: node.line
+        line: node.line,
+        root: node.root || null
       };
       Object.keys(meta).forEach(function (key) { record[key] = meta[key]; });
       records.set(node.id, record);
@@ -4302,9 +4587,11 @@
     if (visible !== total) {
       var bits = [];
       var state = impactFilterState();
+      var offSev = [];
       ["critical", "high", "medium", "low"].forEach(function (sev) {
-        if (!state.sev[sev]) bits.push("severity " + sev);
+        if (!state.sev[sev]) offSev.push(sevLabel(sev));
       });
+      if (offSev.length) bits.push("важность " + offSev.join(", "));
       if (!state.dir.dependent) bits.push("направление зависит");
       if (!state.dir.effect) bits.push("направление эффект");
       if (state.kind) bits.push("вид " + nodeLabel(state.kind));
@@ -4429,7 +4716,8 @@
   function severityBadge(severity) {
     var badge = document.createElement("span");
     badge.className = "severity sev-" + (severity || "low");
-    badge.textContent = severity || "low";
+    badge.textContent = sevLabel(severity || "low");
+    badge.title = severity || "low";
     return badge;
   }
 
@@ -4644,6 +4932,7 @@
   function selectImpactTarget(target, row) {
     if (!target || !target.node) return;
     selectedId = target.node.id;
+    remember(target.node);
     pushSelection(target.node.id);
     document.querySelectorAll("#impact-list .target-row").forEach(function (btn) {
       var on = btn.dataset.id === target.node.id;
@@ -4764,8 +5053,9 @@
       : (Array.isArray(query.sources) ? query.sources : []);
     var ref = impactSource ? impactSource.ref : null;
     if (sourceEl) {
-      sourceEl.textContent = "источник изменения: " + (sourceLabel(sources, ref) || "files")
+      sourceEl.textContent = "источник изменения: " + (sourceLabelRu(sources, ref) || "файлы")
         + (ref ? " (git ref, только для чтения)" : "");
+      sourceEl.title = sourceLabel(sources, ref) || "files";
     }
     context.hidden = false;
     var head = "файлов: " + fileCount.toLocaleString("ru-RU")
@@ -4805,7 +5095,7 @@
       var count = Number(counts[sev] || 0);
       var chip = document.createElement("span");
       chip.className = "sev-chip sev-" + sev + (count === 0 ? " is-zero" : "");
-      chip.textContent = sev + " " + count;
+      chip.textContent = sevLabel(sev) + " " + count;
       chip.title = "целей severity " + sev;
       sevEl.append(chip);
     });
@@ -4833,7 +5123,8 @@
       if (file.matched_by) {
         var matched = document.createElement("span");
         matched.className = "match-meta";
-        matched.textContent = file.matched_by;
+        matched.textContent = matchedByRu(file.matched_by);
+        matched.title = file.matched_by;
         row.append(matched);
       }
       row.title = "показать только цели этого файла";
@@ -4846,10 +5137,25 @@
       filesList.append(row);
     });
 
-    var unmatched = Array.isArray(impact.unmatched_files) ? impact.unmatched_files : [];
+    var ambiguousInputs = new Set();
+    files.forEach(function (file) {
+      if (!file || file.matched_by !== "ambiguous") return;
+      if (file.input) ambiguousInputs.add(String(file.input));
+      if (file.path) ambiguousInputs.add(String(file.path));
+    });
+    var ambiguousRepos = Array.isArray(impact.ambiguous_repo_files) ? impact.ambiguous_repo_files : [];
+    ambiguousRepos.forEach(function (name) { ambiguousInputs.add(String(name)); });
+    var unmatched = (Array.isArray(impact.unmatched_files) ? impact.unmatched_files : [])
+      .filter(function (name) { return !ambiguousInputs.has(String(name)); });
     if (unmatched.length) {
       unmatchedEl.hidden = false;
       unmatchedEl.textContent = "не найдено в графе: " + unmatched.join(", ");
+    } else if (ambiguousInputs.size) {
+      unmatchedEl.hidden = false;
+      unmatchedEl.textContent = "уточните путь или репозиторий: " + Array.from(ambiguousInputs).join(", ");
+    } else {
+      unmatchedEl.hidden = true;
+      unmatchedEl.textContent = "";
     }
     filesBlock.hidden = files.length === 0 && unmatched.length === 0;
     if (blastMode) {
@@ -5033,6 +5339,7 @@
 
   function drawOverlayGraph(nodes, edges, roots, mode, rowLayout) {
     if (!cy) return;
+    canvasAnchor = roots && roots.length ? roots[0] : null;
     clearUnlinked();
     marked = new Set();
     concealed = new Set();
@@ -5195,7 +5502,7 @@
     }
     roleEl.textContent = roleText;
     var bits = [];
-    if (record.severity) bits.push("severity: " + sevLabel(record.severity));
+    if (record.severity) bits.push("важность: " + sevLabel(record.severity));
     if (record.direction) bits.push("направление: " + dirLabel(record.direction));
     if (record.distance != null) bits.push("расстояние: " + record.distance);
     if (record.relation) bits.push("связь: " + edgeLabel(record.relation));
@@ -5495,6 +5802,11 @@
     var kinds = document.getElementById("graph-path-kinds").value.trim();
     var direction = document.getElementById("graph-path-direction").value;
     var hops = Number(document.getElementById("graph-path-hops").value) || 8;
+    // A path is computed inside one graph: if both endpoints are known to live
+    // in the same workspace repo, scope the request to it.
+    var rootFrom = nodeRoot(from);
+    var rootTo = nodeRoot(to);
+    var scope = rootFrom && rootTo && rootFrom === rootTo ? rootFrom : null;
     var token = ++drawToken;
     setStatus("Поиск пути…");
     try {
@@ -5503,9 +5815,13 @@
         + "&direction=" + encodeURIComponent(direction)
         + "&max_hops=" + encodeURIComponent(hops);
       if (kinds) url += "&kinds=" + encodeURIComponent(kinds);
-      var data = await requestJson(withRoot(url), "ищу путь");
+      var data = await requestJson(withRoot(url, scope), "ищу путь");
       if (token !== drawToken) return;
       fillPathNote(data);
+      if (data.status === "not_found" && data.reason === "missing_node"
+        && workspaceMeta && !repoFilter) {
+        noteEl.textContent = "Путь строится внутри одного репозитория — выберите репозиторий или узлы из одного репо.";
+      }
       if (data.status !== "ok" && data.status !== "same") {
         setStatus("");
         updateHash();
@@ -5608,11 +5924,10 @@
       return;
     }
     var bits = [];
-    if (data.callers_total != null) bits.push("входящих вызовов: " + data.callers_total);
-    if (data.omitted_by_limit) bits.push("не поместилось: " + data.omitted_by_limit);
-    if (partial) bits.push("список не полный");
+    if (data.callers_total != null) bits.push("Входящих вызовов: " + data.callers_total);
+    if (partial) bits.push("Список не полный.");
     note.hidden = false;
-    note.textContent = "Только статические входящие вызовы." + (bits.length ? " " + bits.join(" · ") + "." : "");
+    note.textContent = "Только статические входящие вызовы." + (bits.length ? " " + bits.join(" · ") : "");
     // The server note is English; keep it in the tooltip, not as a paragraph.
     note.title = typeof data.note === "string" ? data.note : "";
   }
@@ -5661,7 +5976,7 @@
     runImpactFiles(files, includeTests, false);
   }
 
-  async function runImpactFiles(files, includeTests, demo, limitOverride) {
+  async function runImpactFiles(files, includeTests, demo, limitOverride, keepTab) {
     var token = ++drawToken;
     var limit = Number(limitOverride || impactLimit || 50);
     lastImpactRequest = { files: files.slice(), includeTests: !!includeTests, limit: limit };
@@ -5681,7 +5996,7 @@
       }
       renderImpactPanel(data);
       drawImpactOverlay(data);
-      selectTab("impact");
+      if (!keepTab) selectTab("impact");
       addCrossRepoLinks();
       maybeTimeToFirstTarget();
       perf.lastRenderMs = Math.round(nowMs() - renderStart);
@@ -5749,9 +6064,10 @@
     }
   }
 
-  function withRoot(url) {
-    if (!repoFilter) return url;
-    return url + (url.indexOf("?") >= 0 ? "&" : "?") + "root=" + encodeURIComponent(repoFilter);
+  function withRoot(url, root) {
+    var scope = root || repoFilter;
+    if (!scope) return url;
+    return url + (url.indexOf("?") >= 0 ? "&" : "?") + "root=" + encodeURIComponent(scope);
   }
 
   function announce(text) {
@@ -5881,6 +6197,7 @@
     var state = {
       tab: currentTab(),
       sel: selectedId,
+      root: selectedId ? nodeRoot(selectedId) : null,
       impactSort: impactSort,
       impactKind: impactKind,
       impactFile: impactFileFilter,
@@ -5995,9 +6312,38 @@
     paintMarks();
     if (!allowScene) return;
     if (savedView.sel) {
-      var node = cy && cy.getElementById(savedView.sel);
-      if (node && node.length) focusNode(savedView.sel, true);
-      else loadNeighbors(savedView.sel, Number(savedView.depth) || 2);
+      var savedRoot = savedView.root || nodeRoot(savedView.sel);
+      var savedNode = cy && cy.getElementById(savedView.sel);
+      if (savedView.tab === "modules") {
+        openModule(savedView.sel);
+      } else if (savedView.tab === "route") {
+        document.getElementById("route-id").value = savedView.sel;
+        runRoute(savedRoot);
+      } else if (savedView.tab === "boundary") {
+        document.getElementById("boundary-id").value = savedView.sel;
+        runBoundary(savedRoot).then(function (data) {
+          if (!data || !data.origin) return;
+          selectTab("boundary", true);
+          drawBoundary(savedView.sel);
+        });
+      } else if (savedView.tab === "cycles" && cycleItems.length) {
+        var savedCycle = -1;
+        cycleItems.forEach(function (cycle, index) {
+          if (savedCycle >= 0) return;
+          var found = (cycle.nodes || []).some(function (entry) {
+            var node = nodeRecord(entry);
+            return node && node.id === savedView.sel;
+          });
+          if (found) savedCycle = index;
+        });
+        if (savedCycle >= 0) drawCycle(savedCycle);
+        else if (savedNode && savedNode.length) focusNode(savedView.sel, true);
+        else loadNeighbors(savedView.sel, Number(savedView.depth) || 2, savedRoot);
+      } else if (savedNode && savedNode.length) {
+        focusNode(savedView.sel, true);
+      } else {
+        loadNeighbors(savedView.sel, Number(savedView.depth) || 2, savedRoot);
+      }
     }
     if (savedView.zoom != null || savedView.pan) {
       setTimeout(function () {
@@ -6105,6 +6451,10 @@
         originEl.hidden = false;
         originEl.textContent = "Сначала выберите узел — blast идёт от узла.";
       }
+      if (hint) {
+        hint.hidden = false;
+        hint.textContent = tabHint("impact");
+      }
       return;
     }
     if (originEl) {
@@ -6119,6 +6469,9 @@
       drawImpactOverlay(lastRealImpact);
     } else {
       renderImpactPanel(null);
+    }
+    if (hint && currentTab() === "impact") {
+      updateCanvasEmptyState("impact");
     }
   }
 
@@ -6198,7 +6551,7 @@
     return targets;
   }
 
-  function renderBlast(data, originId) {
+  function renderBlast(data, originId, keepTab) {
     var origin = catalog.get(originId) || { id: originId, kind: kindFromId(originId) };
     remember(origin);
     var targets = blastTargets(data, originId);
@@ -6233,7 +6586,14 @@
     lastBlast = synth;
     renderImpactPanel(synth);
     drawImpactOverlay(synth);
-    selectTab("impact");
+    var blastEmpty = document.getElementById("impact-empty-note");
+    if (blastEmpty) {
+      blastEmpty.hidden = targets.length !== 0;
+      if (!targets.length) {
+        blastEmpty.textContent = "Blast не нашёл целей: у узла нет статических входящих связей. Это не доказательство, что его никто не использует.";
+      }
+    }
+    if (!keepTab) selectTab("impact");
     var originEl = document.getElementById("blast-origin");
     if (originEl) {
       originEl.hidden = false;
@@ -6251,7 +6611,7 @@
     var head = "Ты — агент ctxspan. Узел: " + (node.name || shortTail(node.id)) + " (" + node.id + ")"
       + (where ? ", файл " + where : "") + ".\n";
     if (task === "impact") {
-      return head + "Задача: что заденет изменение этого узла? Используй MCP-инструмент impact по файлу/узлу, затем при необходимости blast-radius/callers. Верни список затронутых узлов со severity, направлением и уверенностью, а также слепые зоны статического анализа.";
+      return head + "Задача: что заденет изменение этого узла? Используй MCP-инструмент impact по файлу/узлу, затем при необходимости blast-radius/callers. Верни список затронутых узлов с важностью, направлением и уверенностью, а также слепые зоны статического анализа.";
     }
     if (task === "route") {
       return head + "Задача: найди путь от этого узла к связанным данным или маршруту. Используй MCP-инструмент route_to_data или графовый path; верни цепочку с видами рёбер, уверенностью и честно отметь, если путь не найден.";
@@ -6293,7 +6653,7 @@
     requestJson(withRoot("/api/neighbors?id=" + encodeURIComponent(walk.id)
       + "&depth=" + walk.depth
       + "&kinds=" + encodeURIComponent((walk.kinds || []).join(","))
-      + "&limit=" + next), "догружаю обход")
+      + "&limit=" + next, walk.root), "догружаю обход")
       .then(function (data) {
         appendNeighbors(data, walk);
         lastWalk = walk;
@@ -6408,9 +6768,9 @@
     lastBlastRequest.limit = next;
     setStatus("Догружаю blast…");
     requestJson(withRoot("/api/blast?id=" + encodeURIComponent(lastBlastRequest.id)
-      + "&depth=3&limit=" + next), "догружаю blast")
+      + "&depth=3&limit=" + next, lastBlastRequest.root), "догружаю blast")
       .then(function (data) {
-        renderBlast(data, lastBlastRequest.id);
+        renderBlast(data, lastBlastRequest.id, lastBlastRequest.keepTab);
         showOmitted(omittedCount(data), "nodes", omittedCount(data) > 0);
         addCrossRepoLinks();
         setStatus("");
@@ -6424,10 +6784,11 @@
   function loadMoreCallers() {
     if (!selectedId) return;
     var depth = Number(document.getElementById("callers-depth").value) || 2;
+    var scope = (catalog.get(selectedId) || {}).root || null;
     callersLimit = Math.min(500, (Number(callersLimit) || 50) + 50);
     setStatus("Догружаю вызывающих…");
     requestJson(withRoot("/api/callers-tree?id=" + encodeURIComponent(selectedId)
-      + "&depth=" + depth + "&limit=" + callersLimit), "догружаю вызывающих")
+      + "&depth=" + depth + "&limit=" + callersLimit, scope), "догружаю вызывающих")
       .then(function (data) {
         callersData = data;
         callersShown = callersLimit;
@@ -6441,6 +6802,36 @@
       });
   }
 
+  function paintHeaderStats() {
+    if (!stats || !headerTotals) return;
+    var nodes = headerTotals.nodes;
+    var edges = headerTotals.edges;
+    var label = "";
+    if (repoFilter && workspaceMeta && Array.isArray(workspaceMeta.repos)) {
+      var picked = null;
+      workspaceMeta.repos.forEach(function (repo) {
+        if (repo && repo.root === repoFilter) picked = repo;
+      });
+      if (picked && picked.nodes != null && picked.edges != null) {
+        nodes = Number(picked.nodes);
+        edges = Number(picked.edges);
+        label = picked.name || basename(repoFilter);
+      } else {
+        label = basename(repoFilter);
+      }
+    } else if (workspaceMeta) {
+      label = "весь workspace";
+    }
+    var text = countPhrase(nodes, "узел", "узла", "узлов")
+      + " · "
+      + countPhrase(edges, "ребро", "ребра", "рёбер");
+    if (label) text += " · " + label;
+    stats.textContent = text;
+    stats.title = repoFilter
+      ? "счётчики выбранного репозитория"
+      : (workspaceMeta ? "весь workspace" : "счётчики индекса");
+  }
+
   function renderRepoChips(meta) {
     var box = document.getElementById("repo-chips");
     if (!box) return;
@@ -6452,6 +6843,7 @@
       box.hidden = true;
       box.replaceChildren();
       updateCrossNote();
+      paintHeaderStats();
       return;
     }
     var repos = Array.isArray(workspaceMeta.repos) ? workspaceMeta.repos : [];
@@ -6480,6 +6872,15 @@
     });
     box.hidden = false;
     updateCrossNote();
+    paintHeaderStats();
+  }
+
+  function workspaceStatusRu(status) {
+    if (status === "fresh") return "свежий";
+    if (status === "missing") return "не найден";
+    if (status === "stale") return "устарел";
+    if (status === "invalid") return "некорректен";
+    return "недоступен";
   }
 
   function updateCrossNote() {
@@ -6488,22 +6889,33 @@
     if (!workspaceMeta) {
       note.hidden = true;
       note.textContent = "";
+      note.title = "";
       return;
     }
     var total = Number(workspaceMeta.links_total) || 0;
     note.hidden = false;
+    note.title = workspaceMeta.reason || "";
     if (workspaceMeta.status !== "fresh" && !total) {
-      note.textContent = "кросс-репо связи не загружены"
-        + (workspaceMeta.reason ? ": " + workspaceMeta.reason : "") + ".";
+      note.textContent = "кросс-репо связи не загружены: артефакт "
+        + workspaceStatusRu(workspaceMeta.status) + ".";
     } else {
       note.textContent = "кросс-репо связей: " + total
-        + (workspaceMeta.status === "fresh" ? " · артефакт свежий" : " · артефакт " + workspaceMeta.status);
+        + (workspaceMeta.status === "fresh"
+          ? " · артефакт свежий"
+          : " · артефакт " + workspaceStatusRu(workspaceMeta.status));
     }
   }
 
   function refreshRepoScoped() {
-    if (document.getElementById("query") && document.getElementById("query").value.trim()) runSearch(false);
-    if (selectedId) loadNeighbors(selectedId);
+    // Changing the repo chip is a filter change, not navigation: keep the tab
+    // the user is on and re-scope the current selection to the new repo.
+    var activeTab = currentTab();
+    // Lists that are fetched once per repo must be re-fetched for the new chip.
+    modulesLoaded = false;
+    routeSuggestLoaded = false;
+    boundarySuggestLoaded = false;
+    if (activeTab === "node" && document.getElementById("query") && document.getElementById("query").value.trim()) runSearch(false);
+    if (selectedId) loadNeighbors(selectedId, null, repoFilter || null, true);
     loadHubs();
     loadCoverage(document.getElementById("holes-hide-tests").checked ? false : true);
     loadCycles(currentCycleKind || "CALLS");
@@ -6511,10 +6923,11 @@
     if (currentTab() === "boundary") loadBoundarySuggestions();
     if (currentTab() === "route") loadRouteSuggestions();
     if (affectedMode === "blast" && lastBlastRequest) {
-      loadBlast(lastBlastRequest.id);
+      loadBlast(lastBlastRequest.id, activeTab !== "impact");
     } else if (lastImpactRequest) {
-      runImpactFiles(lastImpactRequest.files, lastImpactRequest.includeTests, false, lastImpactRequest.limit);
+      runImpactFiles(lastImpactRequest.files, lastImpactRequest.includeTests, false, lastImpactRequest.limit, activeTab !== "impact");
     }
+    if (currentTab() !== activeTab) selectTab(activeTab, true);
     announce("Фильтр репозитория: " + (repoFilter || "все"));
   }
 
@@ -6572,11 +6985,14 @@
   }
 
   function updateHash() {
-    if (initInProgress) return;
+    if (initInProgress || historyRestoring) return;
     if (!window.history || !history.replaceState) return;
     var parts = [];
     var tab = document.querySelector(".side-tab[aria-selected='true']");
     if (selectedId) parts.push("sel=" + encodeURIComponent(selectedId));
+    // In a workspace the same id can live in more than one repo; keep the
+    // resolved repo in the hash so a reload reopens the same copy.
+    if (selectedId && nodeRoot(selectedId)) parts.push("root=" + encodeURIComponent(nodeRoot(selectedId)));
     if (tab) parts.push("tab=" + encodeURIComponent(tab.dataset.tab));
     var from = document.getElementById("graph-path-from").value.trim();
     var to = document.getElementById("graph-path-to").value.trim();
@@ -6667,11 +7083,11 @@
     }
     if (!drew && canvasMode === "empty") {
       restoreSavedView(true);
-      selectTab("node");
+      if (!savedView || !savedView.tab || savedView.tab === "node") selectTab("node");
     }
   }
 
-  function applyHashState(snapshot) {
+  async function applyHashState(snapshot) {
     var hash = snapshot || readHash();
     if (!hash.sel && !hash.tab && !hash.from && !hash.callers
       && hash.fsev == null && hash.fdir == null
@@ -6714,21 +7130,29 @@
       if (hideEl) hideEl.checked = true;
     }
     if (lastImpact) applyImpactFilters();
+    var hashTabDone = false;
     if (hash.sel) {
+      if (hash.root) remember({ id: hash.sel, root: hash.root });
+      var hashRoot = hash.root || nodeRoot(hash.sel);
       var node = cy && cy.getElementById(hash.sel);
-      if (node && node.length) {
+      if (hash.tab === "modules") {
+        // Reload/deep link into a module must rebuild the module picture; the
+        // `neighbors` graph is not owned by the modules tab and would be wiped.
+        selectTab("modules", true);
+        await openModule(hash.sel);
+        hashTabDone = true;
+      } else if (node && node.length) {
         focusNode(hash.sel);
       } else {
         // The deep link wins even when the node is outside the saved view:
         // load its neighbourhood, then apply the requested tab.
         pushSelection(hash.sel);
-        loadNeighbors(hash.sel, 1).then(function () {
-          if (selectedId === hash.sel && hash.tab) selectTab(hash.tab, true);
-        });
+        await loadNeighbors(hash.sel, 1, hashRoot);
+        if (selectedId === hash.sel && hash.tab) selectTab(hash.tab, true);
       }
     }
-    if (hash.tab) selectTab(hash.tab);
-    if (hash.from && hash.to) runGraphPath();
+    if (hash.tab && !hashTabDone) selectTab(hash.tab);
+    if (hash.from && hash.to) await runGraphPath();
     else if (hash.fsev != null || hash.fdir != null) applyOverlayFilter();
     if (hash.callers) {
       if (!selectedId) selectedId = hash.callers;
@@ -6947,8 +7371,8 @@
     queryEl.addEventListener("focus", function () { scheduleSuggest(); });
     queryEl.addEventListener("blur", function () {
       setTimeout(function () {
-        var box = document.getElementById("search-suggest");
-        if (box) box.hidden = true;
+        if (document.activeElement === queryEl) return;
+        closeSuggest();
       }, 150);
     });
     queryEl.addEventListener("keydown", function (evt) {
@@ -6965,13 +7389,18 @@
       }
       if (evt.key === "Escape") {
         evt.preventDefault();
+        var suggestBox = document.getElementById("search-suggest");
+        var suggestOpen = suggestState.items.length > 0 || (suggestBox && !suggestBox.hidden);
         closeSuggest();
+        // The first Esc only closes the list; a second one may clear the node.
+        if (suggestOpen) evt.stopPropagation();
         return;
       }
       if (evt.key === "Enter") {
         evt.preventDefault();
         var active = activeSuggest();
         if (active) {
+          evt.stopPropagation();
           chooseSuggest(active);
           return;
         }
@@ -7060,15 +7489,6 @@
       document.getElementById("query").focus();
     });
     document.getElementById("fit").addEventListener("click", fitAll);
-    var diag = document.getElementById("diag-tabs");
-    if (diag) {
-      diag.addEventListener("toggle", function () {
-        if (!diag.open) {
-          var active = document.querySelector(".side-tab[aria-selected='true']");
-          if (active && DIAG_TABS.indexOf(active.dataset.tab) >= 0) diag.open = true;
-        }
-      });
-    }
     document.querySelectorAll('#impact-panel input[data-sev], #impact-panel input[data-dir]').forEach(function (input) {
       input.addEventListener("change", function () {
         applyImpactFilters();
@@ -7155,7 +7575,13 @@
     attachFieldSuggest(document.getElementById("graph-path-from"));
     attachFieldSuggest(document.getElementById("graph-path-to"));
     window.addEventListener("popstate", function (evt) {
-      applyNavState(evt.state || readHash());
+      var token = ++historyRestoreToken;
+      historyRestoring = true;
+      Promise.resolve(applyNavState(evt.state || readHash())).finally(function () {
+        if (token !== historyRestoreToken) return;
+        historyRestoring = false;
+        lastNav = JSON.stringify(navState());
+      });
     });
     document.addEventListener("keydown", function (evt) {
       if (evt.key === "Escape") handleEscape();
@@ -7304,12 +7730,13 @@
       initState = readInit();
       applyInitState(initState);
       updateCrumbs();
-      try {
-        applyHashState(hashSnapshot);
-      } finally {
-        initInProgress = false;
-        hashSnapshot = null;
-      }
+      return applyHashState(hashSnapshot);
+    }).catch(function (err) {
+      // The hash restore must never leave the page without a way to continue.
+      if (window.console && console.warn) console.warn("hash restore failed", err);
+    }).finally(function () {
+      initInProgress = false;
+      hashSnapshot = null;
     });
   }
 

@@ -1291,6 +1291,9 @@ fn visualize_p2_page_markers() {
     "id=\"callers-omitted\"",
     "id=\"impact-load-more\"",
     "id=\"reset-view\"",
+    "id=\"banner-text\"",
+    "id=\"banner-details\"",
+    "id=\"banner-raw\"",
   ] {
     assert!(html.contains(marker), "P2 page marker missing: {marker}");
   }
@@ -1317,9 +1320,20 @@ fn visualize_p2_page_markers() {
     "function loadMoreImpact",
     "function loadMoreBlast",
     "function loadMoreCallers",
+    "function paintHeaderStats",
+    "function staleSummary",
+    "function sourceLabelRu",
+    "function workspaceStatusRu",
   ] {
     assert!(html.contains(helper), "P2 helper missing: {helper}");
   }
+  assert!(
+    html.contains("id=\"diag-tabs\" class=\"diag-tabs\" open")
+      && html.contains("if (diagActive) diag.open = true;")
+      && !html.contains("diag.open = diagActive")
+      && !html.contains("DIAG_TABS.indexOf(active.dataset.tab)"),
+    "the diagnostics disclosure is open by default, is not closed by the overview tabs, and can always be collapsed"
+  );
   assert!(
     html.contains("var activeTasks = new Map()")
       && html.contains("beginTask(key, label)")
@@ -1330,16 +1344,198 @@ fn visualize_p2_page_markers() {
     html.contains("var hashSnapshot")
       && html.contains("initInProgress")
       && html.contains("applyHashState(snapshot)")
-      && html.contains("if (initInProgress) return;"),
+      && html.contains("if (initInProgress || historyRestoring) return;"),
     "the incoming hash must win over the saved view"
   );
   assert!(
-    html.contains("loadNeighbors(hash.sel, 1)") && html.contains("if (id) dismissOnboarding();"),
-    "a deep link to an off-canvas node must load it, and any node open must dismiss onboarding"
+    html.contains("loadNeighbors(hash.sel, 1, hashRoot)") && html.contains("if (id) dismissOnboarding();"),
+    "a deep link to an off-canvas node must load it (repo-scoped), and any node open must dismiss onboarding"
+  );
+  assert!(
+    html.contains(
+      "node: [\"neighbors\", \"blast\", \"module\", \"module-focus\", \"modules\", \"cycle\", \"callers\", \"impact\", \"row\", \"path\", \"boundary\"]"
+    ),
+    "the node tab must own the route/path row canvas"
+  );
+  assert!(
+    html.contains("loadNeighbors(node.id, 1, node.root)")
+      && html.contains("loadNeighbors(item.node.id, 1, item.node.root)")
+      && html.contains("loadNeighbors(hole.id, null, hole.root)")
+      && html.contains("var key = (node.root || \"\") + \"\\u0000\" + node.id"),
+    "workspace matches must be scoped by repo root and deduped by (root, id)"
+  );
+  assert!(
+    html.contains("suggestState.token += 1;")
+      && html.contains("if (suggestOpen) evt.stopPropagation();"),
+    "a closed suggestion list must ignore late responses, and the first Esc must not clear the selection"
+  );
+  assert!(
+    html.contains("staleSummary(meta)")
+      && html.contains("sourceLabelRu(sources, ref)")
+      && html.contains("return \"не найден\"")
+      && html.contains("return \"файлы\""),
+    "stale banner, workspace status and impact source must have Russian summaries"
+  );
+  assert!(
+    html.contains("function paintHeaderStats") && html.contains("весь workspace"),
+    "header counts must follow the repo filter"
+  );
+  assert!(
+    html.contains("node: [\"neighbors\", \"blast\", \"module\", \"module-focus\", \"modules\", \"cycle\", \"callers\", \"impact\", \"row\", \"path\", \"boundary\"]"),
+    "the node tab must own the boundary canvas"
+  );
+  assert!(
+    html.contains("openModule(state.sel)")
+      && html.contains("loadNeighbors(state.sel, 1, stateRoot)")
+      && html.contains("runRoute(stateRoot)")
+      && html.contains("runBoundary(stateRoot)")
+      && html.contains("drawCycle(cycleIndex)"),
+    "Back/Forward must rebuild the picture for the restored tab"
+  );
+  assert!(
+    html.contains("function showMatches(matches, query, onPick)")
+      && html.contains("async function runRoute(rootOverride)")
+      && html.contains("async function runBoundary(rootOverride)")
+      && html.contains("runRoute(picked.root || null)")
+      && html.contains("runBoundary(picked.root || null)")
+      && html.contains("data.status === \"ambiguous\""),
+    "route/boundary must honour the candidate root and handle ambiguous"
+  );
+  assert!(
+    html.contains("root: selectedId ? nodeRoot(selectedId) : null")
+      && html.contains("savedView.root || nodeRoot(savedView.sel)")
+      && html.contains("parts.push(\"root=\" + encodeURIComponent(nodeRoot(selectedId)))")
+      && html.contains("var scope = rootOverride || repoFilter || nodeRoot(id) || null"),
+    "the saved view, the hash and loadNeighbors must carry the repo root"
+  );
+  assert!(
+    html.contains("root: node.root || null") && html.contains("remember(target.node);"),
+    "the impact overlay and the selected target must keep the repo root"
+  );
+  assert!(
+    html.contains("Выберите репозиторий: модули строятся в рамках одного репозитория.")
+      && html.contains("Выберите репозиторий: хабы считаются в рамках одного репозитория.")
+      && html.contains("modulesLoaded = false;\n    routeSuggestLoaded = false;\n    boundarySuggestLoaded = false;"),
+    "all-repos modules/hubs need a hint and the caches must reset per repo"
+  );
+  assert!(
+    html.contains("function matchedByRu")
+      && html.contains("matched.textContent = matchedByRu(file.matched_by)")
+      && html.contains("уточните путь или репозиторий: ")
+      && html.contains("badge.textContent = sevLabel(severity || \"low\")"),
+    "impact file resolution and severity labels must be Russian"
+  );
+  assert!(
+    html.contains("if (evt.key === \"Escape\" && !box.hidden)")
+      && html.contains("choose(node);")
+      && html.contains("box.contains(document.activeElement)"),
+    "field suggestions must support keyboard/click selection and keep the first Esc local"
+  );
+  assert!(
+    html.contains("var total = Math.round(n / 60);")
+      && !html.contains("Math.round((n % 3600) / 60)"),
+    "ageLongRu must carry 60 minutes into the hour"
+  );
+  assert!(
+    html.contains("var shortcuts = document.getElementById(\"shortcuts\");")
+      && html.contains("if (shortcuts && shortcuts.open)"),
+    "Esc must close the shortcuts sheet first"
+  );
+  assert!(
+    html.contains("chip.setAttribute(\"aria-pressed\", on ? \"true\" : \"false\");")
+      && html.contains("Blast не нашёл целей")
+      && !html.contains("bits.push(\"не поместилось: \"")
+      && html.contains("announce(\"Цикл \" + (index + 1)"),
+    "hole chips, the blast empty state, the callers note and the cycles live region must reflect the state"
   );
   assert!(
     html.contains("hideEdgeLabels") && html.contains("hideNodeLabels"),
     "semantic zoom must keep node names on small zoom"
+  );
+  // Round 3: history forward stack, repo chip keeping the tab, blast hint,
+  // hole chip state, Russian impact tokens and per-repo discovery.
+  assert!(
+    html.contains("var historyRestoring = false")
+      && html.contains("if (initInProgress || historyRestoring) return;")
+      && html.contains("historyRestoring = true;")
+      && html.contains("Promise.resolve(applyNavState(evt.state || readHash())).finally")
+      && html.contains("async function applyNavState(state)")
+      && html.contains("await loadNeighbors(state.sel, 1, stateRoot)"),
+    "a popstate restore must not push history entries and must await the redraw"
+  );
+  assert!(
+    html.contains("async function loadNeighbors(id, depthOverride, rootOverride, keepTab)")
+      && html.contains("loadNeighbors(selectedId, null, repoFilter || null, true)")
+      && html.contains("applyNeighbors(data, id, keepTab)")
+      && html.contains("if (!keepTab) selectTab(\"impact\")")
+      && html.contains("keepTab: !!keepTab"),
+    "a repo-chip switch must keep the active tab and re-scope the selection"
+  );
+  assert!(
+    html.contains("function tabHint(name)")
+      && html.contains("hint.textContent = tabHint(name);")
+      && html.contains("Blast идёт от узла: целей не найдено."),
+    "the empty-canvas hint must follow the blast/impact mode"
+  );
+  assert!(
+    html.contains("function syncHoleChips")
+      && html.contains("chip.dataset.kind = key")
+      && html.contains("renderHoles();\n        syncHoleChips();"),
+    "hole chips must stay in sync with the kind select after a click"
+  );
+  assert!(
+    html.contains("bits.push(\"важность \" + offSev.join(\", \"))")
+      && !html.contains("bits.push(\"severity \" + sev)")
+      && html.contains("Цвет кольца — важность")
+      && html.contains("важность: \" + sevLabel(record.severity)")
+      && !html.contains(">severity</option>")
+      && !html.contains("<span>Severity</span>"),
+    "visible impact text must not leak English severity tokens"
+  );
+  assert!(
+    html.contains("var scopes = [null]")
+      && html.contains("if (roots.length > 1) scopes = roots")
+      && html.contains(
+        "withRoot(\"/api/kinds?kinds=\" + encodeURIComponent(kind) + \"&limit=20\", scope)"
+      ),
+    "all-repos discovery must query every workspace repo"
+  );
+  // Round 4: a module deep link must rebuild the module picture on boot; a
+  // Back into a node that was merely a neighbour of another root must redraw.
+  assert!(
+    html.contains("async function applyHashState(snapshot)")
+      && html.contains("if (hash.tab === \"modules\")")
+      && html.contains("selectTab(\"modules\", true);\n        await openModule(hash.sel);")
+      && html.contains("nodes.forEach(remember);\n      var root = data.resolved_id || id;")
+      && html.contains("if (hash.tab && !hashTabDone) selectTab(hash.tab);")
+      && html.contains("return applyHashState(hashSnapshot);"),
+    "boot must rebuild the module picture for a modules deep link and await it"
+  );
+  assert!(
+    html.contains("var canvasAnchor = null;")
+      && html.contains("canvasAnchor = rootId || null;")
+      && html.contains("canvasAnchor = roots && roots.length ? roots[0] : null;")
+      && html.contains("canvasMode = \"empty\";\n    canvasAnchor = null;"),
+    "the canvas must remember the id its picture was drawn for"
+  );
+  assert!(
+    html.contains("var keepPicture = canvasMode !== \"neighbors\" && canvasMode !== \"empty\";")
+      && html.contains("(!nodeLike || canvasAnchor === state.sel || keepPicture)"),
+    "Back must redraw when the selected node is only a neighbour of another root"
+  );
+  assert!(
+    html.contains("fillCard(root, true);\n      selectTab(\"modules\");\n      setStatus(\"\");\n      announce("),
+    "the module picture must announce its node count after it is drawn"
+  );
+  // Round 4b: a click inside a module/cycle picture switches the tab to node
+  // but must keep the drawn canvas; route/boundary do not own those modes, so
+  // switching to them still clears it.
+  assert!(
+    html.contains("\"module-focus\", \"modules\", \"cycle\", \"callers\"")
+      && html.contains("modules: [\"modules\", \"module-focus\"]")
+      && html.contains("cycles: [\"cycle\", \"loops\"]")
+      && html.contains("if (!tabOwnsCanvas(name))"),
+    "the node tab must own the module/cycle canvases without taking over route/boundary"
   );
   assert!(
     html.contains("maybeTimeToFirstTarget();"),
@@ -1371,6 +1567,8 @@ fn visualize_p2_page_markers() {
     ".onboarding",
     ".handoff",
     ".mode-switch",
+    ".sev-chip.is-active",
+    ".diag-tabs:not([open]) .diag-row",
   ] {
     assert!(css.contains(marker), "P2 CSS marker missing: {marker}");
   }
@@ -1572,6 +1770,37 @@ fn visualize_workspace_meta_reports_repos() {
   assert!(
     workspace["links_total"].is_u64(),
     "links_total must be present: {body}"
+  );
+
+  // Duplicate ids across repos: without `root` the server is ambiguous; with
+  // the candidate root it resolves and every returned node carries that root.
+  let repo_root = repos[0]["root"]
+    .as_str()
+    .unwrap_or_else(|| panic!("repo root missing: {body}"));
+  let (status, body) = http_get(&viz.url, "/api/neighbors?id=fn:hub::many");
+  assert_eq!(status, 200, "{body}");
+  let ambiguous: Value = serde_json::from_str(&body).unwrap_or_else(|err| panic!("{err}: {body}"));
+  assert_eq!(
+    ambiguous["status"], "ambiguous",
+    "two identical graphs must be ambiguous without root: {body}"
+  );
+  let path = format!("/api/neighbors?id=fn:hub::many&root={repo_root}");
+  let (status, body) = http_get(&viz.url, &path);
+  assert_eq!(status, 200, "{body}");
+  let scoped: Value = serde_json::from_str(&body).unwrap_or_else(|err| panic!("{err}: {body}"));
+  assert_eq!(
+    scoped["status"], "ok",
+    "root must resolve the match: {body}"
+  );
+  assert_eq!(scoped["resolved_id"], "fn:hub::many", "{body}");
+  assert!(
+    scoped["nodes"]
+      .as_array()
+      .map(|nodes| nodes
+        .iter()
+        .any(|node| node["root"].as_str() == Some(repo_root)))
+      .unwrap_or(false),
+    "resolved nodes must carry the selected repo root: {body}"
   );
 
   let (status, html) = http_get(&viz.url, "/");

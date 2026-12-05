@@ -3,13 +3,89 @@
 > **Living document.** Update at the end of every development session (by a human or an agent).  
 > Entry point for AI: [AGENTS.md](../AGENTS.md).
 
-**Updated:** 2026-12-05  
+**Updated:** 2026-12-06  
 **Current version:** v0.10.0 (product-review fixes P-18…P-36 are in the working tree; release v0.10.1 is not tagged)
 **Phase:** v0.10 — impact vertical slice per [PRODUCT_BACKLOG.md](PRODUCT_BACKLOG.md): P-01…P-11 closed (P-11 is a spike with NO-GO), P-13, P-14, P-16, then the product-review follow-up P-18…P-36. Before it, v0.9.6 — `boundaries` pagination; v0.9–v0.9.5 — usage reports v1–v6. [V0.8.md](V0.8.md) closed 2026-08-31 — live large stacks. v0.7 [closed](V0.7.md): **READY FOR PRODUCTION.**
 
 ---
 
 ## Done
+
+### Visualize «Диагностика» open by default — 2026-12-06 (working tree)
+
+Owner request: the diagnostic collapser is more convenient open. Client-side only, contracts unchanged.
+
+- [x] **Default open** — `<details id="diag-tabs" class="diag-tabs" open>`; `selectTab()` opens it for a diagnostic tab (`if (diagActive) diag.open = true;`) and no longer force-closes it on «Обзор»/«Изменения»
+- [x] **Manual collapse works** — the `toggle` guard that re-opened a collapsed panel while a diagnostic tab was active is removed, so the summary always collapses (the active panel stays visible, the summary keeps `Диагностика: <name>`); `.diag-tabs:not([open]) .diag-row { display: none; }` makes the collapse actually hide the tab row (the author `display: flex` used to override the browser default); onboarding «Где дыры» and `#tab=holes|modules|…` still open it, the state is not persisted across reload
+- Tests: `visualize_p2_page_markers` asserts the `open` attribute, the conditional open, the absence of the old force-close/reopen code and the `:not([open])` CSS rule; `cargo test --workspace` — 103 suites, 877 passed, 0 failed (`visualize` 27/27). Page 306 581 bytes (340 796 with `--files crates/ctxspan-core/src/impact.rs`), CSS 30 149
+- Browser check (default, `--files`, workspace servers): open on first load, open across «Обзор»/«Изменения», collapses/reopens, diag tab from collapsed opens, deep links and onboarding reopen; console 0 errors
+- Working tree only; no commit, no version bump
+
+### Visualize UI/UX — final browser acceptance — 2026-12-06 (working tree)
+
+The tester re-ran every round in the in-app Chromium on a fresh build (default `39355`, `--files crates/ctxspan-core/src/impact.rs` `41173`, `--workspace /tmp/opencode/ws-p2.yaml` `40441`) and found **no remaining defects** across rounds 1–4b (26 fixed: 6 + 11 + 6 + 2 + 1).
+
+- [x] **Round 4b verified** — module 19/78 → click `ImpactSeverity` → 19/78 + node card; overview 50/120 → click `mod:ctxspan` → 50/120; cycle 20/36 → click `C` → 20/36; switching to «Изменения»/«Путь»/«Граница»/«Дыры» still clears; module → node → Back → Forward keeps 19/78
+- [x] **Round 4 re-verified** — reload and `#sel=mod:…&tab=modules` → 19/78 with `#live` «узлов: 19»; `MultiGraph.len` 50/82 → `MultiGraph.impact` 9/13 → Back → 50/82, Forward → 9/13
+- [x] **Round 3 and earlier re-verified** — Back/Forward chain; repo chip keeps the tab on holes/modules/hubs/route/boundary/impact; blast 0 targets says «Blast идёт от узла: целей не найдено.»; hole chip `aria-pressed`/`is-active`; impact «важность средне, низко» + legend «Цвет кольца — важность…»; all-repos boundary has 20 `mod:` per repo; all 17 route/gql list items and the user repro (`GET /api/deep` 4/3, no start card); workspace topic cross-repo 7 nodes/1 `CROSS`; search, callers, cycles, hubs, holes, modules, impact (18/36, filters, sort, progress, seeds, reset), exports, theme, onboarding/demo, deep links, zoom/legend/speed/hotkeys
+- Console 0 errors on all three servers; network only the expected `net::ERR_ABORTED` on rapid navigation. Page 306 907 bytes (341 122 with a change set), CSS 30 094. `cargo test --workspace --no-fail-fast` — 103 suites, 877 passed, 0 failed; `visualize` 27/27
+- Working tree only; no commit, no version bump
+
+### Visualize UI/UX round 4b — 2026-12-05 (working tree)
+
+The regression pass after R4-1/R4-2 found one medium defect of the BUG-1/BUG-7 class; fixed client-side, contracts unchanged. Findings: [VISUALIZE.md § UI/UX round 4b](VISUALIZE.md#uiux-round-4b-fix-2026-12-05).
+
+- [x] **R4-3 click inside a module/cycle graph** — `TAB_OWNS.node` now also owns `"module-focus"`, `"modules"` and `"cycle"`, so `focusNode → fillCard → selectTab("node")` keeps the drawn canvas and shows the node card; `TAB_OWNS.modules`/`TAB_OWNS.cycles` keep their modes, so switching to «Изменения»/«Путь»/«Граница»/«Дыры» still clears
+- Tests: the `TAB_OWNS.node` markers were updated and the node-tab ownership of the module/cycle modes is asserted; `cargo test --workspace` — 103 suites, 877 passed, 0 failed. Page 306 907 bytes (341 122 with a change set), CSS 30 094, TTFT 126 / 164 ms
+
+### Visualize UI/UX round 4 — 2026-12-05 (working tree)
+
+The fourth browser pass re-checked round 3 and found two remaining defects; both fixed client-side, contracts unchanged. Findings: [VISUALIZE.md § UI/UX round 4](VISUALIZE.md#uiux-round-4-fixes-2026-12-05).
+
+- [x] **R4-1 module deep link** — `applyHashState` is `async` and, for `hash.tab === "modules"`, selects the tab without history, `await openModule(hash.sel)` and skips the trailing `selectTab` (`hashTabDone`); boot awaits the restore, so a reload/deep link rebuilds the module picture and `#live` matches the canvas
+- [x] **R4-2 Back to a neighbour** — `canvasAnchor` records the id the picture was drawn for; for `tab === "node"` the fast `focusNode` path needs `canvasAnchor === state.sel`, so Back into A redraws A's neighbourhood when A was only a neighbour on B's canvas; module/path/cycle/overlay pictures keep the fast path
+- Tests: `visualize_p2_page_markers` extended (`hashTabDone`, awaited `openModule`, module nodes remembered for the card, `canvasAnchor` writes/clear, anchor-aware condition); `cargo test --workspace` — 103 suites, 877 passed, 0 failed. Page 306 646 bytes (340 861 with a change set), CSS 30 094, TTFT 116 / 152 ms
+
+### Visualize UI/UX round 3 — 2026-12-05 (working tree)
+
+The third browser pass re-checked round 2 and found six remaining defects; all fixed client-side, contracts unchanged. Findings: [VISUALIZE.md § UI/UX round 3](VISUALIZE.md#uiux-round-3-fixes-2026-12-05).
+
+- [x] **R3-1 Back/Forward** — `historyRestoring` + `historyRestoreToken` suppress `pushHistory`/`updateHash` for the whole awaited `popstate` restore; Forward stays enabled
+- [x] **R3-2 repo chip** — `refreshRepoScoped` keeps the active tab (`keepTab` into `loadNeighbors`/`runImpactFiles`/`loadBlast`) and re-scopes the selection with `rootOverride = repoFilter`; `loadNeighbors` prefers the chip over a remembered `nodeRoot`
+- [x] **R3-3 blast hint** — `tabHint("impact")` returns the blast sentence in blast mode; refreshed by `setAffectedMode`
+- [x] **R3-4 hole chips** — `syncHoleChips()` + `data-kind` keep `aria-pressed`/`is-active` in step with `#holes-kind` after a click
+- [x] **R3-5 impact Russian** — `#impact-count` reads `важность средне, низко`; legend/help/sort/overlay/handoff use `важность`, raw token only in `title`/export
+- [x] **R3-6 all-repos discovery** — `loadDiscoveryKinds` queries every `workspace.repos[].root` and merges by `(root, id)`, so boundary `mod:`/`crate:`/`pkg:` lists both repos
+- Tests: `visualize_p2_page_markers` extended; `cargo test --workspace` — 103 suites, 877 passed, 0 failed. Page 304 802 bytes (339 017 with a change set), CSS 30 094, TTFT 124 / 133 ms
+
+### Visualize UI/UX round 2 — 2026-12-05 (working tree)
+
+The second browser pass found 11 defects; all fixed client-side (`visualize.html`/`visualize.css`), contracts unchanged. Findings: [VISUALIZE.md § UI/UX round 2](VISUALIZE.md#uiux-round-2-fixes-2026-12-05).
+
+- [x] **BUG-7 boundary canvas** — `TAB_OWNS.node` also owns `boundary`, so `drawBoundary → fillCard → selectTab("node")` no longer wipes the boundary picture
+- [x] **BUG-8 Back/Forward** — `applyNavState` rebuilds `openModule`/`drawCycle`/`runRoute`/`runBoundary`/`loadNeighbors` from `state.sel`+`state.tab`; the history state carries `root`; the start card is suppressed whenever a node is selected
+- [x] **BUG-9 workspace all-repos** — `runRoute(root)`/`runBoundary(root)` render `ambiguous` candidates through `showMatches(..., onPick)`; discovery dedupes `(root,id)` and shows `репо:`; path is repo-scoped with a «выберите репозиторий» hint; saved view + hash carry `root`; start card hidden behind visible matches
+- [x] **BUG-10 impact root** — overlay records keep `root`, `selectImpactTarget` remembers the node, `loadNeighbors` falls back to `nodeRoot(id)`; card/detail show `репо:`
+- [x] **BUG-11 modules/hubs** — all-repos empty state says «Выберите репозиторий…»; `refreshRepoScoped()` resets `modulesLoaded`/`routeSuggestLoaded`/`boundarySuggestLoaded`
+- [x] **BUG-12 impact localization** — `matchedByRu` for `exact/suffix/contains/directory/ambiguous/none/test_excluded`; ambiguous inputs leave `unmatched_files` for «уточните путь или репозиторий»; severity chips/filters/legend/badges use `sevLabel`
+- [x] **BUG-13 field suggestions** — token/timer-invalidating `close()`, Esc stops propagation only while open, `click` selection (Enter/Space), blur guard for focus inside the list
+- [x] **BUG-14 age** — `ageLongRu` carries 60 minutes into the hour
+- [x] **BUG-15 Esc** — `#shortcuts` closes first, then the suggestion list, then `#export-menu`, only then the selection
+- [x] **BUG-16 copy/state** — blast 0 targets gets a blast hint, the callers note no longer repeats `omitted_by_limit`, hole chips expose `aria-pressed`/`is-active`
+- [x] **BUG-17 cycles** — `drawCycle` sets the root, fills the card with `keepTab`, refreshes crumbs and announces «Цикл N из M»
+- Tests: `visualize_p2_page_markers` extended; `cargo test --workspace` — 103 suites, 877 passed, 0 failed. Page 302 144 bytes (336 359 with a change set), CSS 30 094, TTFT 137 / 159 ms
+
+### Visualize UI/UX round 1 — 2026-12-05 (working tree)
+
+The first full browser UI/UX pass on `visualize` found six defects; all fixed client-side (`visualize.html`/`visualize.css`), contracts unchanged. Findings: [VISUALIZE.md § UI/UX round 1](VISUALIZE.md#uiux-round-1-fixes-2026-12-05).
+
+- [x] **BUG-1 route canvas** — `TAB_OWNS.node` owns `row`/`path`, so a route/path drawn by `runRoute` is not cleared by `fillCard → selectTab("node")`; start card stays hidden
+- [x] **BUG-2 workspace duplicate ids** — match/suggestion/hole/hub clicks pass the candidate `root`; `dedupeMatches` keys by `(root, id)`; the card shows `репо: <name>`; explain/callers/blast/load-more resolve the root from `catalog`
+- [x] **BUG-3 stale suggestions** — `closeSuggest()` invalidates the token and debounce timer; blur closes through it, so a late `/api/find` cannot re-open the list
+- [x] **BUG-4 Esc** — the input stops Esc propagation only while the suggestion list is open; the second Esc still clears the selection
+- [x] **BUG-5 Russian stale/status/source** — Russian stale summary with the raw English reason in «Подробности»; `missing/stale/invalid` → `не найден/устарел/некорректен` (raw in `title`); impact source `файлы` (raw token in `title`)
+- [x] **BUG-6 header counters** — `paintHeaderStats()` follows the active repo chip; no chip shows the aggregate labelled `весь workspace`
+- Tests: page markers + workspace `neighbors` root check; `crates/ctxspan/tests/visualize.rs` 27; `cargo test --workspace` — 103 suites, 877 passed, 0 failed. Page 291 412 bytes (325 627 with a change set), CSS 30 021, TTFT 160 / 162 ms
 
 ### Visualize P2 — 2026-12-05 — V-21…V-30 (working tree)
 
@@ -26,7 +102,7 @@ The P2 iteration of the [visualize product review](VISUALIZE_REVIEW_2026-12-05.m
 - [x] **V-29 progress/cancel/measurement** — one `AbortController` per request key: a repeated impact/search replaces only its own key, boot `cycles`/`hubs`/`coverage`/`meta` run in parallel; task bar after 250 ms with Russian labels, `Отменить` aborts all, cancelled requests keep the previous picture, `Раскладываю N узлов…`, `#speed` with TTFT (also on the initial `--files` impact)/request/render ms; measured 127/140 ms here, 444 ms on a 22 950-node synthetic graph
 - [x] **V-30 onboarding/legend** — per-repo dismissible card with three real questions + `Демо` on the impact fixture (honest note when absent); `Обозначения` explains colours, severity, direction, confidence and the static-analysis caveat
 - Additive HTTP: `limit` on `neighbors`/`blast`/`coverage`; `root` on 18 list/search endpoints; `/api/meta` identity/workspace; `visualize --workspace`
-- Tests: `crates/ctxspan/tests/visualize.rs` 22 → 27; `cargo test --workspace` — 103 suites, 877 passed, 0 failed. Page 285 993 bytes (320 208 with a change set; was 282 812 / 317 027 before the browser fixes), CSS 29 917, no external refs
+- Tests: `crates/ctxspan/tests/visualize.rs` 22 → 27; `cargo test --workspace` — 103 suites, 877 passed, 0 failed. Page 285 993 bytes (320 208 with a change set; before UI/UX round 1), CSS 29 917, no external refs
 
 ### Visualize P1 — 2026-12-05 — V-08…V-20 (working tree)
 
@@ -956,7 +1032,21 @@ Decisions v0.1 — see the previous STATUS entries / [V0.1.md](V0.1.md).
 
 ## Last session
 
-**Date:** 2026-12-05 (evening)
+**Date:** 2026-12-06 (final acceptance; rounds implemented 2026-12-05)
+
+Owner follow-up after the acceptance: the «Диагностика» disclosure is now **open by default** (`<details … open>`). `selectTab()` opens it for a diagnostic tab but no longer closes it on «Обзор»/«Изменения», and the `toggle` guard that refused to collapse while a diagnostic tab was active was removed — the summary now always works, the active panel stays visible and the summary keeps `Диагностика: <name>`. A `:not([open])` rule hides the tab row, because the author `display: flex` had been overriding the browser's own `<details>` hiding, so a «collapsed» panel still showed its buttons. Onboarding «Где дыры» and `#tab=holes|modules|…` still open it; the collapsed state is not persisted. `visualize_p2_page_markers` covers the markup, both removed code paths and the CSS rule. Page 306 581 bytes (340 796 with `--files crates/ctxspan-core/src/impact.rs`), CSS 30 149; `cargo test --workspace --no-fail-fast` 103 suites / 877 passed / 0 failed, `visualize` 27/27. Browser check on the default, `--files` and workspace servers: open on first load, open across the overview tabs, collapse hides the row and reopen restores it, diag tab and deep links reopen it, console 0 errors. No commit, no version bump.
+
+UI/UX round 1 (six browser defects, all client-side): (1) `TAB_OWNS.node` now owns `row`/`path`, so `runRoute`/path canvases are not wiped by `fillCard → selectTab("node")` and the start card stays hidden; (2) workspace duplicate ids are repo-scoped — match/suggestion/hole/hub clicks pass `root`, `dedupeMatches` keys by `(root, id)`, the card shows `репо:` and explain/callers/blast/load-more take the root from `catalog`; (3) `closeSuggest()` invalidates the token and debounce timer, and blur closes through it, so a late `/api/find` cannot re-open the dropdown; (4) the input stops Esc propagation while the suggestion list is open, so the first Esc only closes it and the second clears the selection; (5) the stale banner is Russian with the raw reason in «Подробности», workspace `missing/stale/invalid` map to Russian with raw `reason` in `title`, and impact source reads `файлы` with the raw token in `title`; (6) `paintHeaderStats()` follows the active repo chip (`весь workspace` for the aggregate). Page 291 412 bytes (325 627 with `--files`), CSS 30 021, TTFT 160 / 162 ms. Tests 27, `cargo test --workspace` 103 suites / 877 passed. No commit, no version bump. Browser acceptance of the six scenarios remains with the tester.
+
+UI/UX round 2 (11 browser defects, all client-side): the boundary canvas is owned by the node tab (`TAB_OWNS.node` + `boundary`); `applyNavState` rebuilds `openModule`/`drawCycle`/`runRoute`/`runBoundary`/`loadNeighbors` from the history state and carries `root`; workspace all-repos route/boundary get candidate roots + an `ambiguous` chooser, path is repo-scoped, discovery dedupes `(root, id)`, saved view/hash keep `root`, and the start card is hidden behind matches; impact overlay/target keep `root` and `loadNeighbors` falls back to `nodeRoot(id)`; all-repos modules/hubs say «Выберите репозиторий…» and the per-repo caches reset on a chip switch; `matched_by`/severity are Russian and ambiguous files are no longer «не найдено»; field suggestions close on a token/timer-invalidating `close()` with a local Esc and click/Enter/Space selection; `ageLongRu` carries 60 minutes; Esc closes `#shortcuts` first; blast 0 targets gets a blast hint, the callers note no longer duplicates `omitted_by_limit`, hole chips expose `aria-pressed`; `drawCycle` refreshes the card, crumbs and live region. Page 302 144 bytes (336 359 with `--files`), CSS 30 094, TTFT 137 / 159 ms. `cargo test --workspace` 103 suites / 877 passed. No commit, no version bump. Browser acceptance of the 11 scenarios remains with the tester.
+
+UI/UX round 3 (six remaining defects, all client-side): the `popstate` restore is awaited and guarded by `historyRestoring`/`historyRestoreToken`, so `pushHistory`/`updateHash` cannot truncate the forward stack; a repo-chip switch keeps the active tab (`keepTab`) and re-scopes the selected node to the chip (`rootOverride = repoFilter`, with `repoFilter` now ahead of `nodeRoot` in `loadNeighbors`); the empty-canvas hint follows blast/impact mode; hole chips are resynced from `#holes-kind` after a click; the remaining impact tokens read `важность` (filter summary, legend, help, sort, overlay, handoff); all-repos discovery queries every `workspace.repos[].root`, so boundary suggestions include both repos. Page 304 802 bytes (339 017 with `--files`), CSS 30 094, TTFT 124 / 133 ms. `cargo test --workspace` 103 suites / 877 passed. No commit, no version bump. Browser acceptance of the six round-3 scenarios remains with the tester.
+
+UI/UX round 4 (two remaining defects, all client-side): a reload/deep link with `#sel=mod:…&tab=modules` now rebuilds the module picture — `applyHashState` is `async`, takes the modules branch (`selectTab("modules", true)`, `await openModule(hash.sel)`, `hashTabDone`), and boot awaits it before clearing `initInProgress`; `openModule` announces the node count after drawing. Back into a node that was merely a neighbour on another root's canvas now redraws it: `canvasAnchor` stores the id the picture was drawn for (`drawGraph`/overlay root, cleared with the canvas) and the fast `focusNode` path requires `canvasAnchor === state.sel` when `tab === "node"`; module/path/cycle/overlay canvases keep the fast path. Page 306 646 bytes (340 861 with `--files`), CSS 30 094, TTFT 116 / 152 ms. `cargo test --workspace` 103 suites / 877 passed. No commit, no version bump. Browser acceptance of the two round-4 scenarios remains with the tester.
+
+UI/UX round 4b (one medium regression, client-side): a click on a node inside an already drawn module or cycle graph kept wiping the canvas because `TAB_OWNS.node` did not own `module-focus`/`modules`/`cycle`; the node tab now owns them too, so the click keeps the picture and shows the node card, while `modules`/`cycles` keep their own ownership and switching to «Изменения»/«Путь»/«Граница»/«Дыры» still clears. The `TAB_OWNS.node` test markers were updated. Page 306 907 bytes (341 122 with `--files`), CSS 30 094, TTFT 126 / 164 ms. `cargo test --workspace` 103 suites / 877 passed. No commit, no version bump. Browser acceptance of the module/cycle-click scenario remains with the tester.
+
+**Final browser acceptance (visualize UI/UX rounds 1–4b).** The tester re-ran every round on the final build (default `39355`, `--files crates/ctxspan-core/src/impact.rs` `41173`, workspace `/tmp/opencode/ws-p2.yaml` `40441`) and found **no remaining defects** (26 fixed: 6 + 11 + 6 + 2 + 1). Verified in the browser: module 19/78 → click a node → 19/78 + card, overview 50/120 → click → 50/120, cycle 20/36 → click `C` → 20/36, switching tabs still clears, module → node → Back → Forward keeps 19/78; reload and `#sel=mod:…&tab=modules` → 19/78 with a matching live region; `MultiGraph.len` 50/82 → `MultiGraph.impact` 9/13 → Back → 50/82 → Forward → 9/13; the round-3 set (Back/Forward chain, chip keeps the tab, blast hint, hole chips, «важность», both-repo boundaries) and the user repro (`GET /api/deep` 4/3, no start card) are green; all 17 route/gql items, workspace cross-repo topic, search, callers, impact filters/sort/progress/seeds, exports, theme, onboarding/demo, deep links and the 3-server console/network log are clean. Page 306 907 bytes (341 122 with a change set), CSS 30 094; `cargo test --workspace --no-fail-fast` 103 suites / 877 passed / 0 failed, `visualize` 27/27. No commit, no version bump.
 
 **Final browser acceptance (P2 accepted).** All `V-21…V-30` checked in the in-app browser at 1000×700 and 1936 px, single-repo, `--files crates/ctxspan-core/src/impact.rs` and `visualize --workspace` (two repos). Verified: fresh load has **0 failed requests** and empty status (cycles/hubs/coverage/meta load in parallel); cycles `6 / 51 / 44`, hubs grouped, load-more `82→164` edges and omitted `154→104`; callers `Показать ещё 50` `49→99`, omitted `182→162`; blast without a node is empty (0 rows, no impact source), blast from `MultiGraph.len` shows `49` targets with severity/confidence/checkboxes/progress; `#speed` TTFT **437 ms** on `--files`; semantic zoom shows node names at 25% and hides edge labels; theme light/dark/system repaints without reload and persists; header `main · 4122070`, index age and `не git-репозиторий` for the no-git workspace copy; deep link `#sel=…answer_json&tab=node` wins over the saved `MultiGraph.len` (hash and card stay on `answer_json`), `--files` reload keeps `sort=distance` and `low` off; onboarding hides on the first search selection and stays hidden after reload; hand-off shows «Вопрос для агента скопирован.», the prompt contains the exact id and `path:line`; legend, demo (`3` targets: critical 2 / low 1), repo chips `ctxspan`/`ctxspan-copy` with `9 226` aggregate nodes and the honest `кросс-репо связей: 23 · артефакт missing`; skip link receives the first Tab with a visible 2px focus ring, `/`, `?` and arrow-key tabs work; page `285 993 B` (`320 208 B` with a change set), CSS `29 917 B`, no external fetches. Nine defects found in two browser passes were fixed and re-checked. `cargo test --workspace`: 103 suites, **877 passed, 0 failed**.
 
@@ -989,6 +1079,30 @@ Visualize P1 product UX (V-08…V-20): the review workflow is complete — group
 Browser review found four P1 defects; they are fixed pointwise: V-09 (the 4-column `@media (min-width: 1400px)` target row removed, compact two-line rows at any width, sidebar `clamp(360px, 32vw, 560px)`), V-16 (`holeIsTest` accepts whitespace before `fixtures/...`, counters/`показано N из M` follow visible rows, Russian empty state when all 7 repository holes are hidden), V-19 (`.export-menu` right-aligned with `max-width: calc(100vw - 16px)`, closes on outside click/tab switch/item), V-13 (`Путь` prefills empty `#graph-path-from`/`#path-from` from the selected node without overwriting typed values). The inline JS parses, `/api/coverage` returns 7 `fixtures/` holes and the new client regex hides 7/7; the browser re-check of `scrollWidth`, field values and row line count remains a human step.
 
 ### Dogfooding ctxspan
+
+**Visualize «Диагностика» default-open (2026-12-06)**
+
+| Field | Value |
+|------|------|
+| **Used** | `ctxspan visualize --no-open` (default, `--files crates/ctxspan/assets/visualize.html`, `--workspace /tmp/opencode/ws-p2.yaml`); `/api/meta`, `/api/find`, `/api/cycles`, `/api/hubs` behind the panels |
+| **Stage** | one-line UI preference after the accepted rounds 1–4b · browser re-check · size/tests |
+| **Index** | repo graph 4 613 nodes / 9 956 edges, fresh (`main`, HEAD `78e16e3`); page 306 581 bytes (340 796 with a change set), CSS 30 149; 3 servers, 0 console errors |
+| **Tools** | `diag-tabs` open state read through the DOM; the four flows (first load, overview switch, manual collapse, diag tab/deep link) checked on three servers |
+| **Assessment** | the disclosure is open where the user expects it and the summary is no longer a dead control while a diagnostic tab is active |
+| **Improve** | the panel state is not part of the saved view/hash, so a reload always opens it — fine for this request, but links cannot express «collapsed» |
+| **Recommendations** | persist the collapsed state in `localStorage` only if users ask for it; a page-marker assertion for the disclosure is enough, a browser smoke command would still be better for CI |
+
+**Visualize UI/UX final acceptance (2026-12-06)**
+
+| Field | Value |
+|------|------|
+| **Used** | `ctxspan index .`, `ctxspan visualize --no-open`, `--files crates/ctxspan-core/src/impact.rs`, `--workspace /tmp/opencode/ws-p2.yaml`; every page panel against the live endpoints (`/api/find`, `/api/neighbors`, `/api/route`, `/api/boundaries`, `/api/path`, `/api/impact`, `/api/blast`, `/api/callers`, `/api/cycles`, `/api/hubs`, `/api/coverage`, `/api/kinds`, `/api/open`) |
+| **Stage** | visual acceptance of rounds 1–4b · single-repo + change-set + two-repo workspace · console/network/size |
+| **Index** | repo graph 4 613 nodes / 9 956 edges, fresh (`main`, HEAD `4122070`); workspace 9 226 nodes / 19 919 edges (links 23); page 306 907 bytes (341 122 with a change set), CSS 30 094; 3 servers, 0 console errors |
+| **Tools** | `impact.rs` 110 changed / 18 targets; `GET /api/deep` 4 nodes / 3 edges; module 19/78; cycle 20/36; boundary `pkg:@acme/worker` 2/1; workspace topic 7 nodes / 1 `CROSS`; callers 100 rows + 315 omitted; module reload/deep link 19/78; Back 50/82 → Forward 9/13 |
+| **Assessment** | the UI/UX vertical slice is accepted: the reported repro, both history directions, reload/deep links, workspace duplicate ids and the module/cycle click all keep the picture and a matching card/live region; no dead control or false «not found» remained in the sweep |
+| **Improve** | the impact checklist survives reload only through the server-side `--files`, not through the hash; a cycle hash carries no cycle index, so reload legitimately shows the hint; `#speed` TTFT measures a long-lived tab, not a cold open |
+| **Recommendations** | persist the last impact inputs in the saved view (with a clear «re-run» action); add the cycle index/seed to `navState` if a shared cycle link is wanted; a `visualize --check` smoke command for CI (endpoints + page markers) since headless browser runs are still manual |
 
 **Visualize P2 (2026-12-05)**
 
@@ -1026,6 +1140,13 @@ Browser review found four P1 defects; they are fixed pointwise: V-09 (the 4-colu
 
 | Date | Change |
 |------|-----------|
+| 2026-12-06 | `ctxspan visualize` «Диагностика» is open by default (`<details open>`, `selectTab` no longer closes it, the reopen guard is gone, `:not([open])` hides the tab row); page 306 581 bytes (340 796 with a change set), CSS 30 149, tests 103 suites / 877 passed / `visualize` 27 |
+| 2026-12-06 | `ctxspan visualize` UI/UX final browser acceptance: all rounds 1–4b re-run on default / `--files` / workspace servers — no remaining defects (26 fixed), console 0 errors, page 306 907 bytes (341 122 with a change set), CSS 30 094, tests 103 suites / 877 passed / `visualize` 27 |
+| 2026-12-05 | `ctxspan visualize` UI/UX round 4b (client-only): a click on a node inside a drawn module or cycle graph keeps the canvas — `TAB_OWNS.node` also owns `module-focus`/`modules`/`cycle` while `modules`/`cycles` keep their own modes, so switching to impact/route/boundary/holes still clears; `TAB_OWNS.node` test markers updated; page 306 907 bytes (341 122 with a change set), CSS 30 094, TTFT 126/164 ms; tests 27 |
+| 2026-12-05 | `ctxspan visualize` UI/UX round 4 (client-only): module reload/deep link rebuilds the graph (`applyHashState` async, `hashTabDone`, `await openModule(hash.sel)`, boot awaits the restore, module live region after drawing); `canvasAnchor` makes Back re-draw a node that was only a neighbour on another root's canvas (module/path/cycle/overlay pictures keep the fast path); page 306 646 bytes (340 861 with a change set), CSS 30 094, TTFT 116/152 ms; tests 27 |
+| 2026-12-05 | `ctxspan visualize` UI/UX round 3 (client-only): Back/Forward survives the restore (`historyRestoring`/token suppress `pushHistory`+`updateHash`, `applyNavState` awaited); a repo chip keeps the active tab (`keepTab`) and re-scopes the selection (`rootOverride = repoFilter`, chip before `nodeRoot`); blast empty hint follows `affectedMode`; hole chips resync from `#holes-kind`; impact filter summary/legend/help/sort/overlay/handoff read `важность`; all-repos discovery queries every workspace root; page 304 802 bytes (339 017 with a change set), CSS 30 094, TTFT 124/133 ms; tests 27 |
+| 2026-12-05 | `ctxspan visualize` UI/UX round 2 (client-only): boundary canvas survives the node-tab selection (`TAB_OWNS.node` + `boundary`); Back/Forward rebuilds module/cycle/route/boundary/neighbourhood pictures and carries `root`; workspace all-repos route/boundary handle `ambiguous` candidates, path is repo-scoped, discovery dedupes `(root, id)`, saved view/hash keep `root`, start card hides behind matches; impact overlay/target keep `root`; all-repos modules/hubs say «Выберите репозиторий…» and per-repo caches reset; `matched_by`/severity Russian, ambiguous files no longer «не найдено»; field suggestions close locally on Esc and select by click/Enter/Space; `ageLongRu` carries 60 minutes; Esc closes `#shortcuts` first; blast empty state, callers note, hole-chip `aria-pressed`, cycle card/crumbs/live region; page 302 144 bytes (336 359 with a change set), CSS 30 094, TTFT 137/159 ms; tests 27 |
+| 2026-12-05 | `ctxspan visualize` UI/UX round 1 (client-only): route/path row canvas survives the node-tab selection (`TAB_OWNS.node` owns `row`/`path`); workspace duplicate ids are repo-scoped (candidate `root` in match/suggestion/hole/hub clicks, `(root, id)` dedupe, `репо:` in the card, root-aware explain/callers/blast/load-more); suggestion responses are invalidated by `closeSuggest()`; the first Esc in an open list does not clear the selection; stale banner is Russian with the raw reason in «Подробности», workspace status maps `missing/stale/invalid`, impact source reads `файлы`; header counters follow the repo chip (`весь workspace` aggregate); page 291 412 bytes (325 627 with a change set), CSS 30 021, TTFT 160/162 ms; tests 27 |
 | 2026-12-05 | `ctxspan visualize` P2 browser pass 2 (client-only): a deep link to a node outside the saved canvas loads its neighbourhood (`loadNeighbors(hash.sel, 1)`) and keeps the hash node/tab; `dismissOnboarding()` moved into `fillCard(id != null)`, so search/`loadNeighbors`/restore/impact-target selections write the per-repo key and hide the card; tests still 27 |
 | 2026-12-05 | `ctxspan visualize` P2 browser-acceptance fixes (client-only, no contract change): per-key request tasks (boot `cycles`/`hubs`/`coverage`/`meta` no longer abort each other; cancel message only on user cancel/same-key replacement), incoming hash wins over the saved view during init (`sel/tab/fsev/fdir/sort/fkind/ffile`), blast without a node shows only its empty state (no impact table/counters/change source), callers continuation painted by the initial loader, initial `--files` impact measures TTFT, edge labels hide at 0.55 while node names stay to 0.2, onboarding dismisses on first action; page 285 609 bytes (319 824 with a change set), TTFT 127/140 ms; tests 27 |
 | 2026-12-05 | `ctxspan visualize` P2 (V-21…V-30, [VISUALIZE.md](VISUALIZE.md#product-ux--p2-iteration-2026-12-05)): load-more past the 50-node cap (neighbours/targets/callers, `limit` up to 500, `#walk-limit`), keyboard/ARIA (skip link, focus rings, tab arrows, `/`/`f`/`?`, live region, `aria-current`), semantic zoom + persistent light/dark/system theme (6/6 pairs ≥ 4.5:1), repo identity (`branch · short HEAD`, index age, stale reason, `не git-репозиторий`), per-repo view persistence + `#reset-view`, one affected surface (impact/blast), agent hand-off prompt, `visualize --workspace` + repo chips + `root` filter + cross-repo note, `AbortController` task bar + `#speed`, onboarding/legend/demo; additive `/api/meta` `git/branch/head/stale/stale_reason/index_age_seconds` + `workspace`, `limit` on `neighbors`/`blast`/`coverage`, `root` on 18 endpoints; page 282 812 bytes (317 027 with a change set), CSS 29 917, TTFT 159 ms here / 444 ms on 22 950 nodes; tests 27 |

@@ -70,6 +70,12 @@ input:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.banner p { margin: 0; }
+
+.banner-more { margin-top: 4px; }
+
+.banner-more summary { cursor: pointer; }
+
 header {
   display: flex;
   flex-shrink: 0;
@@ -188,6 +194,10 @@ h2 {
   padding: 6px 0 2px;
 }
 
+.diag-tabs:not([open]) .diag-row {
+  display: none;
+}
+
 .sev-chips {
   display: flex;
   flex-wrap: wrap;
@@ -258,6 +268,11 @@ h2 {
 .sev-chip.is-zero {
   color: var(--muted);
   border-color: var(--line);
+}
+
+.sev-chip.is-active {
+  background: var(--hover);
+  font-weight: 600;
 }
 
 .sev-chip.sev-critical { color: #b3261e; }
