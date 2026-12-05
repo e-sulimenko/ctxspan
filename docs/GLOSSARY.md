@@ -1,40 +1,40 @@
-# Гlossary — graph-ai
+# Glossary — graph-ai
 
-Словарь терминов проекта. В остальной документации по возможности используем эти формулировки.
+Glossary of project terms. Elsewhere in the documentation we use these formulations where possible.
 
-| Термин | Что значит |
-|--------|------------|
-| **Граф знаний** | Структура «узлы + связи» о коде и системе: функции, таблицы, очереди, env и связи между ними |
-| **Узел (node)** | Одна сущность в графе: функция, файл, таблица, очередь, компонент React и т.д. |
-| **Ребро (edge)** | Связь между узлами: «вызывает», «читает из таблицы», «публикует в очередь» |
-| **Индексация** | Сканирование репозитория и построение/обновление графа |
-| **Extractor (извлекатель)** | Модуль, который из кода или конфигов достаёт узлы и рёбра (например, роуты Axum) |
-| **MCP** | Model Context Protocol — протокол, через который Cursor и другие агенты вызывают внешние инструменты |
-| **Агент** | LLM в Cursor/Claude, который задаёт вопросы и читает код |
-| **Callers / callees** | Кто вызывает функцию / кого она вызывает |
-| **References** | Все места, где упоминается символ (не только вызовы) |
-| **Blast radius** | «Радиус поражения» — что может пострадать от изменения узла (колонки, env, топика) |
-| **Confidence (уверенность)** | Число 0.0–1.0: насколько надёжно мы установили связь |
-| **Provenance (источник)** | Откуда взялась связь: файл, строка, имя извлекателя |
-| **Advisory mode** | Режим «подсказка»: инструмент не гарантирует полноту и не говорит «безопасно» |
-| **Partial** | Флаг «ответ неполный» (обрезан лимитом или есть пропуски) |
-| **Golden graph** | Эталонный граф для тестов: известный набор узлов и рёбер, с которым сравниваем результат |
-| **Demo repo** | Маленький пример проекта в репозитории graph-ai для демо и тестов |
-| **Vertical slice** | Узкий сквозной сценарий через весь стек: HTTP → код → БД → очередь |
-| **Плагин** | Отдельный crate с поддержкой языка или фреймворка |
-| **IR** | Intermediate Representation — единое внутреннее представление графа независимо от языка |
-| **Инкрементальная индексация** | Пересчёт только изменённых файлов (по hash содержимого) |
-| **Dogfooding** | Использование своего инструмента на своих проектах в повседневной работе |
-| **Monorepo** | Один git-репозиторий с несколькими пакетами/сервисами |
-| **RAG** | Retrieval-Augmented Generation — поиск по embeddings + ответ модели; graph-ai дополняет, не заменяет |
+| Term | Meaning |
+|------|---------|
+| **Knowledge graph** | A "nodes + edges" structure about the code and the system: functions, tables, queues, env vars and the relations between them |
+| **Node** | A single entity in the graph: a function, file, table, queue, React component, etc. |
+| **Edge** | A relation between nodes: "calls", "reads from a table", "publishes to a queue" |
+| **Indexing** | Scanning the repository and building/updating the graph |
+| **Extractor** | A module that pulls nodes and edges out of code or configs (for example, Axum routes) |
+| **MCP** | Model Context Protocol — the protocol through which Cursor and other agents call external tools |
+| **Agent** | The LLM in Cursor/Claude that asks questions and reads code |
+| **Callers / callees** | Who calls a function / whom it calls |
+| **References** | Every place a symbol is mentioned (not just calls) |
+| **Blast radius** | What may be affected by a change to a node (column, env var, topic) |
+| **Confidence** | A number 0.0–1.0: how reliably we established the edge |
+| **Provenance** | Where an edge came from: file, line, extractor name |
+| **Advisory mode** | "Hint" mode: the tool does not guarantee completeness and never says "safe" |
+| **Partial** | The "answer is incomplete" flag (cut by a limit or with gaps) |
+| **Golden graph** | A reference graph for tests: a known set of nodes and edges to compare results against |
+| **Demo repo** | A small example project in the graph-ai repository for demos and tests |
+| **Vertical slice** | A narrow end-to-end scenario through the whole stack: HTTP → code → DB → queue |
+| **Plugin** | A separate crate with support for a language or framework |
+| **IR** | Intermediate Representation — a single internal graph representation independent of language |
+| **Incremental indexing** | Recomputing only changed files (by content hash) |
+| **Dogfooding** | Using your own tool on your own projects in everyday work |
+| **Monorepo** | A single git repository with several packages/services |
+| **RAG** | Retrieval-Augmented Generation — embeddings search + model answer; graph-ai complements, it does not replace |
 
-## Очереди сообщений
+## Message queues
 
-| Термин | Kafka | RabbitMQ |
-|--------|-------|----------|
-| Канал доставки | **Topic (топик)** | **Exchange (обменник)** + **Queue (очередь)** |
-| Продюсер | Пишет в топик | Публикует в exchange |
-| Консьюмер | Читает из топика (группа) | Читает из очереди |
-| Маршрутизация | Партиции, ключ сообщения | Routing key, bindings |
+| Term | Kafka | RabbitMQ |
+|------|-------|----------|
+| Delivery channel | **Topic** | **Exchange** + **Queue** |
+| Producer | Writes to a topic | Publishes to an exchange |
+| Consumer | Reads from a topic (group) | Reads from a queue |
+| Routing | Partitions, message key | Routing key, bindings |
 
-В графе graph-ai для RabbitMQ нужны отдельные узлы: exchange, queue, binding — не сводить всё к одному «Queue».
+In the graph-ai graph, RabbitMQ needs separate nodes: exchange, queue, binding — do not collapse everything into a single "Queue".

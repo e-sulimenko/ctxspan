@@ -330,7 +330,7 @@ checksum = "61803da095bee82a81bb1a452ecc25d3b2f1416d1897eb86430c6159ef717c17"
 
 [[package]]
 name = "ctxspan"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -356,6 +356,7 @@ dependencies = [
  "ctxspan-extract-ts",
  "ctxspan-extract-typeorm",
  "ctxspan-mcp",
+ "libc",
  "notify",
  "predicates",
  "serde",
@@ -365,7 +366,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-config"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -374,7 +375,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-core"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -389,7 +390,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-clickhouse"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -402,10 +403,11 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-env"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
+ "serde_json",
  "tree-sitter",
  "tree-sitter-javascript",
  "tree-sitter-language",
@@ -415,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-express"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -427,7 +429,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-fastify"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -439,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-graphql"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -451,7 +453,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-kafka"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -463,7 +465,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-mongo"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -475,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-nestjs"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -487,7 +489,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-nextjs"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -499,7 +501,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-prisma"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -511,7 +513,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-rabbitmq"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -523,7 +525,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-react"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -535,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-redux"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -547,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-rust"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -558,7 +560,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-sequelize"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -570,7 +572,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-sql"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -583,7 +585,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-ts"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -596,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-extract-typeorm"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-core",
@@ -608,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "ctxspan-mcp"
-version = "0.1.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "ctxspan-config",

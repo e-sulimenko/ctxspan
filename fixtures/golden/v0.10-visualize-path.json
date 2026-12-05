@@ -1,0 +1,72 @@
+{
+  "direction": "out",
+  "edge_kinds": [
+    "CALLS",
+    "IMPORTS",
+    "REFERENCES",
+    "EXTENDS",
+    "IMPLEMENTS",
+    "HANDLES",
+    "RESOLVES",
+    "READS",
+    "WRITES",
+    "PUBLISHES",
+    "CONSUMES",
+    "RENDERS",
+    "USES_HOOK",
+    "BINDS"
+  ],
+  "edges": [
+    {
+      "confidence": 1.0,
+      "dst": "fn:viz::read_rows",
+      "kind": "HANDLES",
+      "provenance": {
+        "extractor": "test"
+      },
+      "src": "route:viz"
+    },
+    {
+      "confidence": 1.0,
+      "dst": "column:public.viz.id",
+      "kind": "WRITES",
+      "provenance": {
+        "extractor": "test"
+      },
+      "src": "fn:viz::read_rows"
+    }
+  ],
+  "from": "route:viz",
+  "from_id": "route:viz",
+  "hops": 2,
+  "max_hops": 8,
+  "nodes": [
+    {
+      "id": "route:viz",
+      "kind": "route",
+      "line": 8,
+      "name": "GET /viz",
+      "path": "src/http.rs"
+    },
+    {
+      "id": "fn:viz::read_rows",
+      "kind": "fn",
+      "line": 14,
+      "name": "read_rows",
+      "path": "src/http.rs"
+    },
+    {
+      "id": "column:public.viz.id",
+      "kind": "column",
+      "line": 3,
+      "name": "id",
+      "path": "db/schema.sql"
+    }
+  ],
+  "note": "Статическая цепочка по проиндексированным рёбрам; выбран кратчайший путь по числу шагов.",
+  "partial": false,
+  "searched_nodes": 4,
+  "status": "ok",
+  "to": "column:public.viz.id",
+  "to_id": "column:public.viz.id"
+}

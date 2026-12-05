@@ -3,54 +3,217 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, e.g. v0.10.0 (must match Cargo.toml)"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
-  build:
+  guard:
+    if: github.repository == 'e-sulimenko/ctxspan'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+          fetch-depth: 1
+      - name: tag must match the Cargo version
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag || github.ref_name }}"
+          case "$tag" in
+            v[0-9]*) ;;
+            *) echo "::error::tag '$tag' must look like vX.Y.Z"; exit 1 ;;
+          esac
+          version="${tag#v}"
+          cargo_version=$(python3 - <<'PY'
+          import tomllib
+          with open("Cargo.toml", "rb") as fh:
+              print(tomllib.load(fh)["workspace"]["package"]["version"])
+          PY
+          )
+          if [ "$version" != "$cargo_version" ]; then
+            echo "::error::tag $tag does not match Cargo.toml workspace version $cargo_version; bump Cargo.toml (and Cargo.lock) in the same commit"
+            exit 1
+          fi
+          # Cargo.lock must be in sync with the manifests (fails on a stale lock).
+          cargo metadata --locked --no-deps --format-version 1 >/dev/null
+          prerelease=false
+          case "$version" in *-*) prerelease=true ;; esac
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "prerelease=$prerelease"
+          } >>"$GITHUB_OUTPUT"
+          echo "releasing $tag (version $version, prerelease=$prerelease)"
+
+  unix:
+    needs: guard
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.guard.outputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo-zigbuild
+        run: cargo install --locked cargo-zigbuild
+      - name: build 4 unix assets (glibc 2.35, macOS 11+)
+        run: ./scripts/build-binaries.sh macos-aarch64 macos-x86_64 linux-x86_64 linux-aarch64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ctxspan-macos-aarch64
+          path: dist/ctxspan-macos-aarch64
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ctxspan-macos-x86_64
+          path: dist/ctxspan-macos-x86_64
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ctxspan-linux-x86_64
+          path: dist/ctxspan-linux-x86_64
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ctxspan-linux-aarch64
+          path: dist/ctxspan-linux-aarch64
+          if-no-files-found: error
+
+  windows:
+    needs: guard
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.guard.outputs.tag }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - name: build
+        run: cargo build --release -p ctxspan --target x86_64-pc-windows-msvc
+      - name: pack
+        shell: bash
+        run: cp target/x86_64-pc-windows-msvc/release/ctxspan.exe ctxspan-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ctxspan-windows-x86_64.exe
+          path: ctxspan-windows-x86_64.exe
+          if-no-files-found: error
+
+  smoke:
+    needs: [guard, unix, windows]
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            name: ctxspan-linux-x86_64
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            name: ctxspan-macos-aarch64
+            asset: ctxspan-linux-x86_64
+          - os: macos-14
+            asset: ctxspan-macos-aarch64
           - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            name: ctxspan-windows-x86_64.exe
+            asset: ctxspan-windows-x86_64.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-      - name: build
-        run: cargo build --release -p ctxspan --target ${{ matrix.target }}
-      - name: pack
+          ref: ${{ needs.guard.outputs.tag }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist
+      - name: "smoke: version, index, impact, coverage"
         shell: bash
         run: |
-          bin="target/${{ matrix.target }}/release/ctxspan"
-          if [ "${{ matrix.os }}" = "windows-latest" ]; then bin="${bin}.exe"; fi
-          cp "$bin" "${{ matrix.name }}"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.name }}
-          path: ${{ matrix.name }}
+          set -euo pipefail
+          bin="$PWD/dist/${{ matrix.asset }}"
+          chmod +x "$bin" 2>/dev/null || true
+          "$bin" --version | grep -F "ctxspan ${{ needs.guard.outputs.version }}"
+          work="$RUNNER_TEMP/smoke"
+          rm -rf "$work"
+          mkdir -p "$work"
+          cp -r fixtures/fullstack-slice/. "$work"/
+          cd "$work"
+          "$bin" index .
+          "$bin" impact --files src/users.ts --format markdown >/dev/null
+          "$bin" coverage >/dev/null
+          test -s .ctxspan/graph.db
 
   publish:
-    needs: build
+    needs: [guard, smoke]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+      - name: exactly five assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="ctxspan-linux-x86_64 ctxspan-linux-aarch64 ctxspan-macos-aarch64 ctxspan-macos-x86_64 ctxspan-windows-x86_64.exe"
+          actual=$(cd dist && ls -1 | sort | tr '\n' ' ' | sed 's/ $//')
+          want=$(printf '%s\n' $expected | sort | tr '\n' ' ' | sed 's/ $//')
+          if [ "$actual" != "$want" ]; then
+            echo "::error::release asset set mismatch; expected: $want; got: $actual"
+            exit 1
+          fi
+      - name: checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum * >SHA256SUMS
+          cat SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
+          overwrite_files: true
           generate_release_notes: true
+          prerelease: ${{ needs.guard.outputs.prerelease == 'true' }}
+          body: |
+            ## Install
+
+            macOS (Apple Silicon or Intel), Homebrew tap:
+            ```
+            brew install e-sulimenko/tap/ctxspan
+            ```
+
+            macOS / Linux, curl installer (pin a tag; it does not move):
+            ```
+            curl -fsSL https://raw.githubusercontent.com/e-sulimenko/ctxspan/main/scripts/install.sh | sh -s -- --version ${{ needs.guard.outputs.tag }}
+            ```
+
+            Windows 10/11 x64, Scoop:
+            ```
+            scoop bucket add ctxspan https://github.com/e-sulimenko/scoop-bucket
+            scoop install ctxspan
+            ```
+
+            Linux/macOS without installing, Docker:
+            ```
+            docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" ghcr.io/e-sulimenko/ctxspan:${{ needs.guard.outputs.version }} index
+            ```
+
+            Every file is listed in `SHA256SUMS` (attached). The installer and
+            `ctxspan upgrade` fail closed when a checksum does not match.
+            See [docs/INSTALL.md](https://github.com/e-sulimenko/ctxspan/blob/main/docs/INSTALL.md).

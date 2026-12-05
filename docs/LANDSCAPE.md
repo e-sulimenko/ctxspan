@@ -1,16 +1,16 @@
-# Ландшафт инструментов — ctxspan
+# Tool landscape — ctxspan
 
-GraphLens, конкуренты и место ctxspan. Обновлять по мере появления новых проектов.
+GraphLens, competitors and where ctxspan fits. Update as new projects appear.
 
-> ctxspan **не** форк GraphLens — используем как **референс** архитектуры «граф + MCP».
+> ctxspan is **not** a GraphLens fork — we use it as an **architecture reference** for "graph + MCP".
 
 ---
 
-## GraphLens (референс)
+## GraphLens (reference)
 
 [github.com/Neko1313/graphlens](https://github.com/Neko1313/graphlens)
 
-### Архитектура (упрощённо)
+### Architecture (simplified)
 
 ```
 Repository
@@ -19,120 +19,120 @@ Repository
     → JSON / Neo4j / Visualizer / MCP Server
 ```
 
-### Что индексирует
+### What it indexes
 
-Файлы, модули, функции, классы, импорты, вызовы, наследование, ссылки — единый IR на разных языках.
+Files, modules, functions, classes, imports, calls, inheritance, references — a single IR across languages.
 
-### Разрешение ссылок
+### Reference resolution
 
-Помимо tree-sitter, для части языков: **rust-analyzer**, **tsc**, **gopls**, **ty** (Python).
+Besides tree-sitter, for some languages: **rust-analyzer**, **tsc**, **gopls**, **ty** (Python).
 
-### MCP tools (пример)
+### MCP tools (example)
 
 `find`, `callers`, `callees`, `references`, `neighbors`, `boundaries`, `communicates_with`, `stats`
 
-### Плюсы / минусы (по состоянию на момент обсуждения)
+### Pros / cons (as of the time of discussion)
 
-| Плюсы | Минусы |
-|-------|--------|
-| Чистая архитектура, MCP, Neo4j | Молодой проект, мало интеграций |
-| Несколько языков | Не system graph (нет БД/очередей из коробки) |
-| Визуализация | Зависимость от Neo4j опционально тяжела |
+| Pros | Cons |
+|------|------|
+| Clean architecture, MCP, Neo4j | Young project, few integrations |
+| Several languages | Not a system graph (no DB/queues out of the box) |
+| Visualization | The Neo4j dependency is optionally heavy |
 
-### Что берём в ctxspan
+### What we take into ctxspan
 
-- Идея **MCP + граф** вместо grep по всему репо
+- The **MCP + graph** idea instead of grep across the whole repo
 - tree-sitter + best-effort resolution
-- Базовые tools: find, callers, callees, references
+- Basic tools: find, callers, callees, references
 
-### Что не копируем
+### What we do not copy
 
-- Neo4j по умолчанию → **SQLite + `.graph/`**
-- Гонка за количеством языков → **Rust first**, system graph как differentiator
-- Полный clone feature set
+- Neo4j by default → **SQLite + `.graph/`**
+- A race for the number of languages → **Rust first**, system graph as the differentiator
+- A full clone of the feature set
 
 ---
 
-## Таблица конкурентов
+## Competitor table
 
-| Инструмент | Фокус | MCP | System graph | Заметка |
-|------------|-------|-----|--------------|---------|
-| **GraphLens** | Multi-lang code graph | ✅ | ❌ | Референс |
-| **CodeGraphContext** | Code graph, incremental, Neo4j | ✅ | ❌ | Близкий конкурент L0–L1 |
-| **ctxgraph** | Rust, SQLite, KG для агентов | ✅ | частично | Эпизоды/LLM extraction |
-| **codegraph** (несколько repos) | Callers, impact, 32 langs | ✅ | ❌ | [suatkocar/codegraph](https://github.com/suatkocar/codegraph) |
-| **code-graph-mcp** | AST graph, HTTP routes | ✅ | частично | Rust, активный |
-| **Graphify** | Code → KG, token savings | ? | частично | Очень популярен |
-| **Sourcegraph / Cody** | SCIP, search, embeddings | ✅ | ❌ | Enterprise, часть paid |
-| **Continue.dev** | Index + embeddings | ✅ | ❌ | Слабее graph |
-| **Aider** | Эвристики файлов | ❌ | ❌ | Малые репо |
-| **skim** | Сжатие файлов/AST для агентов | hooks | ❌ | Токены, не graph queries |
-| **graft** | Context governor, MCP | ✅ | ❌ | Read policy, не blast radius |
+| Tool | Focus | MCP | System graph | Note |
+|------|-------|-----|--------------|------|
+| **GraphLens** | Multi-lang code graph | ✅ | ❌ | Reference |
+| **CodeGraphContext** | Code graph, incremental, Neo4j | ✅ | ❌ | Close competitor L0–L1 |
+| **ctxgraph** | Rust, SQLite, knowledge graph for agents | ✅ | partially | Episodes/LLM extraction |
+| **codegraph** (several repos) | Callers, impact, 32 langs | ✅ | ❌ | [suatkocar/codegraph](https://github.com/suatkocar/codegraph) |
+| **code-graph-mcp** | AST graph, HTTP routes | ✅ | partially | Rust, active |
+| **Graphify** | Code → knowledge graph, token savings | ? | partially | Very popular |
+| **Sourcegraph / Cody** | SCIP, search, embeddings | ✅ | ❌ | Enterprise, partly paid |
+| **Continue.dev** | Index + embeddings | ✅ | ❌ | Weaker graph |
+| **Aider** | File heuristics | ❌ | ❌ | Small repos |
+| **skim** | File/AST compression for agents | hooks | ❌ | Tokens, not graph queries |
+| **graft** | Context governor, MCP | ✅ | ❌ | Read policy, not blast radius |
 | **ctxpack** | Context packs, MCP | ✅ | ❌ | Enterprise packs |
-| **repograph** | 30+ MCP tools | ✅ | частично | Коммерческий |
-| **GraphLens / OpenGrok / SCIP / LSIF** | Индексирование | через обёртки | ❌ | Инфраструктура |
-| **ctxspan** (мы) | Code + **system** graph, MCP | ✅ (v0.1) | **цель** | Один binary, Rust |
+| **repograph** | 30+ MCP tools | ✅ | partially | Commercial |
+| **GraphLens / OpenGrok / SCIP / LSIF** | Indexing | through wrappers | ❌ | Infrastructure |
+| **ctxspan** (us) | Code + **system** graph, MCP | ✅ (v0.1) | **goal** | Single binary, Rust |
 
-Полный список имён, которые **заняты** — [NAMING.md](NAMING.md).
+The full list of names that are **taken** — [NAMING.md](NAMING.md).
 
 ---
 
-## Позиционирование ctxspan
+## Positioning of ctxspan
 
 ```
-                    только код          code + system
+                    code only          code + system
                          │                    │
   grep / read files      │                    │
                          │    GraphLens       │
-                         │    codegraph       │    ctxspan (цель)
+                         │    codegraph       │    ctxspan (goal)
                          │    ctxgraph        │
                          │                    │
   RAG / embeddings  ─────┴────────────────────┴── hybrid (v0.3)
 ```
 
-**Одной фразой:** ctxspan — MCP-слой **короткого контекста** (span): граф связей кода **и** системы, не замена Cursor.
+**In one phrase:** ctxspan is an MCP layer for **short context** (span): a graph of code **and** system relations, not a Cursor replacement.
 
 **Killer questions (v0.2+):**
 
-- что может сломаться, если удалить `users.user_id`?
-- кто читает env `JWT_SECRET`?
-- кто consumer топика / очереди?
+- what can break if `users.user_id` is deleted?
+- who reads env `JWT_SECRET`?
+- who is the consumer of the topic / queue?
 
 ---
 
-## Рекомендуемый pipeline (для пользователя ctxspan + Cursor)
+## Recommended pipeline (for a ctxspan + Cursor user)
 
-Не «только ctxspan», а связка:
+Not "ctxspan only", but a combination:
 
-1. **Cursor** — семантический поиск по репо (embeddings в IDE)
-2. **ctxspan MCP** — callers, neighbors, blast_radius (структура)
-3. **Агент** — открывает только нужные файлы по `path` + `span`
+1. **Cursor** — semantic search across the repo (embeddings in the IDE)
+2. **ctxspan MCP** — callers, neighbors, blast_radius (structure)
+3. **Agent** — opens only the needed files by `path` + `span`
 
-Для v0.1 достаточно шагов 2–3 на Rust-коде.
-
----
-
-## Инфраструктурные форматы (не MCP напрямую)
-
-| Формат | Назначение |
-|--------|------------|
-| **SCIP** / **LSIF** | Индекс символов; основа Sourcegraph, многих IDE |
-| **Kythe** | Google, семантический индекс |
-| **OpenGrok** | Поиск по коду в enterprise |
-
-ctxspan может **в будущем** принимать SCIP как вход (см. OPEN_QUESTIONS OQ-5), но не в v0.1.
+For v0.1 steps 2–3 on Rust code are enough.
 
 ---
 
-## Когда пересматривать этот документ
+## Infrastructure formats (not MCP directly)
 
-- Перед публичным релизом ctxspan
-- При появлении сильного конкурента с system graph
-- При смене позиционирования
+| Format | Purpose |
+|--------|---------|
+| **SCIP** / **LSIF** | Symbol index; the basis of Sourcegraph and many IDEs |
+| **Kythe** | Google, semantic index |
+| **OpenGrok** | Code search in the enterprise |
+
+ctxspan may **in the future** accept SCIP as input (see OPEN_QUESTIONS OQ-5), but not in v0.1.
 
 ---
 
-## Ссылки
+## When to revisit this document
+
+- Before a public ctxspan release
+- When a strong competitor with a system graph appears
+- When the positioning changes
+
+---
+
+## Links
 
 - [GraphLens](https://github.com/Neko1313/graphlens)
 - [Model Context Protocol](https://modelcontextprotocol.io/)

@@ -20,6 +20,18 @@ impl Extractor for PgQueriesExtractor {
     "pg-queries"
   }
 
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| is_ts_file(path) || is_rust_file(path))
+      .cloned()
+      .collect()
+  }
+
+  fn per_file_independent(&self) -> bool {
+    true
+  }
+
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
     let repo_root = ctx
       .repo_root

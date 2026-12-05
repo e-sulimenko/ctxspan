@@ -1,50 +1,50 @@
-# AGENTS.md — инструкции для ИИ-агентов
+# AGENTS.md — instructions for AI agents
 
-> **Продукт:** ctxspan (рабочее имя). **Репозиторий:** graph-ai.  
-> Этот файл — точка входа для **любой** модели и IDE (Cursor, OpenCode, Claude, GLM и т.д.).
-
----
-
-## Что это за проект
-
-**ctxspan** — CLI на Rust + MCP-сервер. Индексирует репозиторий и строит **граф знаний** (код → API → БД → …) для AI-агентов.  
-Сейчас: **v0.8 закрыта** — live крупные стеки ([V0.8.md](docs/V0.8.md)). **v0.7 закрыта** — [V0.7.md](docs/V0.7.md), готово к продакшену. Не начинать embeddings / HTTP MCP / tsc / OQ-22 без явной просьбы.
-
-Краткий обзор: [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
+> **Product:** ctxspan (working name). **Repository:** graph-ai.  
+> This file is the entry point for **any** model and IDE (Cursor, OpenCode, Claude, GLM, etc.).
 
 ---
 
-## Перед любой работой — прочитать
+## What this project is
 
-| Порядок | Файл | Зачем |
+**ctxspan** is a Rust CLI + MCP server. It indexes the repository and builds a **knowledge graph** (code → API → DB → …) for AI agents.  
+Current: **v0.10.0 + product-review fixes (P-18…P-36, working tree)** — the impact vertical slice per [PRODUCT_BACKLOG.md](docs/PRODUCT_BACKLOG.md): `impact` (CLI + MCP), `explain`, `setup` multi-host + `doctor`, demo, severity/`--fail-on`, field-level Prisma/TypeORM, GitHub Action, visualize overlay, workspace/cross-repo, parallel index, distribution, extractor registry ([STATUS.md](docs/STATUS.md)). Before it, **v0.9.6** — `boundaries` pagination; **v0.9.5 closed** — usage reports v1–v6 for dmp-backend. **v0.8 closed** — large live stacks ([V0.8.md](docs/V0.8.md)). **v0.7 closed** — [V0.7.md](docs/V0.7.md), ready for production. Do not start embeddings / HTTP MCP / tsc / OQ-22 without an explicit request.
+
+Brief overview: [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
+
+---
+
+## Before any work — read
+
+| Order | File | Why |
 |---------|------|-------|
-| 1 | **[docs/STATUS.md](docs/STATUS.md)** | Что сделано, что дальше, блокеры |
-| 2 | **[docs/V0.8.md](docs/V0.8.md)** / **[docs/STATUS.md](docs/STATUS.md)** | large-stack live; v0.7 продакшен закрыт |
-| — | [docs/V0.7.md](docs/V0.7.md) | Закрытая фаза (контракт продакшена) |
-| — | [docs/V0.4.md](docs/V0.4.md) | Закрытая фаза (Sequelize, kafkajs, multi-root) |
-| — | [docs/V0.3.2.md](docs/V0.3.2.md) | Закрытая фаза (хвосты Twenty / Lola) |
-| — | [docs/V0.3.1.md](docs/V0.3.1.md) | Закрытая фаза (долг стека #1–#22) |
-| — | [docs/V0.3.md](docs/V0.3.md) | Закрытая фаза (full-stack Express/Nest/GQL/React) |
-| — | [docs/V0.2.md](docs/V0.2.md) | Закрытая фаза (регрессии data-slice / blast_radius) |
-| — | [docs/V0.1.md](docs/V0.1.md) | Закрытая версия (регрессии rust-mini) |
-| 3 | [docs/DEV.md](docs/DEV.md) | Как вести разработку, коммиты, обновление docs |
+| 1 | **[docs/STATUS.md](docs/STATUS.md)** | What is done, what is next, blockers |
+| 2 | **[docs/V0.8.md](docs/V0.8.md)** / **[docs/STATUS.md](docs/STATUS.md)** | large-stack live; v0.7 production closed |
+| — | [docs/V0.7.md](docs/V0.7.md) | Closed phase (production contract) |
+| — | [docs/V0.4.md](docs/V0.4.md) | Closed phase (Sequelize, kafkajs, multi-root) |
+| — | [docs/V0.3.2.md](docs/V0.3.2.md) | Closed phase (Twenty / Lola tails) |
+| — | [docs/V0.3.1.md](docs/V0.3.1.md) | Closed phase (stack debt #1–#22) |
+| — | [docs/V0.3.md](docs/V0.3.md) | Closed phase (full-stack Express/Nest/GQL/React) |
+| — | [docs/V0.2.md](docs/V0.2.md) | Closed phase (data-slice / blast_radius regressions) |
+| — | [docs/V0.1.md](docs/V0.1.md) | Closed version (rust-mini regressions) |
+| 3 | [docs/DEV.md](docs/DEV.md) | How to develop, commits, updating docs |
 
-| По задаче (не всегда):
+| By task (not always):
 
-| Задача | Документ |
+| Task | Document |
 |--------|----------|
-| Структура Rust / crates | [docs/RUST_WORKSPACE.md](docs/RUST_WORKSPACE.md) |
-| Парсеры, extractors | [docs/EXTRACTORS.md](docs/EXTRACTORS.md) |
-| Id узлов графа | [docs/NODE_IDS.md](docs/NODE_IDS.md) |
-| Конфиг | [docs/CONFIG.md](docs/CONFIG.md) |
-| Эталонные тесты | [docs/GOLDEN_GRAPH.md](docs/GOLDEN_GRAPH.md) |
-| Архитектура, ADR | [docs/KNOWLEDGE_BASE.md](docs/KNOWLEDGE_BASE.md) |
+| Rust / crates structure | [docs/RUST_WORKSPACE.md](docs/RUST_WORKSPACE.md) |
+| Parsers, extractors | [docs/EXTRACTORS.md](docs/EXTRACTORS.md) |
+| Graph node ids | [docs/NODE_IDS.md](docs/NODE_IDS.md) |
+| Config | [docs/CONFIG.md](docs/CONFIG.md) |
+| Reference tests | [docs/GOLDEN_GRAPH.md](docs/GOLDEN_GRAPH.md) |
+| Architecture, ADR | [docs/KNOWLEDGE_BASE.md](docs/KNOWLEDGE_BASE.md) |
 
-Если **STATUS** и код расходятся — исправь оба или спроси пользователя. Не угадывай.
+If **STATUS** and the code disagree — fix both or ask the user. Do not guess.
 
 ---
 
-## Структура репозитория (целевая)
+## Repository structure (target)
 
 ```
 graph-ai/
@@ -58,81 +58,91 @@ graph-ai/
     ctxspan-mcp/          # v0.1
   docs/
     STATUS.md
-    RUST_WORKSPACE.md     # структура crates
+    RUST_WORKSPACE.md     # crate layout
     …
   fixtures/
 ```
 
-Подробно: [docs/RUST_WORKSPACE.md](docs/RUST_WORKSPACE.md).
+Details: [docs/RUST_WORKSPACE.md](docs/RUST_WORKSPACE.md).
 
 ---
 
-## Стек
+## Stack
 
-| Компонент | Выбор |
+| Component | Choice |
 |-----------|-------|
-| Язык | Rust |
+| Language | Rust |
 | CLI | clap |
-| Парсинг | tree-sitter (Rust, TS/JS; SQL/Mongo эвристики) |
-| Хранение | rusqlite + petgraph |
+| Parsing | tree-sitter (Rust, TS/JS; SQL/Mongo heuristics) |
+| Storage | rusqlite + petgraph |
 | MCP | rmcp, stdio |
-| Лицензия | MIT OR Apache-2.0 |
+| License | MIT OR Apache-2.0 |
 
 ---
 
-## Команды
+## Commands
 
 ```bash
 cargo build --workspace
 cargo test --workspace
 cargo run -p ctxspan -- init      # ~/.ctxspan/ctxspan.yaml + repo .ctxspan/
 cargo run -p ctxspan -- index .
-cargo run -p ctxspan -- coverage  # дыры: route без HANDLES, table без READS/WRITES, gql без RESOLVES
+cargo run -p ctxspan -- coverage  # holes: route without HANDLES, table without READS/WRITES, gql without RESOLVES
+cargo run -p ctxspan -- impact --files src/users.ts   # change → affected route/table/column/env
 cargo run -p ctxspan -- serve   # MCP stdio
 ```
 
-MCP (если `ctxspan` ready): `find` / `callers` / `callees` / `references` / `neighbors` / `blast_radius` / `env_usage` / `route_to_data` / **`coverage`** (дыры HANDLES/READS/RESOLVES — не гадать по пустому blast_radius) / `shared` (один `topic`/`route`/`env` в нескольких графах, базы не сливает) / `boundaries` (IMPORTS через границу `pkg`/`crate`/`mod`) / `stats`.
+MCP (when `ctxspan` is ready): `find` / `callers` / `callees` / `references` / `neighbors` / `blast_radius` / `env_usage` / `route_to_data` / **`coverage`** (holes in HANDLES/READS/RESOLVES — do not guess from an empty blast_radius) / `shared` (one `topic`/`route`/`env` across several graphs, does not merge databases) / `boundaries` (IMPORTS across a `pkg`/`crate`/`mod` boundary) / `stats`.
 
 ---
 
-## Правила для агента
+## Rules for the agent
 
-1. **Scope** — только текущая задача из `STATUS.md` → «Дальше». [V0.8.md](docs/V0.8.md). Без «заодно» рефакторинга. Не добавлять embeddings / HTTP MCP / tsc / OQ-22 без явной просьбы.
-2. **Минимальный diff** — простое решение, конвенции существующего кода.
-3. **Коммиты** — только если пользователь явно попросил.
-4. **Документация** — после сессии **обязательно** обновить [docs/STATUS.md](docs/STATUS.md).
-5. **Решения** — архитектурные изменения → ADR в [docs/KNOWLEDGE_BASE.md](docs/KNOWLEDGE_BASE.md) или `docs/adr/`.
-6. **Имена узлов** — строго [docs/NODE_IDS.md](docs/NODE_IDS.md) (`kind:qualifier`).
-7. **Тесты** — v0.8: unit в crate **+** E2E в `crates/ctxspan/tests/` при новых extractor. Golden JSON при новых узлах/рёбрах. См. [docs/DEV.md § Тестирование](docs/DEV.md#тестирование).
-8. **Язык общения с пользователем** — русский, если он пишет по-русски.
-9. **Dogfooding ctxspan** — в конце сессии отчитаться об MCP: [DEV.md § Dogfooding](docs/DEV.md#dogfooding-ctxspan-mcp). Обязательно поля **Улучшить** (эта задача) и **Рекомендации** (чего хотелось бы от продукта, чего ещё нет).
-10. **MCP актуален** — если задача меняет граф (extractor, ids, index, CALLS/IMPORTS): **в плане всегда отдельный пункт** — `cargo run -p ctxspan -- index .`, затем reload MCP в Cursor, проверка `find`/`stats`. Не оставлять «граф устарел» как итог сессии, если index можно прогнать.
+1. **Scope** — only the current task from `STATUS.md` → "Next". [V0.8.md](docs/V0.8.md). No "while we are at it" refactoring. Do not add embeddings / HTTP MCP / tsc / OQ-22 without an explicit request.
+2. **Minimal diff** — the simplest solution, the conventions of the existing code.
+3. **Commits** — only if the user explicitly asked.
+4. **Documentation** — after a session, **always** update [docs/STATUS.md](docs/STATUS.md).
+5. **Decisions** — architectural changes → an ADR in [docs/KNOWLEDGE_BASE.md](docs/KNOWLEDGE_BASE.md) or `docs/adr/`.
+6. **Node names** — strictly per [docs/NODE_IDS.md](docs/NODE_IDS.md) (`kind:qualifier`).
+7. **Tests** — v0.8: unit in the crate **+** E2E in `crates/ctxspan/tests/` for new extractors. Golden JSON for new nodes/edges. See [docs/DEV.md § Testing](docs/DEV.md#testing).
+8. **Language of communication with the user** — Russian if they write in Russian.
+9. **Dogfooding ctxspan** — at the end of a session, report on MCP: [DEV.md § Dogfooding](docs/DEV.md#dogfooding-ctxspan-mcp). The fields **Improve** (this task) and **Recommendations** (what you would like from the product and what it does not have yet) are mandatory.
+10. **MCP is current** — if a task changes the graph (extractor, ids, index, CALLS/IMPORTS): **always a separate item in the plan** — `cargo run -p ctxspan -- index .`, then reload MCP in Cursor, check `find`/`stats`. Do not leave "the graph is stale" as the session outcome if index can be run.
 
 ---
 
-## Roadmap (кратко)
+## Roadmap (brief)
 
-| Версия | Содержание |
+| Version | Content |
 |--------|------------|
-| **v0.1** | Rust, граф кода, MCP, CLI ✅ |
+| **v0.1** | Rust, code graph, MCP, CLI ✅ |
 | **v0.2** | JS/TS, PostgreSQL, MongoDB, env, blast_radius ✅ |
 | **v0.3** | React, Express, NestJS, GraphQL, UI → API ✅ |
-| **v0.3.1** | Долг стека до v0.4 | ✅ |
-| **v0.3.2** | Хвосты живого стека (Twenty, Lola) | ✅ |
+| **v0.3.1** | Stack debt up to v0.4 | ✅ |
+| **v0.3.2** | Live stack tails (Twenty, Lola) | ✅ |
 | **v0.4** | Sequelize, kafkajs, MCP multi-root, `route_to_data` incoming | ✅ |
 | **v0.4.1** | unique `KafkaTopics.x`, `@InjectModel` | ✅ |
-| **v0.5** | Prisma, Next.js, TypeORM, RabbitMQ, ClickHouse, Fastify, OpenAPI spike | ✅ закрыта 2026-08-30 |
-| **v0.6** | P0 свежесть/coverage/замер/route path; P1 CH/Mongo/Apollo | ✅ закрыта 2026-08-30 |
-| **v0.7** | Контракт продакшена: домашний yaml, live 9 слоёв | ✅ закрыта 2026-08-31 |
-| **v0.8** | Live-тест крупных стеков (PeerDB, Vendure, Langfuse, Habitica/NodeBB, Apollo/Redux) | ✅ закрыта 2026-08-31 |
+| **v0.5** | Prisma, Next.js, TypeORM, RabbitMQ, ClickHouse, Fastify, OpenAPI spike | ✅ closed 2026-08-30 |
+| **v0.6** | P0 freshness/coverage/measurement/route path; P1 CH/Mongo/Apollo | ✅ closed 2026-08-30 |
+| **v0.7** | Production contract: home yaml, 9 live layers | ✅ closed 2026-08-31 |
+| **v0.8** | Live test of large stacks (PeerDB, Vendure, Langfuse, Habitica/NodeBB, Apollo/Redux) | ✅ closed 2026-08-31 |
+| **v0.9** | Usage report dmp-backend: `find` contains, CJS `require`, CALLS arrow/object/this/new, graphql-js, Mongo `this._model`, node-config env, no-op freshness | ✅ closed 2026-12-04 |
+| **v0.9.1** | Usage report v2: named/namespace router mount, production handler above spec, test CALLS targets, nested/const GraphQL resolver, Mongo discriminator+alias, `find.total` | ✅ closed 2026-12-04 |
+| **v0.9.2** | Usage report v3: Fastify ≠ Express, inline route handler, CALLS through inheritance | ✅ closed 2026-12-04 |
+| **v0.9.3** | Usage report v4: CALLS from an inline handler, route-preference, GraphQL resolver factories, span by names | ✅ closed 2026-12-04 |
+| **v0.9.4** | Usage report v5: `boundaries` totals, `RESOLVES` on `commonResolve` from a mixin | ✅ closed 2026-12-04 |
+| **v0.9.5** | Usage report v6: `unlinked_kind` (`no_handler`/`no_resolver`/`no_data`) | ✅ closed 2026-12-04 |
+| **v0.9.6** | `boundaries` pagination: `offset` (CLI/MCP), pages of 50, `next_step` | ✅ 2026-12-04 |
+| **v0.10.0** | Impact vertical slice (P-01…P-11, P-13, P-14, P-16): `impact` CLI/MCP, `explain`, `setup` 7 hosts + `doctor`, demo, severity/`--fail-on` (exit 3), field-level, GitHub Action, visualize, workspace, parallel index, distribution, registry | ✅ 2026-12-05 |
+| **v0.10.1** | Product-review fixes P-18…P-36 on dmp-frontend/dmp-backend: mod-seeds and middleware in `impact`, Apollo codegen, route config (`route:UI`), Next.js gate, client coverage, GraphQL mixins + Mongoose fields, `LinkKind::Gql`, test policy, span, `shared/find --workspace`, `doctor`, `blind_spots` | ✅ working tree 2026-12-05 |
 
-Подробно: [docs/PROJECT_OVERVIEW.md §8](docs/PROJECT_OVERVIEW.md#8-дорожная-карта).
+Details: [docs/PROJECT_OVERVIEW.md §8](docs/PROJECT_OVERVIEW.md#8-roadmap).
 
 ---
 
-## После каждой сессии
+## After every session
 
-1. Обновить **docs/STATUS.md** (сделано / в работе / дальше / блокеры / последняя сессия / **dogfooding ctxspan**).
-2. Если менялся scope — **docs/V0.8.md** (или V0.7.md / V0.6.md …) или roadmap.
-3. Если менялся граф — `ctxspan index .` и напомнить пользователю reload MCP (правило 10).
-4. Не полагаться на историю чата — только git и markdown.
+1. Update **docs/STATUS.md** (done / in progress / next / blockers / last session / **dogfooding ctxspan**).
+2. If the scope changed — **docs/V0.8.md** (or V0.7.md / V0.6.md …) or the roadmap.
+3. If the graph changed — `ctxspan index .` and remind the user to reload MCP (rule 10).
+4. Do not rely on chat history — only git and markdown.

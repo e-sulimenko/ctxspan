@@ -29,20 +29,29 @@ impl Extractor for RustExtractor {
     "rust-core"
   }
 
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+      .cloned()
+      .collect()
+  }
+
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
     let repo_root = ctx
       .repo_root
       .canonicalize()
       .unwrap_or_else(|_| ctx.repo_root.clone());
     let crates = cargo::discover_crates(&repo_root)?;
-    let mut nodes = Vec::new();
-    let mut edges = Vec::new();
-    let mut impl_fn_ids = HashSet::new();
+    let rs_files: Vec<std::path::PathBuf> = ctx
+      .files
+      .iter()
+      .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+      .cloned()
+      .collect();
 
-    for relative in &ctx.files {
-      if relative.extension().is_none_or(|ext| ext != "rs") {
-        continue;
-      }
+    // Phase 1 — files, modules, symbols (independent per file).
+    let phase1 = ctx.map_files(&rs_files, |_, relative| {
       let absolute = repo_root.join(relative);
       let absolute = absolute
         .canonicalize()
@@ -56,12 +65,14 @@ impl Extractor for RustExtractor {
 
       let mod_segments = match mod_segments_from_file(&crate_dir, &absolute) {
         Some(segments) => segments,
-        None => continue,
+        None => return Ok(None),
       };
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let file_node_id = file_id(relative);
       let mod_node_id = mod_id(&crate_name, &mod_segments);
 
+      let mut nodes = Vec::new();
+      let mut edges = Vec::new();
       push_node(
         &mut nodes,
         Node {
@@ -100,13 +111,27 @@ impl Extractor for RustExtractor {
         &file_path,
         &mod_node_id,
       );
-      impl_fn_ids.extend(symbols.impl_fn_ids);
       for node in symbols.nodes {
         push_node(&mut nodes, node);
       }
       for edge in symbols.edges {
         push_edge(&mut edges, edge);
       }
+      Ok(Some((nodes, edges, symbols.impl_fn_ids)))
+    })?;
+
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    let mut impl_fn_ids = HashSet::new();
+    for part in phase1.into_iter().flatten() {
+      let (part_nodes, part_edges, part_impl) = part;
+      for node in part_nodes {
+        push_node(&mut nodes, node);
+      }
+      for edge in part_edges {
+        push_edge(&mut edges, edge);
+      }
+      impl_fn_ids.extend(part_impl);
     }
 
     let known_ids: HashSet<String> = ctx
@@ -115,11 +140,10 @@ impl Extractor for RustExtractor {
       .map(|n| n.id.clone())
       .chain(nodes.iter().map(|n| n.id.clone()))
       .collect();
+    let quiet_ctx = ctx.clone().with_progress(None);
 
-    for relative in &ctx.files {
-      if relative.extension().is_none_or(|ext| ext != "rs") {
-        continue;
-      }
+    // Phase 2 — imports against the seed + phase 1.
+    let phase2 = quiet_ctx.map_files(&rs_files, |_, relative| {
       let absolute = repo_root.join(relative);
       let absolute = absolute
         .canonicalize()
@@ -132,7 +156,7 @@ impl Extractor for RustExtractor {
         .with_context(|| format!("no Cargo.toml found for {}", relative.display()))?;
       let mod_segments = match mod_segments_from_file(&crate_dir, &absolute) {
         Some(segments) => segments,
-        None => continue,
+        None => return Ok(Vec::new()),
       };
       let mod_node_id = mod_id(&crate_name, &mod_segments);
 
@@ -144,7 +168,10 @@ impl Extractor for RustExtractor {
         &mod_node_id,
         &known_ids,
       );
-      for edge in imports.edges {
+      Ok(imports.edges)
+    })?;
+    for part in phase2 {
+      for edge in part {
         push_edge(&mut edges, edge);
       }
     }
@@ -163,10 +190,8 @@ impl Extractor for RustExtractor {
       .collect();
     let call_index = CallIndex::build(&call_nodes, &call_edges, impl_fn_ids);
 
-    for relative in &ctx.files {
-      if relative.extension().is_none_or(|ext| ext != "rs") {
-        continue;
-      }
+    // Phase 3 — CALLS against the full call index.
+    let phase3 = quiet_ctx.map_files(&rs_files, |_, relative| {
       let absolute = repo_root.join(relative);
       let absolute = absolute
         .canonicalize()
@@ -179,12 +204,13 @@ impl Extractor for RustExtractor {
         .with_context(|| format!("no Cargo.toml found for {}", relative.display()))?;
       let mod_segments = match mod_segments_from_file(&crate_dir, &absolute) {
         Some(segments) => segments,
-        None => continue,
+        None => return Ok(Vec::new()),
       };
       let mod_node_id = mod_id(&crate_name, &mod_segments);
 
       let file_path = relative.to_string_lossy().replace('\\', "/");
-      let calls = extract_calls(
+      let mut part = Vec::new();
+      for edge in extract_calls(
         &source,
         &tree,
         &crate_name,
@@ -192,8 +218,13 @@ impl Extractor for RustExtractor {
         &mod_node_id,
         &file_path,
         &call_index,
-      );
-      for edge in calls {
+      ) {
+        push_edge(&mut part, edge);
+      }
+      Ok(part)
+    })?;
+    for part in phase3 {
+      for edge in part {
         push_edge(&mut edges, edge);
       }
     }

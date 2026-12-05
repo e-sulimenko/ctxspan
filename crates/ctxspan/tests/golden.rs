@@ -468,3 +468,37 @@ fn golden_v06_apollo() {
 
   cleanup_work_dir(&work);
 }
+
+#[test]
+fn golden_v10_field() {
+  let workspace = repo_root();
+  let work = isolated_work_dir("golden-v10-field");
+  let fixture = workspace.join("fixtures/v0.10-field");
+  let golden = workspace.join("fixtures/golden/v0.10-field.json");
+
+  ctxspan_cmd(&work)
+    .args(["init", "--force"])
+    .assert()
+    .success();
+
+  ctxspan_cmd(&work)
+    .args(["index", fixture.to_str().unwrap()])
+    .assert()
+    .success();
+
+  ctxspan_cmd(&work)
+    .args(["check", golden.to_str().unwrap()])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains("OK"));
+
+  ctxspan_cmd(&work)
+    .args(["find", "column:public.users.email_address"])
+    .assert()
+    .success()
+    .stdout(predicate::str::contains(
+      "column:public.users.email_address",
+    ));
+
+  cleanup_work_dir(&work);
+}

@@ -1,0 +1,33 @@
+name: example-impact
+
+# Consumer example. workflow_dispatch only, so it stays inert in this repo
+# until someone runs it manually. Copy it into your own repository and change
+# the trigger to `pull_request`.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Base ref/SHA to diff against
+        required: false
+        default: "HEAD~1"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  impact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: ctxspan impact
+        uses: e-sulimenko/ctxspan@v1
+        with:
+          base: ${{ inputs.base }}
+          version: v0.10.0
+          comment: "true"
+          fail-on: "critical"
+          artifact-name: ctxspan-impact

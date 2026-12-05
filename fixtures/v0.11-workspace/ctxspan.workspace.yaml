@@ -1,0 +1,8 @@
+version: 1
+
+repos:
+  - name: api
+    root: ../workspace-producer
+  - name: worker
+    root: ../workspace-consumer
+    package: "@acme/worker"

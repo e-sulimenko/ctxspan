@@ -1,86 +1,86 @@
-# База знаний — graph-ai
+# Knowledge base — graph-ai
 
-> Граф знаний для AI-агентов: не только «кто кого вызывает», но и «что может сломаться, если изменить X».
+> A knowledge graph for AI agents: not only "who calls whom", but also "what may break if I change X".
 
-## Что это
+## What it is
 
-**graph-ai** — CLI на Rust + MCP-сервер. Сканирует репозиторий и строит **граф знаний**: код, API, базы данных, конфиг, инфраструктура.
+**graph-ai** — a Rust CLI + MCP server. It scans the repository and builds a **knowledge graph**: code, API, databases, config, infrastructure.
 
-Агент (Cursor, Claude и т.д.) получает короткий структурированный ответ вместо цепочки «grep → открыть 20 файлов → угадать».
+The agent (Cursor, Claude, etc.) gets a short structured answer instead of the chain "grep → open 20 files → guess".
 
-**GraphLens** — референс и вдохновение (идея MCP + граф), **не** цель «сделать клон».  
-**Позиционирование:** не замена Cursor, а **слой системных связей поверх кода** (API ↔ БД ↔ очереди ↔ env).  
-Целевой охват: Rust + JS/TS + React.
+**GraphLens** — a reference and inspiration (the idea of MCP + a graph), **not** the goal of "making a clone".  
+**Positioning:** not a replacement for Cursor, but a **layer of system relations on top of the code** (API ↔ DB ↔ queues ↔ env).  
+Target coverage: Rust + JS/TS + React.
 
-## Проблема
+## Problem
 
-| Подход | Плюсы | Минусы |
+| Approach | Pros | Cons |
 |--------|-------|--------|
-| grep / ripgrep | Быстро, просто | Нет смысла, много шума, много токенов |
-| Vector RAG (embeddings) | Поиск по смыслу | Плохо видит цепочки зависимостей |
-| Граф кода (GraphLens и др.) | callers, references | Только код; не видит БД, очереди, env |
-| Ручная документация (C4, Backstage) | Богатая семантика | Быстро устаревает |
+| grep / ripgrep | Fast, simple | No meaning, lots of noise, many tokens |
+| Vector RAG (embeddings) | Search by meaning | Poor at seeing dependency chains |
+| Code graph (GraphLens and others) | callers, references | Code only; does not see DB, queues, env |
+| Manual documentation (C4, Backstage) | Rich semantics | Goes stale quickly |
 
-**Пробел:** мало open source инструментов, которые автоматически связывают  
-`POST /users` → `create_user()` → таблица `users` → топик `user.created` → consumer.
+**Gap:** few open source tools that automatically link  
+`POST /users` → `create_user()` → table `users` → topic `user.created` → consumer.
 
-## Целевой охват языков и фреймворков
+## Target language and framework coverage
 
-| Приоритет | Что | Когда |
+| Priority | What | When |
 |-----------|-----|-------|
-| P0 | **Rust** — модули, функции, traits, impl, вызовы (ядро инструмента) | v0.1 |
-| P1 | **JavaScript / TypeScript** — импорты, функции, классы | v0.2 |
-| P1 | **PostgreSQL** — migrations, таблицы/колонки, SQL в коде (`pg`, sqlx) | v0.2 |
-| P1 | **MongoDB** — коллекции, запросы в коде (driver, mongoose) | v0.2 |
-| P1 | **Express** — HTTP-роуты → handlers | v0.3 |
-| P1 | **NestJS** — `@Controller` / декораторы → handlers | v0.3 |
+| P0 | **Rust** — modules, functions, traits, impl, calls (the core of the tool) | v0.1 |
+| P1 | **JavaScript / TypeScript** — imports, functions, classes | v0.2 |
+| P1 | **PostgreSQL** — migrations, tables/columns, SQL in code (`pg`, sqlx) | v0.2 |
+| P1 | **MongoDB** — collections, queries in code (driver, mongoose) | v0.2 |
+| P1 | **Express** — HTTP routes → handlers | v0.3 |
+| P1 | **NestJS** — `@Controller` / decorators → handlers | v0.3 |
 | P1 | **GraphQL** — schema, resolvers, `@Query` / `@Mutation` | v0.3 |
-| P1 | **React** — компоненты, imports, hooks, дерево UI | v0.3 |
+| P1 | **React** — components, imports, hooks, UI tree | v0.3 |
 | P2 | `.env`, blast_radius, route_to_data | v0.2–v0.3 |
 | **v0.4** | Sequelize, kafkajs, MCP multi-root | ✅ ([V0.4.md](V0.4.md)) |
-| **v0.5** | Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Fastify | ✅ закрыта; OpenAPI/embeddings без crate |
+| **v0.5** | Prisma, TypeORM, Next.js, RabbitMQ, ClickHouse, Fastify | ✅ closed; OpenAPI/embeddings without a crate |
 | **v0.6** | P0 serve reload / coverage; P1 CH/Mongo/Apollo | ✅ ([V0.6.md](V0.6.md)) |
-| **v0.7** | Контракт продакшена | ([V0.7.md](V0.7.md)) |
+| **v0.7** | Production contract | ([V0.7.md](V0.7.md)) |
 
-Старт с Rust (v0.1), целевой продуктовый стек — Node/TS full-stack (v0.2–v0.3). Остальное — плагинами или v0.4+.
+We start with Rust (v0.1); the target product stack is Node/TS full-stack (v0.2–v0.3). The rest — via plugins or v0.4+.
 
-## Слои архитектуры
+## Architecture layers
 
-Каждый слой **добавляет** данные поверх предыдущего:
+Each layer **adds** data on top of the previous one:
 
 ```
-L0  Синтаксис       tree-sitter: символы, импорты, позиции в файле
-L1  Семантика       разрешение ссылок, вызовы (best effort)
-L2  Фреймворки      Express, NestJS, GraphQL, React
-L3  Платформа       PostgreSQL, MongoDB migrations, .env
-L4  Runtime         (будущее) traces, metrics — не для MVP
+L0  Syntax          tree-sitter: symbols, imports, positions in a file
+L1  Semantics       reference resolution, calls (best effort)
+L2  Frameworks      Express, NestJS, GraphQL, React
+L3  Platform        PostgreSQL, MongoDB migrations, .env
+L4  Runtime         (future) traces, metrics — not for the MVP
 ```
 
-## Типы узлов (целевой набор)
+## Node types (target set)
 
-**Код:** File, Module, Function, Method, Class, Interface, Trait, Type, Const, Macro
+**Code:** File, Module, Function, Method, Class, Interface, Trait, Type, Const, Macro
 
-**Фронтенд:** ReactComponent, Hook, Route (client-side)
+**Frontend:** ReactComponent, Hook, Route (client-side)
 
 **API:** HttpRoute, GrpcService, GraphQLOperation, OpenAPISpec
 
-**Данные:** SqlTable, SqlColumn, Migration, MongoCollection, MongoField
+**Data:** SqlTable, SqlColumn, Migration, MongoCollection, MongoField
 
-**Сообщения (v0.4):** KafkaTopic (`topic:`). RabbitMQ — v0.4+.
+**Messages (v0.4):** KafkaTopic (`topic:`). RabbitMQ — v0.4+.
 
-**Конфиг:** EnvVar, FeatureFlag, ConfigKey
+**Config:** EnvVar, FeatureFlag, ConfigKey
 
-**Инфра:** DockerService, K8sDeployment, TerraformResource
+**Infra:** DockerService, K8sDeployment, TerraformResource
 
-## Типы рёбер (целевой набор)
+## Edge types (target set)
 
-**Код:** IMPORTS, CALLS, REFERENCES, IMPLEMENTS, EXTENDS, DEFINES, …
+**Code:** IMPORTS, CALLS, REFERENCES, IMPLEMENTS, EXTENDS, DEFINES, …
 
-**Между доменами:** HANDLES (route → handler), READS, WRITES, PUBLISHES, CONSUMES, RENDERS (component → child), USES_HOOK
+**Between domains:** HANDLES (route → handler), READS, WRITES, PUBLISHES, CONSUMES, RENDERS (component → child), USES_HOOK
 
-## Уверенность и источник
+## Confidence and provenance
 
-Каждое ребро:
+Every edge:
 
 ```json
 {
@@ -94,22 +94,22 @@ L4  Runtime         (будущее) traces, metrics — не для MVP
 }
 ```
 
-- `confidence` — насколько мы уверены (0.0–1.0).
-- `provenance` — **откуда** связь взялась (важно для отладки и для агента).
+- `confidence` — how sure we are (0.0–1.0).
+- `provenance` — **where** the relation came from (important for debugging and for the agent).
 
-## Принципы
+## Principles
 
-1. **Один бинарник** — `cargo install`, без Python и Neo4j.
-2. **80–90% точности хватит** — идеальный компилятор не цель MVP.
-3. **SQLite + petgraph** — SQLite хранит, petgraph ускоряет запросы (см. ADR-004).
-4. **Плагины** — язык или фреймворк = отдельный crate.
-5. **MCP-first** — главный интерфейс для агентов; CLI — для отладки.
-6. **Инкрементальность** — hash файла + dependents по CALLS/IMPORTS; не менялся hash и нет входящих hop → не перепарсиваем. Не по сигнатуре/типу (ADR-017).
-7. **Ограниченные ответы** — по умолчанию не больше 50 узлов.
+1. **One binary** — `cargo install`, no Python and no Neo4j.
+2. **80–90% precision is enough** — an ideal compiler is not an MVP goal.
+3. **SQLite + petgraph** — SQLite stores, petgraph speeds up queries (see ADR-004).
+4. **Plugins** — a language or framework = a separate crate.
+5. **MCP-first** — the main interface for agents; the CLI is for debugging.
+6. **Incrementality** — file hash + dependents by CALLS/IMPORTS; if the hash did not change and there are no incoming hops → we do not re-parse. Not by signature/type (ADR-017).
+7. **Bounded responses** — by default no more than 50 nodes.
 
-## Хранение
+## Storage
 
-Черновик ниже со `span_start` не совпадает с кодом. Схема SQLite — version 3 в `crates/ctxspan-core/src/store.rs`: у узла `line` (1-based), у ребра `source_path` и `source_line`. `rule_version` нет.
+The draft below with `span_start` does not match the code. The SQLite schema is version 3 in `crates/ctxspan-core/src/store.rs`: a node has `line` (1-based), an edge has `source_path` and `source_line`. There is no `rule_version`.
 
 ```sql
 CREATE TABLE nodes (
@@ -132,321 +132,341 @@ CREATE TABLE edges (
 );
 ```
 
-При `ctxspan serve` граф загружается в petgraph в памяти.
+On `ctxspan serve` the graph is loaded into petgraph in memory.
 
 ## MCP tools
 
-### v0.1 — граф кода
+### v0.1 — code graph
 
-| Tool | Что делает |
+| Tool | What it does |
 |------|------------|
-| `find` | Найти символ по имени / типу / пути |
-| `callers` | Кто вызывает функцию |
-| `callees` | Кого вызывает функция |
-| `references` | Все ссылки на символ |
-| `neighbors` | Соседи на N шагов |
-| `stats` | Сколько узлов и рёбер |
+| `find` | Find a symbol by name / type / path |
+| `callers` | Who calls the function |
+| `callees` | Whom the function calls |
+| `references` | All references to the symbol |
+| `neighbors` | Neighbors within N hops |
+| `stats` | How many nodes and edges |
 
-### v0.2 — системный граф
+### v0.2 — system graph
 
-| Tool | Что делает |
+| Tool | What it does |
 |------|------------|
-| `blast_radius` | Что может пострадать от изменения узла |
-| `route_to_data` | HTTP route → handler → БД |
-| `env_usage` | Какой код читает env-переменную |
-| `get_context` | Высокоуровневый: запрос → подграф → список файлов |
+| `blast_radius` | What may be affected by a change to a node |
+| `route_to_data` | HTTP route → handler → DB |
+| `env_usage` | Which code reads an env var |
+| `get_context` | High-level: query → subgraph → list of files |
 
-## Конкуренты
+## Competitors
 
-Кратко — в таблице ниже; подробно — [LANDSCAPE.md](LANDSCAPE.md).
+Briefly — in the table below; in detail — [LANDSCAPE.md](LANDSCAPE.md).
 
-| Инструмент | Фокус | graph-ai |
+| Tool | Focus | graph-ai |
 |------------|-------|----------|
-| [GraphLens](https://github.com/Neko1313/graphlens) | Граф кода, MCP | Референс; у нас ещё system graph |
-| CodeGraphContext | Граф кода, incremental | Похож на L0–L1 |
-| Sourcegraph | Enterprise, SCIP | Зрелый, но не OSS system graph |
-| Nx / Turborepo | Зависимости пакетов в monorepo | Уже scope |
+| [GraphLens](https://github.com/Neko1313/graphlens) | Code graph, MCP | Reference; we also have a system graph |
+| CodeGraphContext | Code graph, incremental | Similar to L0–L1 |
+| Sourcegraph | Enterprise, SCIP | Mature, but not an OSS system graph |
+| Nx / Turborepo | Package dependencies in a monorepo | Already in scope |
 
-## Roadmap MVP
+## MVP roadmap
 
-### v0.1 — Rust, граф кода
+### v0.1 — Rust, code graph
 
 - `graph-ai index`, `query`, `stats`, `serve`
-- Rust: tree-sitter + простое разрешение mod/use
+- Rust: tree-sitter + simple mod/use resolution
 - SQLite + MCP (find, callers, callees, references, neighbors)
-- Demo repo + CI на golden graph
+- Demo repo + CI on the golden graph
 
 ### v0.2 — TS/JS + PostgreSQL + MongoDB
 
-- Адаптер TypeScript/JavaScript (`typescript-core`)
-- Extractors: **sql-migrations**, **pg-queries** (Node `pg` / SQL-строки), **mongodb-queries** (driver, mongoose), **env-vars**
-- Tool `blast_radius` на сценарии «удалили колонку / поле коллекции»
-- Инкрементальная индексация
+- TypeScript/JavaScript adapter (`typescript-core`)
+- Extractors: **sql-migrations**, **pg-queries** (Node `pg` / SQL strings), **mongodb-queries** (driver, mongoose), **env-vars**
+- The `blast_radius` tool for the "dropped a column / collection field" scenario
+- Incremental indexing
 
 ### v0.3 — React + Express + NestJS + GraphQL
 
 - **react-components**, **express-routes**, **nestjs-routes**, **graphql** (schema + resolvers)
 - **http-client** (fetch/axios → CALLS route/gql)
-- Full-stack fixture + golden graph на целевом стеке
-- Подробно: [V0.3.md](V0.3.md)
+- Full-stack fixture + golden graph on the target stack
+- Details: [V0.3.md](V0.3.md)
 
-### v0.4 — закрыта
+### v0.4 — closed
 
-- **sequelize**, **kafkajs** (литералы)
-- MCP multi-root / несколько graph.db
+- **sequelize**, **kafkajs** (literals)
+- MCP multi-root / several graph.db
 - `route_to_data` incoming CALLS
-- Подробно: [V0.4.md](V0.4.md)
+- Details: [V0.4.md](V0.4.md)
 
-### v0.5–v0.8 — закрыты
+### v0.5–v0.8 — closed
 
-Prisma, TypeORM, Next.js, Fastify, RabbitMQ, ClickHouse, Redux, Apollo. v0.7 — контракт продакшена. v0.8 — live крупные стеки. Embeddings в v0.5 закрыты без кода.
+Prisma, TypeORM, Next.js, Fastify, RabbitMQ, ClickHouse, Redux, Apollo. v0.7 — production contract. v0.8 — large live stacks. Embeddings closed in v0.5 without code.
 
-### Отложено отдельным решением
+### Postponed by a separate decision
 
-- Новый язык (Go, Python, Java), Terraform, Kubernetes, gRPC
-- OpenAPI-клиент, связанный с сервером
-- docker-compose как слой графа
+- A new language (Go, Python, Java), Terraform, Kubernetes, gRPC
+- An OpenAPI client linked to the server
+- docker-compose as a graph layer
 
-## Стек
+## Stack
 
-| Компонент | Выбор |
+| Component | Choice |
 |-----------|-------|
-| Язык | Rust |
+| Language | Rust |
 | CLI | clap |
-| Парсинг | tree-sitter |
-| Разрешение ссылок | tree-sitter v0.1 → rust-analyzer при необходимости |
-| Хранение | rusqlite + petgraph |
-| MCP | rmcp (официальный Rust SDK), stdio | [V0.1.md](V0.1.md) |
-| Файловый watch | `ctxspan watch`, crate `notify`. В зависимостях нет `rayon` |
+| Parsing | tree-sitter |
+| Reference resolution | tree-sitter v0.1 → rust-analyzer if needed |
+| Storage | rusqlite + petgraph |
+| MCP | rmcp (official Rust SDK), stdio | [V0.1.md](V0.1.md) |
+| File watch | `ctxspan watch`, crate `notify`. `rayon` is not in the dependencies |
 
-## Метрики успеха
+## Success metrics
 
-- Индексация 100k строк Rust < 30 сек (холодный старт)
-- Запрос MCP p95 < 100 ms
-- Precision callers ≥ 80% на тестовом наборе
-- Demo blast_radius: ≥ 70% верных узлов на vertical slice
+- Indexing 100k lines of Rust < 30 s (cold start)
+- MCP query p95 < 100 ms
+- Precision of callers ≥ 80% on the test set
+- Demo blast_radius: ≥ 70% correct nodes on the vertical slice
 
-## Риски
+## Risks
 
-| Риск | Что делаем |
+| Risk | What we do |
 |------|------------|
-| Extractors ломаются от версий фреймворков | Плагины, версионирование rules |
-| Агент доверяет неверному графу | confidence, partial, advisory-only |
-| Раздувание scope | Жёсткие фазы v0.1 / v0.2 / v0.3 |
-| Макросы / dynamic dispatch | Низкий confidence, документируем ограничения |
+| Extractors break with framework versions | Plugins, rule versioning |
+| The agent trusts a wrong graph | confidence, partial, advisory-only |
+| Scope creep | Strict phases v0.1 / v0.2 / v0.3 |
+| Macros / dynamic dispatch | Low confidence, we document the limitations |
 
 ---
 
-## ADR — принятые архитектурные решения
+## ADR — accepted architecture decisions
 
-### ADR-001: Поэтапный scope (OQ-1)
+### ADR-001: Staged scope (OQ-1)
 
-**Решение:** v0.1 только граф Rust-кода; system graph — v0.2; React — v0.3.  
-**Причина:** без надёжного L0–L1 system graph бесполезен.
+**Decision:** v0.1 only the Rust code graph; system graph — v0.2; React — v0.3.  
+**Reason:** without a reliable L0–L1 the system graph is useless.
 
-### ADR-002: Целевая аудитория (OQ-2)
+### ADR-002: Target audience (OQ-2)
 
-**Решение:** разработчики с Cursor/MCP; автор использует tool на своих проектах (dogfooding).  
-**Причина:** быстрая обратная связь, реальные боли.
+**Decision:** developers with Cursor/MCP; the author uses the tool on their own projects (dogfooding).  
+**Reason:** fast feedback, real pain.
 
-### ADR-003: Имя — ctxspan (рабочее) (OQ-3, N-9)
+### ADR-003: Name — ctxspan (working) (OQ-3, N-9)
 
-**Решение:** рабочее имя **ctxspan**; crate/CLI `ctxspan`, конфиг `.ctxspan/ctxspan.yaml`, данные `.ctxspan/graph.db`.  
-Repo `graph-ai` — до финализации. **Перед релизом** — пересмотр нейминга по [NAMING.md](NAMING.md).  
-**Tagline:** короткий контекст для агента — граф связей кода и системы через MCP.
+**Decision:** working name **ctxspan**; crate/CLI `ctxspan`, config `.ctxspan/ctxspan.yaml`, data `.ctxspan/graph.db`.  
+Repo `graph-ai` — until finalization. **Before the release** — revise the naming per [NAMING.md](NAMING.md).  
+**Tagline:** a short context for the agent — a graph of code and system relations via MCP.
 
 ### ADR-004: SQLite + petgraph (OQ-4)
 
-**Решение:** SQLite — persistence; petgraph — in-memory для traversals при serve.
+**Decision:** SQLite — persistence; petgraph — in-memory for traversals during serve.
 
-**Масштабирование:** full load остаётся базой. [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19) закрыт / отложен (v0.3.1 #19): пороги A/B/C не выполнены (graph-ai **2419** edges, serve cold **14 ms**; GeekyAnts **587** edges). Snapshot / lazy не писали. Reopen, когда dogfood пересечёт пороги.
+**Scaling:** full load remains the baseline. [OQ-22](OPEN_QUESTIONS.md#oq-22-scaling-serve--full-load-vs-lazy-graph--v031-19) is closed / postponed (v0.3.1 #19): thresholds A/B/C not met (graph-ai **2419** edges, serve cold **14 ms**; GeekyAnts **587** edges). Snapshot / lazy were not written. Reopen when dogfood crosses the thresholds.
 
 ### ADR-005: Resolution (OQ-5)
 
-**Решение:** v0.1 = tree-sitter + mod/use; rust-analyzer — если точность < 80%. v0.3.1: tsc не делаем (#17); semantic invalidation без compiler не делаем (#18, ADR-017).
+**Decision:** v0.1 = tree-sitter + mod/use; rust-analyzer — if precision < 80%. v0.3.1: no tsc (#17); no semantic invalidation without a compiler (#18, ADR-017).
 
 ### ADR-006: IR schema (OQ-6)
 
-**Решение:** enum для kind + JSON metadata для фреймворков.
+**Decision:** enum for kind + JSON metadata for frameworks.
 
-### ADR-007: Один repo — один graph (OQ-7)
+### ADR-007: One repo — one graph (OQ-7)
 
-**Решение:** v0.1–v0.3.2 = один repo / один graph. **v0.4 #3** пересматривает: несколько graph.db в одном serve или выбор по workspace root (не склейка Lola+Twenty в один граф без дизайна id). Подробно: [V0.4.md](V0.4.md).
+**Decision:** v0.1–v0.3.2 = one repo / one graph. **v0.4 #3** revises this: several graph.db in one serve or selection by workspace root (not gluing Lola+Twenty into one graph without an id design). Details: [V0.4.md](V0.4.md).
 
 ### ADR-008: Vertical slice (OQ-8)
 
-**Решение:** v0.2 = Axum + SQLx + PostgreSQL + env; v0.3 = React.
+**Decision:** v0.2 = Axum + SQLx + PostgreSQL + env; v0.3 = React.
 
 ### ADR-009: Code ↔ DB (OQ-9)
 
-**Решение:** SQL migrations (high confidence) + sqlx heuristics (medium).
+**Decision:** SQL migrations (high confidence) + sqlx heuristics (medium).
 
 ### ADR-010: MCP format (OQ-12, OQ-13)
 
-**Решение:** low-level tools v0.1; JSON без snippets; limit 50.
+**Decision:** low-level tools v0.1; JSON without snippets; limit 50.
 
 ### ADR-011: Trust model (OQ-15, OQ-17)
 
-**Решение:** confidence + partial + provenance; только advisory, без «safe to delete».
+**Decision:** confidence + partial + provenance; advisory only, without "safe to delete".
 
 ### ADR-012: License (OQ-20)
 
-**Решение:** MIT OR Apache-2.0.
+**Decision:** MIT OR Apache-2.0.
 
-### ADR-013: Эталонный граф (N-4)
+### ADR-013: Golden graph (N-4)
 
-**Решение:** JSON-файлы по сценариям в git; SQLite — рабочее хранилище; `check` сравнивает ожидаемые рёбра, не весь граф.  
-**Подробно:** [GOLDEN_GRAPH.md](GOLDEN_GRAPH.md).
+**Decision:** JSON files per scenario in git; SQLite — working storage; `check` compares the expected edges, not the whole graph.  
+**Details:** [GOLDEN_GRAPH.md](GOLDEN_GRAPH.md).
 
-### ADR-014: MCP-библиотека (v0.1)
+### ADR-014: MCP library (v0.1)
 
-**Решение:** crate `rmcp` из [modelcontextprotocol/rust-sdk](https://github.com/modelcontextprotocol/rust-sdk); транспорт stdio (`transport-io`).  
-**Подробно:** [V0.1.md](V0.1.md).
+**Decision:** the `rmcp` crate from [modelcontextprotocol/rust-sdk](https://github.com/modelcontextprotocol/rust-sdk); transport stdio (`transport-io`).  
+**Details:** [V0.1.md](V0.1.md).
 
-### ADR-015: Репозиторий для проверки v0.1
+### ADR-015: Repository for v0.1 validation
 
-**Решение:** CI — `fixtures/rust-mini/` в graph-ai; dogfooding — открытый [tokio-rs/mini-redis](https://github.com/tokio-rs/mini-redis).  
-**Подробно:** [V0.1.md](V0.1.md).
+**Decision:** CI — `fixtures/rust-mini/` in graph-ai; dogfooding — the open [tokio-rs/mini-redis](https://github.com/tokio-rs/mini-redis).  
+**Details:** [V0.1.md](V0.1.md).
 
 ### ADR-016: Cargo workspace
 
-**Решение:** Cargo workspace в корне; binary `crates/ctxspan`, библиотеки `ctxspan-core`, `ctxspan-config`, `ctxspan-extract-*`, `ctxspan-mcp`. Один extractor = один crate; новые crates добавлять по мере версии roadmap, не все сразу.  
-**Подробно:** [RUST_WORKSPACE.md](RUST_WORKSPACE.md).
+**Decision:** Cargo workspace at the root; binary `crates/ctxspan`, libraries `ctxspan-core`, `ctxspan-config`, `ctxspan-extract-*`, `ctxspan-mcp`. One extractor = one crate; add new crates as the roadmap version requires, not all at once.  
+**Details:** [RUST_WORKSPACE.md](RUST_WORKSPACE.md).
 
-### ADR-017: Semantic invalidation отложена (v0.3.1 #18)
+### ADR-017: Semantic invalidation postponed (v0.3.1 #18)
 
-**Решение:** v0.3.1 **не** делает semantic invalidation. Incremental index — BLAKE3 hash + транзитивный BFS по CALLS/IMPORTS ([#15](V0.3.1.md)). Смена сигнатуры/типа без rename **не** инвалидирует callers, если hash файла и рёбра CALLS/IMPORTS не изменились.
+**Decision:** v0.3.1 does **not** do semantic invalidation. Incremental index — BLAKE3 hash + transitive BFS over CALLS/IMPORTS ([#15](V0.3.1.md)). A change of signature/type without a rename does **not** invalidate callers if the file hash and the CALLS/IMPORTS edges did not change.
 
-**Причина:** без rust-analyzer / tsc типов и сигнатур в графе нет — signature-based invalidation строить не из чего. Эвристики unique-name (#7–#8) не заменяют compiler.
+**Reason:** without rust-analyzer / tsc there are no types and signatures in the graph — there is nothing to build signature-based invalidation from. Unique-name heuristics (#7–#8) do not replace a compiler.
 
-**Когда вернёмся:** v0.4+, вместе с language service, если hash + edge-hop мало на живом репо.
+**When we come back:** v0.4+, together with the language service, if hash + edge-hop is not enough on a live repo.
 
-**Не делаем в v0.3.1:** rust-analyzer, tsc, хранение сигнатур в SQLite только ради invalidation.
+**Not doing in v0.3.1:** rust-analyzer, tsc, storing signatures in SQLite just for invalidation.
 
-**Связано:** [N-11](OPEN_QUESTIONS.md#n-11-semantic-invalidation--v031-18), ADR-005, [DEV.md § Тестирование](DEV.md#тестирование).
+**Related:** [N-11](OPEN_QUESTIONS.md#n-11-semantic-invalidation---v031-18), ADR-005, [DEV.md § Testing](DEV.md#testing).
 
-### ADR-018: Serve scale — full load, A/B/C отложены (v0.3.1 #19)
+### ADR-018: Serve scale — full load, A/B/C postponed (v0.3.1 #19)
 
-**Решение:** v0.3.1 **не** делает incremental `serve` (A), binary snapshot (B), lazy load (C). `ctxspan serve` по-прежнему полная загрузка SQLite → petgraph (ADR-004).
+**Decision:** v0.3.1 does **not** do incremental `serve` (A), binary snapshot (B), lazy load (C). `ctxspan serve` is still a full load of SQLite → petgraph (ADR-004).
 
-**Причина:** пороги OQ-22 не выполнены. graph-ai: **1343** nodes / **2419** edges, debug serve → MCP `initialize` **14 ms**, `GraphSession::open` **8.3 ms**, RSS **12 MiB**. GeekyAnts (2026-08-17, clone в #19 не было): **587** edges, cold index **0.22 с**. Всё ≪ 500k / 1M / 5M рёбер и ≪ 5 с cold serve / 2 GB RAM.
+**Reason:** the OQ-22 thresholds were not met. graph-ai: **1343** nodes / **2419** edges, debug serve → MCP `initialize` **14 ms**, `GraphSession::open` **8.3 ms**, RSS **12 MiB**. GeekyAnts (2026-08-17, no clone in #19): **587** edges, cold index **0.22 s**. Everything ≪ 500k / 1M / 5M edges and ≪ 5 s cold serve / 2 GB RAM.
 
-**Когда вернёмся:** dogfood-репо пересечёт любой порог A/B/C; выбрать **один** вариант, не все сразу.
+**When we come back:** a dogfood repo crosses any A/B/C threshold; choose **one** option, not all at once.
 
-**Не делаем в v0.3.1:** `.ctxspan/graph.snap`, on-demand hop load, incremental petgraph reload.
+**Not doing in v0.3.1:** `.ctxspan/graph.snap`, on-demand hop load, incremental petgraph reload.
 
-**Связано:** [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19), ADR-004.
+**Related:** [OQ-22](OPEN_QUESTIONS.md#oq-22-scaling-serve--full-load-vs-lazy-graph--v031-19), ADR-004.
 
 ### ADR-019: Sequelize → `table:`; Kafka `topic:` + PUBLISHES/CONSUMES (v0.4 #2)
 
-**Решение:** не вводим kind `model` / `sequelize_model`. `@Table` / `tableName` литерал → `table:public.name` (как sql-migrations). Kafka: уже специфицированный `topic:name`; рёбра `fn -[PUBLISHES|CONSUMES]-> topic`. Не pluralize имя класса. Не эмитить topic/table из bare ident или template с `${}`. Unique `enum` / const object `Type.member` в индексе (v0.4.1) — как nestjs `ApiPath.x`.
+**Decision:** we do not introduce the kind `model` / `sequelize_model`. `@Table` / `tableName` literal → `table:public.name` (like sql-migrations). Kafka: the already specified `topic:name`; edges `fn -[PUBLISHES|CONSUMES]-> topic`. Do not pluralize the class name. Do not emit a topic/table from a bare ident or a template with `${}`. Unique `enum` / const object `Type.member` in the index (v0.4.1) — like nestjs `ApiPath.x`.
 
-**Почему:** один `table:` для SQL и ORM — `blast_radius` / `neighbors` без склейки kind. Склейка графов разных репо — не эта ADR (ADR-020).
+**Why:** one `table:` for SQL and ORM — `blast_radius` / `neighbors` without gluing kinds. Gluing graphs of different repos is not this ADR (ADR-020).
 
-**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.4.md](V0.4.md), [V0.4.1.md](V0.4.1.md).
+**Related:** [NODE_IDS.md](NODE_IDS.md), [V0.4.md](V0.4.md), [V0.4.1.md](V0.4.1.md).
 
-### ADR-020: несколько graph.db в одном serve, без склейки id (v0.4 #3)
+### ADR-020: Several graph.db in one serve, without merging ids (v0.4 #3)
 
-**Решение:** `ctxspan --config a.yaml --config b.yaml serve` (и find/callers/…). Каждый SQLite — отдельный граф. Tools ищут по всем; при неоднозначности — `partial` + кандидаты с полем `root`. Опциональный параметр MCP `root` сужает граф. **Не** префиксируем id именем репо и не мержим Lola+graph-ai в один `graph.db`.
+**Decision:** `ctxspan --config a.yaml --config b.yaml serve` (and find/callers/…). Each SQLite is a separate graph. Tools search across all; on ambiguity — `partial` + candidates with a `root` field. The optional MCP `root` parameter narrows the graph. We **do not** prefix ids with the repo name and do not merge Lola+graph-ai into one `graph.db`.
 
-**Почему:** коллизии `fn:src/app.ts#main`. Cursor на graph-ai должен видеть Lola без смены единственного `--config`.
+**Why:** collisions of `fn:src/app.ts#main`. Cursor on graph-ai must see Lola without changing the single `--config`.
 
-**Связано:** ADR-007, [V0.4.md](V0.4.md) #3, [CONFIG.md](CONFIG.md).
+**Related:** ADR-007, [V0.4.md](V0.4.md) #3, [CONFIG.md](CONFIG.md).
 
-### ADR-021: Prisma → `table:` / `column:`, без kind `model` (v0.5 #2)
+### ADR-021: Prisma → `table:` / `column:`, no `model` kind (v0.5 #2)
 
-**Решение:** как Sequelize (ADR-019). `model User { @@map("users") }` → `table:public.users`; скалярные поля → `column:`; CONTAINS. Client unique camelCase `prisma.user.findMany` → READS/WRITES на таблицу, не на колонки. Не pluralize. Relation-поля не колонки.
+**Decision:** like Sequelize (ADR-019). `model User { @@map("users") }` → `table:public.users`; scalar fields → `column:`; CONTAINS. Client unique camelCase `prisma.user.findMany` → READS/WRITES on the table, not on columns. Do not pluralize. Relation fields are not columns.
 
-**Почему:** `blast_radius` колонки SQL-миграции и Prisma сходятся на одном `table:` / `column:`.
+**Why:** `blast_radius` of a column of an SQL migration and Prisma converge on one `table:` / `column:`.
 
-**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #2.
+**Related:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #2.
 
-### ADR-022: TypeORM → `table:` / `column:`, без kind `model` (v0.5 #3)
+### ADR-022: TypeORM → `table:` / `column:`, no `model` kind (v0.5 #3)
 
-**Решение:** как Sequelize (ADR-019) и Prisma (ADR-021). `@Entity({ name: 'users' })` → `table:public.users`; `@Column` / `@PrimaryGeneratedColumn` / `@JoinColumn` → `column:`; CONTAINS. Без имени — имя класса, не pluralize. Access: `getRepository(User).find()`, `User.find()`, `@InjectRepository(User)` + `this.prop.find()`/`save` → READS/WRITES на таблицу, не на колонки. Relation-поля без column-декоратора не колонки. Ident `name` — skip.
+**Decision:** like Sequelize (ADR-019) and Prisma (ADR-021). `@Entity({ name: 'users' })` → `table:public.users`; `@Column` / `@PrimaryGeneratedColumn` / `@JoinColumn` → `column:`; CONTAINS. Without a name — the class name, do not pluralize. Access: `getRepository(User).find()`, `User.find()`, `@InjectRepository(User)` + `this.prop.find()`/`save` → READS/WRITES on the table, not on columns. Relation fields without a column decorator are not columns. The `name` ident — skip.
 
-**Почему:** один `table:` / `column:` с SQL-миграциями, Sequelize и Prisma; `blast_radius` сходится.
+**Why:** one `table:` / `column:` with SQL migrations, Sequelize and Prisma; `blast_radius` converges.
 
-**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #3.
+**Related:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #3.
 
-### ADR-023: Next.js → существующий `route:` + HANDLES (v0.5 #4)
+### ADR-023: Next.js → existing `route:` + HANDLES (v0.5 #4)
 
-**Решение:** App Router `route.ts` / `page.tsx` и Pages `pages/api` / `pages/*.tsx` → `route:METHOD path` как Express/Nest (ADR не вводит `page` kind). `[id]` → `:id`. HANDLES на seed `fn` (`GET` / default / `Page`). React extractor не трогаем.
+**Decision:** App Router `route.ts` / `page.tsx` and Pages `pages/api` / `pages/*.tsx` → `route:METHOD path` like Express/Nest (the ADR does not introduce a `page` kind). `[id]` → `:id`. HANDLES on the seed `fn` (`GET` / default / `Page`). We do not touch the React extractor.
 
-**Почему:** `route_to_data` / `find` уже понимают `route:`; UI page — тот же GET, что REST.
+**Why:** `route_to_data` / `find` already understand `route:`; a UI page is the same GET as REST.
 
-**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #4.
+**Related:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #4.
 
 ### ADR-024: RabbitMQ → `exchange` / `queue` / `binding` + BINDS (v0.5 #5)
 
-**Решение:** не сводить к `topic:`. amqplib `assertExchange`/`assertQueue`/`bindQueue` → kinds из NODE_IDS; `bindQueue` → BINDS exchange→queue. `publish` PUBLISHES→exchange; `sendToQueue`/`consume` → queue. Unique `Type.member` как Kafka; ident skip.
+**Decision:** do not reduce to `topic:`. amqplib `assertExchange`/`assertQueue`/`bindQueue` → the kinds from NODE_IDS; `bindQueue` → BINDS exchange→queue. `publish` PUBLISHES→exchange; `sendToQueue`/`consume` → queue. Unique `Type.member` like Kafka; ident skip.
 
-**Почему:** SCENARIOS §8 «кто слушает email.send» требует binding, не один queue-узел.
+**Why:** SCENARIOS §8 "who listens to email.send" requires a binding, not a single queue node.
 
-**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #5.
+**Related:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #5.
 
-### ADR-025: ClickHouse → `ch_table` / `ch_mv` / `ch_column`, не `table:` PG (v0.5 #6)
+### ADR-025: ClickHouse → `ch_table` / `ch_mv` / `ch_column`, not PG `table:` (v0.5 #6)
 
-**Решение:** не смешивать с `table:public.` / `column:`. DDL `ENGINE = *MergeTree*` → `ch_table:db.name` + `ch_column:db.table.col` + CONTAINS; `CREATE MATERIALIZED VIEW` → `ch_mv:` + READS на source table. Без qualifier БД — `default` (как у ClickHouse), не `public`. Client `@clickhouse/client`: только object-form `insert({ table })` / `query({ query })` / `command` / `exec` — не `pool.query('SELECT')`. sql-migrations пропускает MERGE TREE, чтобы не эмитить `table:analytics.events`. Ident / `${}` skip.
+**Decision:** do not mix with `table:public.` / `column:`. DDL `ENGINE = *MergeTree*` → `ch_table:db.name` + `ch_column:db.table.col` + CONTAINS; `CREATE MATERIALIZED VIEW` → `ch_mv:` + READS on the source table. Without a DB qualifier — `default` (as in ClickHouse), not `public`. Client `@clickhouse/client`: only object-form `insert({ table })` / `query({ query })` / `command` / `exec` — not `pool.query('SELECT')`. sql-migrations skips MERGE TREE so as not to emit `table:analytics.events`. Ident / `${}` skip.
 
-**Почему:** одно имя `events` в PG и CH — разный impact; `blast_radius` колонки PG не должен тянуть аналитическую MV.
+**Why:** the same name `events` in PG and CH means a different impact; `blast_radius` of a PG column must not pull in an analytical MV.
 
-**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #6.
+**Related:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #6.
 
-### ADR-026: Fastify → существующий `route:` + HANDLES (v0.5 #7)
+### ADR-026: Fastify → existing `route:` + HANDLES (v0.5 #7)
 
-**Решение:** не вводим `fastify_route`. `fastify.get/post` и `route({ method, url, handler })` → `route:METHOD path` как Express. `register(..., { prefix })` — join path. Ident / anonymous skip.
+**Decision:** we do not introduce `fastify_route`. `fastify.get/post` and `route({ method, url, handler })` → `route:METHOD path` like Express. `register(..., { prefix })` — join the path. Ident / anonymous skip.
 
-**Почему:** `route_to_data` / `find` уже понимают `route:`; отдельный kind ломает URL-matching http-client.
+**Why:** `route_to_data` / `find` already understand `route:`; a separate kind breaks URL matching in http-client.
 
-**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #7.
+**Related:** [NODE_IDS.md](NODE_IDS.md), [V0.5.md](V0.5.md) #7.
 
-### ADR-027: OpenAPI-only extractor отложен без crate (v0.5 #8)
+### ADR-027: OpenAPI-only extractor postponed without a crate (v0.5 #8)
 
-**Решение:** spike — YAML/JSON `paths` → `route:` **возможен без tsc**; HANDLES через unique `operationId` → seed `fn` тоже без tsc. **Crate не пишем** в v0.5.
+**Decision:** spike — YAML/JSON `paths` → `route:` is **possible without tsc**; HANDLES via a unique `operationId` → seed `fn` is also possible without tsc. **We do not write the crate** in v0.5.
 
-**Почему:** Express/Nest/Next/Fastify уже эмитят `route:`; спека + код дают коллизии id (уже Next+Fastify `GET /api/users` в graph-ai). Нет живого spec-only репо. orval generated path → CALLS уже v0.3.2, когда файлы в индексе.
+**Why:** Express/Nest/Next/Fastify already emit `route:`; a spec + code produce id collisions (already Next+Fastify `GET /api/users` in graph-ai). There is no live spec-only repo. orval generated path → CALLS is already v0.3.2 when the files are in the index.
 
-**Когда вернёмся:** репо с `openapi.yaml` и без HTTP-extractor routes.
+**When we come back:** a repo with `openapi.yaml` and without HTTP-extractor routes.
 
-**Связано:** [V0.5.md](V0.5.md) #8.
+**Related:** [V0.5.md](V0.5.md) #8.
 
-### ADR-028: embeddings / HTTP MCP / rename repo — не v0.5 (v0.5 #9)
+### ADR-028: embeddings / HTTP MCP / repo rename — not v0.5 (v0.5 #9)
 
-**Решение:** пункт закрыт **без кода**. Embeddings, HTTP transport MCP, переименование `graph-ai` → ctxspan — не граф стека (US-6.*). Чеклист v0.5 явно: только по отдельной просьбе.
+**Decision:** the item is closed **without code**. Embeddings, HTTP transport for MCP, renaming `graph-ai` → ctxspan — not the stack graph (US-6.*). The v0.5 checklist is explicit: only on a separate request.
 
-**Почему:** #2–#8 закрывают стек вне Lola. RAG / serve-over-HTTP / rename — отдельная фаза, иначе scope creep.
+**Why:** #2–#8 close the stack outside Lola. RAG / serve-over-HTTP / rename — a separate phase, otherwise scope creep.
 
-**Связано:** [V0.5.md](V0.5.md) #9, [USER_STORIES.md](USER_STORIES.md) US-6.
+**Related:** [V0.5.md](V0.5.md) #9, [USER_STORIES.md](USER_STORIES.md) US-6.
 
-### ADR-029: petgraph — кэш; SQLite — источник правды (v0.6 #2)
+### ADR-029: petgraph — cache; SQLite — source of truth (v0.6 #2)
 
-**Решение:** `ctxspan serve` перед запросом сравнивает `MAX(file_hashes.indexed_at)` с значением на последней загрузке petgraph. Если отличается — новый sqlite-коннект + `MemoryGraph::from_store`. `serve_started_at` фиксируется при первом open процесса. Это **не** OQ-22 lazy load / snapshot: полный граф по-прежнему в памяти.
+**Decision:** `ctxspan serve` compares `MAX(file_hashes.indexed_at)` with the value at the last petgraph load before a query. If it differs — a new sqlite connection + `MemoryGraph::from_store`. `serve_started_at` is fixed on the first open of the process. This is **not** OQ-22 lazy load / snapshot: the full graph is still in memory.
 
-**Почему:** `find`/`stats` уже читали SQLite live, а `blast_radius` / `route_to_data` / `neighbors` ходили по petgraph со старта `serve`. После `index` агент видел пустой обход, пока не Restart. SQLite остаётся источником правды; petgraph — кэш обхода.
+**Why:** `find`/`stats` already read SQLite live, while `blast_radius` / `route_to_data` / `neighbors` walked petgraph from the `serve` start. After `index` the agent saw an empty traversal until a Restart. SQLite remains the source of truth; petgraph is a traversal cache.
 
-**Связано:** [V0.6.md](V0.6.md) #2, [OQ-22](OPEN_QUESTIONS.md#oq-22-масштабирование-serve--полная-загрузка-vs-ленивый-граф--v031-19), ADR-004, ADR-018.
+**Related:** [V0.6.md](V0.6.md) #2, [OQ-22](OPEN_QUESTIONS.md#oq-22-scaling-serve--full-load-vs-lazy-graph--v031-19), ADR-004, ADR-018.
 
-### ADR-030: `path` узла — первый extractor; HANDLES остаются multi (v0.6 #5)
+### ADR-030: node `path` — first extractor; HANDLES stay multi (v0.6 #5)
 
-**Решение:** `upsert_graph` на конфликте id не затирает уже записанный `path` (`COALESCE(nodes.path, excluded.path)`). Kind/name по-прежнему last-write. Несколько HANDLES на одном `route:METHOD path` — норма (разный PK `src,dst,kind`).
+**Decision:** `upsert_graph` on an id conflict does not overwrite the `path` already written (`COALESCE(nodes.path, excluded.path)`). Kind/name are still last-write. Several HANDLES on one `route:METHOD path` are normal (different PK `src,dst,kind`).
 
-**Почему:** Next.js и Fastify (и Express) эмитят один и тот же `route:` id; last-write `path` оставлял только файл последнего extractor в CLI. Рёбра HANDLES не делят PK с узлом.
+**Why:** Next.js and Fastify (and Express) emit the same `route:` id; last-write `path` left only the file of the last extractor in the CLI. HANDLES edges do not share a PK with the node.
 
-**Связано:** [NODE_IDS.md](NODE_IDS.md), [V0.6.md](V0.6.md) #5, ADR-023, ADR-026.
+**Related:** [NODE_IDS.md](NODE_IDS.md), [V0.6.md](V0.6.md) #5, ADR-023, ADR-026.
 
-### ADR-031: один yaml дома, `graph.db` в репо, без `languages` (v0.7)
+### ADR-031: one yaml at home, `graph.db` in the repo, no `languages` (v0.7)
 
-**Решение:** Поле `languages` удалено (indexer его не читал). Настройки — `~/.ctxspan/ctxspan.yaml` (`CTXSPAN_HOME` в тестах): `version`, `ignore`, `index.incremental`. Нет `root` в домашнем файле. `ctxspan init` создаёт `<repo>/.ctxspan/` и gitignore, yaml в репо не пишет. `graph.db` только `<repo>/.ctxspan/graph.db` — id узлов без префикса репо, один sqlite на все проекты смешает графы. `serve` / `index` без `--config`: walk-up от cwd до `.ctxspan/` репозитория; yaml из дома. Walk-up **не** принимает `~/.ctxspan/ctxspan.yaml` за конфиг репо (иначе корень = `$HOME`). `--config` остаётся для CLI, fixtures и тестов, в mcp.json его нет. Старый `<repo>/.ctxspan/ctxspan.yaml` (если есть) по-прежнему открывается walk-up / `--config`.
+**Decision:** the `languages` field is removed (the indexer did not read it). Settings — `~/.ctxspan/ctxspan.yaml` (`CTXSPAN_HOME` in tests): `version`, `ignore`, `index.incremental`. There is no `root` in the home file. `ctxspan init` creates `<repo>/.ctxspan/` and gitignore, and does not write a yaml in the repo. `graph.db` only `<repo>/.ctxspan/graph.db` — node ids without a repo prefix, one sqlite for all projects would mix graphs. `serve` / `index` without `--config`: walk-up from cwd to the repository `.ctxspan/`; yaml from home. Walk-up **does not** take `~/.ctxspan/ctxspan.yaml` for the repo config (otherwise the root = `$HOME`). `--config` remains for the CLI, fixtures and tests; it is not in mcp.json. The old `<repo>/.ctxspan/ctxspan.yaml` (if any) is still opened by walk-up / `--config`.
 
-**Почему:** мёртвый `[rust]` путал; yaml в каждом репо мешал одному mcp.json; общий db недопустим из‑за коллизий id (ADR-020 multi-graph).
+**Why:** the dead `[rust]` was confusing; a yaml in every repo interfered with a single mcp.json; a shared db is unacceptable due to id collisions (ADR-020 multi-graph).
 
-**Связано:** [V0.7.md](V0.7.md), [CONFIG.md](CONFIG.md), ADR-020.
+**Related:** [V0.7.md](V0.7.md), [CONFIG.md](CONFIG.md), ADR-020.
 
-## Ссылки
+### ADR-032: workspace links — a separate artifact, not a graph.db merge (P-09)
 
-- [Предыстория и ландшафт](BACKGROUND.md) · [Конкуренты](LANDSCAPE.md)
+**Decision:** `ctxspan.workspace.yaml` describes repositories; `ctxspan workspace link` matches nodes by kind (topic/env/http/data/package) and writes `.ctxspan/workspace.json` (`ctxspan.workspace.v1`). `impact --workspace` does a local pass over each selected graph, then a BFS over the artifact; `graph.db` are not merged and ids are not prefixed. The response has additive `cross_repo`/`via_links`/`workspace`; without a workspace the JSON does not change.
+
+**Why:** one sqlite for several repositories produces id collisions (ADR-020/031), while copying the graph breaks freshness. The artifact can be rebuilt, checked and suppressed (`suppress`) without touching the indexes. `http_call` is emitted only for an unresolved literal client, so the existing goldens do not change. The links are advisory: a missing link does not prove that another service is unaffected.
+
+**Freshness:** `indexed_at`/`commit`/`config_hash` per repo; the CLI resolves live (except `--no-refresh`), MCP is always live, `workspace link` is the only writer.
+
+**Related:** [CONFIG.md](CONFIG.md), [NODE_IDS.md](NODE_IDS.md), [GOLDEN_GRAPH.md](GOLDEN_GRAPH.md), ADR-020, ADR-031.
+
+### ADR-033: parallel index — CPU in threads, one SQLite writer, no rayon/WAL (P-13)
+
+**Decision:** `index --jobs N` (`0`/absent = `min(cores, 8)`, env `CTXSPAN_JOBS`, yaml `index.jobs`) parallelizes only reading/parsing/extraction per file; extractors remain strictly sequential (seed + frozen run order). `parallel::map_files_ordered` (std `thread::scope`, no new crates) cuts `ctx.files` into contiguous chunks, returns results in plan order, and on an error/panic — by the minimum file index. The shard adapter is enabled only for extractors with `per_file_independent() == true`; for the rest, the internal parse phases are parallelized, while cross-file maps are built sequentially. The results of all extractors accumulate in memory, then `GraphStore::write_batch` writes them in one transaction with `prepare_cached`; `last_index_at` and `meta['last_index']` — after the commit. We do not enable WAL: the lock window is ~0.1–0.3 s, `serve` already retries `SQLITE_BUSY`. Progress — TTY/stderr only ≤10 Hz, `--timings` — stderr, `--json` (`ctxspan.index.v1`) — the only object on stdout.
+
+**Why:** `user ≈ wall` meant fully single-threaded CPU; writes to SQLite — 1.5% of the time. One writer + a deterministic merge (order = extractor order, file order) keep the graph byte-identical under any `--jobs`, and P-16 failure isolation keeps working: an extractor error → `partial`, hashes do not move, successful results are committed; a write error → rollback, exit 1.
+
+**Not included:** a shared parse cache between extractors (the biggest next win, requires a RwLock cache of `Tree` and a memory budget), rayon, WAL, parallel extractors with each other.
+
+**Related:** [CONFIG.md](CONFIG.md), [GOLDEN_GRAPH.md](GOLDEN_GRAPH.md), ADR-030.
+
+## Links
+
+- [Background and landscape](BACKGROUND.md) · [Competitors](LANDSCAPE.md)
 - [tree-sitter](https://tree-sitter.github.io/)
 - [Model Context Protocol](https://modelcontextprotocol.io/)
-- [Эталонный граф (golden graph)](GOLDEN_GRAPH.md)
+- [Golden graph](GOLDEN_GRAPH.md)
 - [User stories](USER_STORIES.md)

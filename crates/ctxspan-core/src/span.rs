@@ -12,7 +12,10 @@ use crate::query::{NodeRef, SubgraphEdgeRef, BLAST_RADIUS_ADVISORY};
 pub const DEFAULT_SPAN_BUDGET: usize = 40;
 /// Hard cap so a plugin cannot ask for an unbounded package.
 pub const MAX_SPAN_BUDGET: usize = 200;
-const MAX_ANCHORS: usize = 8;
+/// Hard cap on anchors extracted from one text.
+pub const MAX_SPAN_ANCHORS: usize = 8;
+/// Ambiguous anchor: how many candidate nodes get their own walk.
+const MAX_ANCHOR_CANDIDATES: usize = 3;
 const MAX_ANCHOR_LEN: usize = 120;
 
 const HTTP_METHODS: &[&str] = &["OPTIONS", "DELETE", "PATCH", "POST", "HEAD", "PUT", "GET"];
@@ -39,6 +42,7 @@ const NODE_KINDS: &[&str] = &[
   "pkg",
   "mod",
   "gql",
+  "gql_op",
   "fn",
 ];
 
@@ -77,8 +81,8 @@ impl MultiGraph {
       return Ok(None);
     }
 
-    let mut partial = extracted.len() > MAX_ANCHORS;
-    let anchors: Vec<String> = extracted.into_iter().take(MAX_ANCHORS).collect();
+    let mut partial = extracted.len() > MAX_SPAN_ANCHORS;
+    let anchors: Vec<String> = extracted.into_iter().take(MAX_SPAN_ANCHORS).collect();
 
     let mut used_anchors = Vec::new();
     let mut nodes = Vec::new();
@@ -94,7 +98,7 @@ impl MultiGraph {
         break;
       }
 
-      let found = self.find(anchor, MAX_ANCHORS, root)?;
+      let found = self.find(anchor, MAX_SPAN_ANCHORS, root)?;
       if found.matches.is_empty() {
         if !looks_like_path(anchor) {
           continue;
@@ -137,13 +141,70 @@ impl MultiGraph {
       used_anchors.push(anchor.clone());
       if found.partial || found.matches.len() != 1 {
         partial = true;
-        let remaining = budget - nodes.len();
-        let extra = found.matches.len() > remaining;
-        for node in found.matches.into_iter().take(remaining) {
-          push_node(&mut nodes, &mut seen_nodes, node);
+        // A bare word like `DatasetRequest` matches the collection, its module
+        // and its schema file. Stopping there returns two isolated nodes; walk
+        // the concrete candidates instead and say so in `limits`.
+        let mut matches = found.matches;
+        let raw_total = matches.len();
+        let concrete: Vec<NodeRef> = matches
+          .iter()
+          .filter(|node| !matches!(node.kind.as_str(), "mod" | "file" | "pkg"))
+          .cloned()
+          .collect();
+        if !concrete.is_empty() {
+          matches = concrete;
         }
-        if extra {
-          partial = true;
+        let rank = |node: &NodeRef| anchor_kind_rank(&node.kind);
+        matches.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.id.cmp(&b.id)));
+        let total = matches.len();
+        let walked: Vec<NodeRef> = matches.into_iter().take(MAX_ANCHOR_CANDIDATES).collect();
+        let note = if walked.len() > 1 {
+          format!(
+            "ambiguous anchor `{anchor}`: {total} candidate(s), walked {} ({}) — pass one node id for a single chain",
+            walked.len(),
+            walked
+              .iter()
+              .map(|node| node.id.as_str())
+              .collect::<Vec<_>>()
+              .join(", ")
+          )
+        } else if raw_total > 1 {
+          format!(
+            "anchor `{anchor}` matched {raw_total} nodes including its module/file wrappers; walked `{}`",
+            walked[0].id
+          )
+        } else {
+          format!(
+            "ambiguous anchor `{anchor}`: {total} candidate(s), walked `{}`",
+            walked[0].id
+          )
+        };
+        if !limits.contains(&note) {
+          limits.push(note);
+        }
+        for node in walked {
+          let remaining = budget - nodes.len();
+          if remaining == 0 {
+            partial = true;
+            break;
+          }
+          let id = node.id.clone();
+          let kind = node.kind.clone();
+          walk_resolved(
+            self,
+            &id,
+            &kind,
+            remaining,
+            root,
+            &mut nodes,
+            &mut edges,
+            &mut seen_nodes,
+            &mut seen_edges,
+            budget,
+            &mut partial,
+            &mut used_blast,
+            &mut limits,
+          )?;
         }
         continue;
       }
@@ -208,6 +269,7 @@ pub fn extract_anchors(text: &str) -> Vec<String> {
       .or_else(|| try_node_id(slice))
       .or_else(|| try_path(slice))
       .or_else(|| try_env(slice))
+      .or_else(|| try_symbol(slice))
     {
       push_unique(&mut anchors, anchor);
       i += consumed;
@@ -216,6 +278,21 @@ pub fn extract_anchors(text: &str) -> Vec<String> {
     i += next_char_len(text, i);
   }
   anchors
+}
+
+/// Prefer the concrete graph node over its structural wrappers when a bare
+/// word is ambiguous: `collection:DatasetRequest` answers the question,
+/// `mod:src/models/schemes/DatasetRequest` only lists importers.
+fn anchor_kind_rank(kind: &str) -> u8 {
+  match kind {
+    "route" | "gql" | "gql_op" | "component" | "hook" => 0,
+    "collection" | "table" | "ch_table" => 1,
+    "column" | "ch_column" | "mongo_field" => 2,
+    "class" | "fn" | "slice" | "binding" => 3,
+    "env" | "topic" | "queue" | "exchange" => 4,
+    "mod" | "file" | "pkg" => 6,
+    _ => 5,
+  }
 }
 
 fn walk_resolved(
@@ -237,7 +314,7 @@ fn walk_resolved(
     *partial = true;
     return Ok(());
   }
-  if kind == "route" || kind == "gql" {
+  if kind == "route" || kind == "gql" || kind == "gql_op" {
     let resp = graphs.route_to_data(id, DEFAULT_ROUTE_TO_DATA_DEPTH, None, remaining, root)?;
     if resp.symbol.partial {
       *partial = true;
@@ -548,6 +625,31 @@ fn try_env(slice: &str) -> Option<(String, usize)> {
   Some((token.to_owned(), token_len))
 }
 
+/// Plain identifiers in prose (`CrudService`, `getById`, `save_user`). `span`
+/// runs `find` on every anchor, so unknown tokens cost a lookup and are dropped;
+/// this keeps prose words from anchoring while symbol names work without backticks.
+fn try_symbol(slice: &str) -> Option<(String, usize)> {
+  let token_len = slice
+    .find(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+    .unwrap_or(slice.len());
+  if !(4..=64).contains(&token_len) {
+    return None;
+  }
+  let token = &slice[..token_len];
+  let first = token.chars().next()?;
+  if !first.is_ascii_alphabetic() && first != '_' {
+    return None;
+  }
+  let has_upper = token.chars().any(|ch| ch.is_ascii_uppercase());
+  let has_lower = token.chars().any(|ch| ch.is_ascii_lowercase());
+  let has_underscore = token.contains('_');
+  let looks_like_symbol = (has_upper && has_lower) || (has_underscore && has_lower);
+  if !looks_like_symbol {
+    return None;
+  }
+  Some((token.to_owned(), token_len))
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -595,6 +697,75 @@ mod tests {
   fn skips_urls_and_plain_words() {
     let anchors = extract_anchors("open https://example.com/a.rs and POSTING /nope then OK");
     assert!(anchors.is_empty(), "{anchors:?}");
+  }
+
+  #[test]
+  fn plain_symbols_become_anchors() {
+    let anchors = extract_anchors("почему падает CrudService.getById и save_user");
+    assert_eq!(
+      anchors,
+      vec![
+        "CrudService".to_owned(),
+        "getById".to_owned(),
+        "save_user".to_owned(),
+      ]
+    );
+  }
+
+  #[test]
+  fn span_anchors_plain_symbol_name() {
+    let path = temp_db();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "class:src/crud.ts#CrudService".into(),
+              kind: "class".into(),
+              name: Some("CrudService".into()),
+              path: Some("src/crud.ts".into()),
+
+              line: None,
+            },
+            Node {
+              id: "class:src/order.ts#OrderService".into(),
+              kind: "class".into(),
+              name: Some("OrderService".into()),
+              path: Some("src/order.ts".into()),
+
+              line: None,
+            },
+          ],
+          edges: vec![Edge::new(
+            "class:src/order.ts#OrderService",
+            "class:src/crud.ts#CrudService",
+            "EXTENDS",
+            0.9,
+          )],
+        },
+        "test",
+      )
+      .unwrap();
+    drop(store);
+
+    let mut graphs = MultiGraph::open_metas(vec![GraphMeta {
+      root: std::env::temp_dir(),
+      config: path.with_extension("yaml"),
+      graph_db: path.clone(),
+    }])
+    .unwrap();
+
+    let package = graphs
+      .span("что заденет CrudService", DEFAULT_SPAN_BUDGET, None)
+      .unwrap()
+      .expect("plain symbol anchor");
+    let ids: HashSet<_> = package.nodes.iter().map(|n| n.id.as_str()).collect();
+    assert!(ids.contains("class:src/crud.ts#CrudService"));
+    assert!(ids.contains("class:src/order.ts#OrderService"));
+
+    let _ = fs::remove_file(path);
   }
 
   #[test]
@@ -729,8 +900,14 @@ mod tests {
       .unwrap()
       .expect("ambiguous columns");
     assert!(ambiguous.partial);
-    assert!(ambiguous.edges.is_empty());
-    assert_eq!(ambiguous.nodes.len(), 2);
+    // Both candidates are walked now: the label still says the anchor was
+    // ambiguous, but the package carries their edges instead of two dots.
+    assert!(ambiguous.nodes.len() >= 2);
+    assert!(!ambiguous.edges.is_empty());
+    assert!(ambiguous
+      .limits
+      .iter()
+      .any(|note| note.contains("ambiguous anchor `user_id`")));
 
     let tight = graphs
       .span("JWT_SECRET", 1, None)

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use ctxspan_core::{line_number, Edge, Node};
 use tree_sitter::Node as TsNode;
@@ -34,6 +34,118 @@ pub fn collect_ts_env_reads(
       nodes,
       edges,
     );
+  }
+}
+
+#[derive(Debug, Clone)]
+pub struct ConfigEnv {
+  pub env: String,
+  pub line: u32,
+}
+
+/// `config.get('clickhouse.host')` → READS `env:CLICKHOUSE_HOST` when
+/// `config/custom-environment-variables.json` maps the path.
+#[allow(clippy::too_many_arguments)]
+pub fn collect_ts_config_reads(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  known_fn_ids: &HashSet<String>,
+  known_mod_file_ids: &HashSet<String>,
+  config_envs: &HashMap<String, ConfigEnv>,
+  config_file: Option<&str>,
+  nodes: &mut Vec<Node>,
+  edges: &mut Vec<Edge>,
+) {
+  if let Some((path, line)) = config_get_access(node, source) {
+    let prefix = format!("{path}.");
+    let mut mappings: Vec<&ConfigEnv> = config_envs.get(&path).into_iter().collect();
+    if mappings.is_empty() {
+      mappings = config_envs
+        .iter()
+        .filter(|(key, _)| key.starts_with(&prefix))
+        .map(|(_, value)| value)
+        .collect();
+    }
+    // A broad `config.get('enclave')` should not fan out into too many env vars.
+    if mappings.len() <= 10 {
+      if let Some(caller_id) =
+        enclosing_ts_reader_id(node, source, file_path, known_fn_ids, known_mod_file_ids)
+      {
+        for mapping in mappings {
+          let env_node_id = env_id(&mapping.env);
+          if !nodes.iter().any(|n| n.id == env_node_id) {
+            nodes.push(Node {
+              id: env_node_id,
+              kind: "env".to_owned(),
+              name: Some(mapping.env.clone()),
+              path: config_file.map(|p| p.to_owned()),
+              line: Some(mapping.line),
+            });
+          }
+          push_env_read(nodes, edges, &caller_id, &mapping.env, file_path, line);
+        }
+      }
+    }
+  }
+
+  for i in 0..node.named_child_count() {
+    collect_ts_config_reads(
+      node.named_child(i).unwrap(),
+      source,
+      file_path,
+      known_fn_ids,
+      known_mod_file_ids,
+      config_envs,
+      config_file,
+      nodes,
+      edges,
+    );
+  }
+}
+
+fn config_get_access(node: TsNode, source: &str) -> Option<(String, u32)> {
+  if node.kind() != "call_expression" {
+    return None;
+  }
+  let function = node.child_by_field_name("function")?;
+  if function.kind() != "member_expression" {
+    return None;
+  }
+  let property = function.child_by_field_name("property")?;
+  if node_text(property, source) != "get" {
+    return None;
+  }
+  let object = function.child_by_field_name("object")?;
+  if !is_config_object(object, source) {
+    return None;
+  }
+  let args = node.child_by_field_name("arguments")?;
+  let first = args.named_child(0)?;
+  let path = string_literal_text(first, source)?;
+  Some((path, line_number(first.start_position().row)))
+}
+
+fn is_config_object(node: TsNode, source: &str) -> bool {
+  match node.kind() {
+    "identifier" => node_text(node, source) == "config",
+    "call_expression" => {
+      let Some(function) = node.child_by_field_name("function") else {
+        return false;
+      };
+      if function.kind() != "identifier" || node_text(function, source) != "require" {
+        return false;
+      }
+      let Some(args) = node.child_by_field_name("arguments") else {
+        return false;
+      };
+      args
+        .named_child(0)
+        .and_then(|arg| string_literal_text(arg, source))
+        .as_deref()
+        == Some("config")
+    }
+    _ => false,
   }
 }
 

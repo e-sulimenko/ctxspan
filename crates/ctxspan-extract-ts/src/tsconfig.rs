@@ -1,7 +1,7 @@
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use crate::ids::{normalize_relative_path, resolve_module_file, strip_ts_extension};
 
@@ -22,14 +22,14 @@ struct ResolvedTsconfig {
 
 pub struct TsconfigIndex {
   repo_root: PathBuf,
-  cache: RefCell<HashMap<PathBuf, Option<ResolvedTsconfig>>>,
+  cache: Mutex<HashMap<PathBuf, Option<ResolvedTsconfig>>>,
 }
 
 impl TsconfigIndex {
   pub fn new(repo_root: PathBuf) -> Self {
     Self {
       repo_root,
-      cache: RefCell::new(HashMap::new()),
+      cache: Mutex::new(HashMap::new()),
     }
   }
 
@@ -45,14 +45,18 @@ impl TsconfigIndex {
   }
 
   fn load(&self, abs_path: &Path, depth: u32) -> Option<ResolvedTsconfig> {
-    if let Some(cached) = self.cache.borrow().get(abs_path) {
-      return cached.clone();
+    if let Some(cached) = self
+      .cache
+      .lock()
+      .ok()
+      .and_then(|cache| cache.get(abs_path).cloned())
+    {
+      return cached;
     }
     let loaded = self.load_uncached(abs_path, depth);
-    self
-      .cache
-      .borrow_mut()
-      .insert(abs_path.to_path_buf(), loaded.clone());
+    if let Ok(mut cache) = self.cache.lock() {
+      cache.insert(abs_path.to_path_buf(), loaded.clone());
+    }
     loaded
   }
 

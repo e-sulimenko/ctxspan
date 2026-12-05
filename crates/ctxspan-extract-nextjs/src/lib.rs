@@ -29,11 +29,30 @@ impl Extractor for NextJsExtractor {
     "nextjs"
   }
 
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| is_ts_file(path))
+      .cloned()
+      .collect()
+  }
+
+  fn per_file_independent(&self) -> bool {
+    true
+  }
+
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
     let repo_root = ctx
       .repo_root
       .canonicalize()
       .unwrap_or_else(|_| ctx.repo_root.clone());
+
+    // `src/pages/**` is also a common Create React App layout. Without a stack
+    // gate this extractor invents Next.js routes in a CRA app and pollutes
+    // `coverage` / `route_to_data` with URLs that do not exist.
+    if !is_next_repo(&repo_root) {
+      return Ok(ExtractResult::default());
+    }
 
     let seed_fns: Vec<Node> = ctx
       .seed_nodes
@@ -247,6 +266,22 @@ fn is_function_like(node: TsNode) -> bool {
       | "function_declaration"
       | "generator_function_declaration"
   )
+}
+
+/// Next.js is only claimed when the project says so. A missing `package.json`
+/// means a fixture or a bare source tree: keep the path heuristics for those,
+/// but never invent routes in a real non-Next package.
+fn is_next_repo(repo_root: &std::path::Path) -> bool {
+  let package = repo_root.join("package.json");
+  if let Ok(text) = fs::read_to_string(&package) {
+    if text.contains("\"next\":") {
+      return true;
+    }
+    return ["next.config.js", "next.config.mjs", "next.config.ts"]
+      .iter()
+      .any(|name| repo_root.join(name).exists());
+  }
+  true
 }
 
 fn url_and_kind(file_path: &str) -> Option<(String, NextKind)> {
@@ -543,5 +578,49 @@ mod tests {
     );
     assert!(url_and_kind("app/layout.tsx").is_none());
     assert!(url_and_kind("app/(.)photo/page.tsx").is_none());
+  }
+
+  #[test]
+  fn cra_package_does_not_get_next_routes() {
+    let result = extract_with_seed(
+      &[
+        (
+          "package.json",
+          r#"{"name":"cra-app","dependencies":{"react":"^18.0.0"}}"#,
+        ),
+        (
+          "src/pages/Error/Error404.tsx",
+          "export default function Error404() { return null; }\n",
+        ),
+      ],
+      &["fn:src/pages/Error/Error404.tsx#Error404"],
+    );
+    assert!(
+      result.nodes.is_empty(),
+      "CRA app must not produce Next.js routes: {:?}",
+      result.nodes.iter().map(|n| &n.id).collect::<Vec<_>>()
+    );
+  }
+
+  #[test]
+  fn next_package_keeps_routes() {
+    let result = extract_with_seed(
+      &[
+        (
+          "package.json",
+          r#"{"name":"next-app","dependencies":{"next":"^14.0.0"}}"#,
+        ),
+        (
+          "src/pages/Users.tsx",
+          "export default function Users() { return null; }\n",
+        ),
+      ],
+      &["fn:src/pages/Users.tsx#Users"],
+    );
+    assert!(has_handles(
+      &result,
+      "route:GET /Users",
+      "fn:src/pages/Users.tsx#Users"
+    ));
   }
 }

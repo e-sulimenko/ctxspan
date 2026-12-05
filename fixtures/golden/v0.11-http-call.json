@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "description": "http_call nodes exist only for unresolved literal client calls, with a CALLS edge from the enclosing function",
+  "nodes": [
+    {
+      "id": "http_call:POST /api/users",
+      "kind": "http_call",
+      "name": "POST /api/users",
+      "path": "src/client.ts"
+    },
+    {
+      "id": "http_call:GET /users",
+      "kind": "http_call",
+      "name": "GET /users",
+      "path": "src/client.ts"
+    }
+  ],
+  "edges": [
+    {
+      "src": "fn:src/client.ts#postUser",
+      "dst": "http_call:POST /api/users",
+      "kind": "CALLS",
+      "min_confidence": 0.69
+    },
+    {
+      "src": "fn:src/client.ts#ping",
+      "dst": "http_call:GET /users",
+      "kind": "CALLS",
+      "min_confidence": 0.64
+    }
+  ]
+}

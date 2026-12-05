@@ -29,6 +29,18 @@ impl Extractor for FastifyExtractor {
     "fastify"
   }
 
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| is_ts_file(path))
+      .cloned()
+      .collect()
+  }
+
+  fn per_file_independent(&self) -> bool {
+    true
+  }
+
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
     let repo_root = ctx
       .repo_root
@@ -53,6 +65,9 @@ impl Extractor for FastifyExtractor {
       let absolute = repo_root.join(relative);
       let source =
         fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
+      if imports_express(&source) {
+        continue;
+      }
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
       let prefixes = collect_prefixes(tree.root_node(), &source);
@@ -103,6 +118,18 @@ fn fn_name(node: &Node) -> Option<String> {
   }
   let id = node.id.strip_prefix("fn:")?;
   id.rsplit_once('#').map(|(_, name)| name.to_owned())
+}
+
+/// Express and Fastify share `router.get/post(...)`. A file that imports Express
+/// must not emit Fastify routes, otherwise mounted Express routes reappear
+/// unprefixed and attach to `route:POST /`.
+fn imports_express(source: &str) -> bool {
+  source.contains("from 'express'")
+    || source.contains("from \"express\"")
+    || source.contains("require('express')")
+    || source.contains("require(\"express\")")
+    || source.contains("from 'express/")
+    || source.contains("require('express/")
 }
 
 #[derive(Debug, Default)]
@@ -610,6 +637,34 @@ mod tests {
     );
     assert!(result.nodes.iter().any(|n| n.id == "route:GET /ready"));
     assert!(result.nodes.iter().any(|n| n.id == "route:GET /v1/ping"));
+  }
+
+  #[test]
+  fn skips_express_router_files() {
+    let result = extract_with_seed(
+      &[
+        (
+          "src/api.js",
+          "const express = require('express');\nconst app = express();\napp.post('/hook', handler);\n",
+        ),
+        (
+          "src/app.ts",
+          "import {Router} from 'express';\nexport const router = Router();\nrouter.post('/', handler);\n",
+        ),
+        (
+          "src/fast.ts",
+          "export async function build(fastify) { fastify.get('/fast', handler); }\n",
+        ),
+      ],
+      &[
+        ("fn:src/api.js#handler", "src/api.js"),
+        ("fn:src/app.ts#handler", "src/app.ts"),
+        ("fn:src/fast.ts#handler", "src/fast.ts"),
+      ],
+    );
+    assert!(result.nodes.iter().any(|n| n.id == "route:GET /fast"));
+    assert!(!result.nodes.iter().any(|n| n.id == "route:POST /hook"));
+    assert!(!result.nodes.iter().any(|n| n.id == "route:POST /"));
   }
 
   #[test]

@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "scenario": "ctxspan impact --files src/users.ts --depth 3 --limit 50",
+  "fixture": "fixtures/v0.10-impact",
+  "changed": [
+    "mod:src/users",
+    "fn:src/users.ts#createUser",
+    "fn:src/users.ts#getUser"
+  ],
+  "affected": [
+    {
+      "id": "route:GET /api/users/:id",
+      "distance": 1,
+      "relation": "HANDLES",
+      "severity": "critical"
+    },
+    {
+      "id": "route:POST /api/users",
+      "distance": 1,
+      "relation": "HANDLES",
+      "severity": "critical"
+    },
+    {
+      "id": "column:public.users.user_id",
+      "distance": 1,
+      "relation": "WRITES",
+      "severity": "critical"
+    },
+    {
+      "id": "table:public.users",
+      "distance": 1,
+      "relation": "WRITES",
+      "severity": "critical"
+    },
+    {
+      "id": "component:src/RegisterForm.tsx#RegisterForm",
+      "distance": 2,
+      "relation": "CALLS",
+      "severity": "medium"
+    },
+    {
+      "id": "mod:src/app",
+      "distance": 1,
+      "relation": "IMPORTS",
+      "severity": "low"
+    }
+  ],
+  "checklist": [
+    "route:GET /api/users/:id",
+    "route:POST /api/users",
+    "column:public.users.user_id",
+    "table:public.users",
+    "component:src/RegisterForm.tsx#RegisterForm",
+    "mod:src/app"
+  ],
+  "severity_counts": {
+    "critical": 4,
+    "high": 0,
+    "medium": 1,
+    "low": 1
+  },
+  "worst_severity": "critical",
+  "confidence": {
+    "min": 0.7,
+    "median": 0.875,
+    "low_edges": 1,
+    "samples": 6
+  },
+  "test_targets_excluded": 4,
+  "summary": {
+    "routes": 2,
+    "tables": 1,
+    "columns": 1,
+    "env": 0,
+    "partial": false
+  },
+  "unmatched_files": []
+}

@@ -1,152 +1,152 @@
-# Название проекта
+# Project name
 
-> **Рабочее имя: ctxspan** (2025-06-26).  
-> **Перед релизом** — повторная проверка конфликтов и fit с продуктом; имя может измениться.  
-> **Repo на GitHub пока:** `graph-ai`.
+> **Working name: ctxspan** (2025-06-26).  
+> **Before the release** — a re-check of conflicts and fit with the product; the name may change.  
+> **GitHub repo for now:** `graph-ai`.
 
-**ctx** = context (контекст для агента), **span** = короткий «пролёт» — не весь репо, а нужный кусок графа (меньше токенов).
+**ctx** = context (for an agent), **span** = a short "sweep" — not the whole repo, but the piece of the graph you need (fewer tokens).
 
-> Ниша «граф кода + MCP + меньше токенов» переполнена — таблица конфликтов ниже.
+> The "code graph + MCP + fewer tokens" niche is crowded — see the conflict table below.
 
-## Что должно отражать имя
+## What the name should reflect
 
-1. Граф связей (код + система)
-2. Меньше токенов — MCP отдаёт JSON, не файлы
-3. Короткая CLI: `xxx index`, `xxx serve`
+1. A graph of relations (code + system)
+2. Fewer tokens — MCP returns JSON, not files
+3. A short CLI: `xxx index`, `xxx serve`
 
 ---
 
-## ⚠️ Занято — не использовать
+## ⚠️ Taken — do not use
 
-Проверено (GitHub / npm / PyPI / продукты). Конфликт **прямой** или **очень близкий**.
+Checked (GitHub / npm / PyPI / products). The conflict is **direct** or **very close**.
 
-| Имя | Что это | Почему нельзя |
+| Name | What it is | Why we cannot use it |
 |-----|---------|---------------|
-| **graphpack** | GraphQL-сервер (npm, 9k★), Python graph compression | Другое значение «graph», npm занят |
-| **leangraph** | Graph DB + Cypher, [leangraph.io](https://leangraph.io) | Почти наш стек (SQLite + graph) |
-| **ctxpack** | [ctxpack.com](https://ctxpack.com) — MCP context packs для агентов | **Та же идея**: упаковка контекста + MCP |
-| **ctxgraph** | [Rust MCP + SQLite + knowledge graph для агентов](https://github.com/rohansx/ctxgraph) | **Прямой конкурент** |
-| **codegraph** | Несколько MCP-серверов ([suatkocar](https://github.com/suatkocar/codegraph), [symgraph](https://github.com/grahambrooks/symgraph), …) | Занятая ниша |
-| **graphgate** | Apollo Federation / GraphQL gateway | GraphQL, не наш домен |
+| **graphpack** | GraphQL server (npm, 9k★), Python graph compression | A different meaning of "graph", npm is taken |
+| **leangraph** | Graph DB + Cypher, [leangraph.io](https://leangraph.io) | Almost our stack (SQLite + graph) |
+| **ctxpack** | [ctxpack.com](https://ctxpack.com) — MCP context packs for agents | **The same idea**: context packing + MCP |
+| **ctxgraph** | [Rust MCP + SQLite + knowledge graph for agents](https://github.com/rohansx/ctxgraph) | **Direct competitor** |
+| **codegraph** | Several MCP servers ([suatkocar](https://github.com/suatkocar/codegraph), [symgraph](https://github.com/grahambrooks/symgraph), …) | A taken niche |
+| **graphgate** | Apollo Federation / GraphQL gateway | GraphQL, not our domain |
 | **graphlite** | Embedded graph DB (ISO GQL) | Graph database |
-| **graft** | [flyingrobots/graft](https://github.com/flyingrobots/graft) MCP + [amaar-mc/graft](https://github.com/amaar-mc/graft) | MCP + контекст для агентов |
-| **skim** / **graphskim** | [dean0x/skim](https://github.com/dean0x/skim) — сжатие контекста, Rust | Токены + агенты; skim-rs = fuzzy finder |
-| **repograph** | [repograph.ai](https://repograph.ai) — 30+ MCP tools | Коммерческий конкурент |
-| **Graphify** | Огромный OSS (60k+★) — code → knowledge graph | Та же pitch |
-| **GraphLens** | Референс проекта | Занято |
-| **ripple** | Ripple (блокчейн) | Trademark |
-| **graph-ai** | Generic | Ничего не говорит |
+| **graft** | [flyingrobots/graft](https://github.com/flyingrobots/graft) MCP + [amaar-mc/graft](https://github.com/amaar-mc/graft) | MCP + context for agents |
+| **skim** / **graphskim** | [dean0x/skim](https://github.com/dean0x/skim) — context compression, Rust | Tokens + agents; skim-rs = fuzzy finder |
+| **repograph** | [repograph.ai](https://repograph.ai) — 30+ MCP tools | Commercial competitor |
+| **Graphify** | Huge OSS (60k+★) — code → knowledge graph | The same pitch |
+| **GraphLens** | Project reference | Taken |
+| **ripple** | Ripple (blockchain) | Trademark |
+| **graph-ai** | Generic | Says nothing |
 
-### Прямые конкуренты (имя не брать, но знать для позиционирования)
+### Direct competitors (do not take the name, but know them for positioning)
 
-| Проект | Отличие от нас (целевое) |
+| Project | Difference from us (target) |
 |--------|--------------------------|
-| ctxgraph | Эпизоды/сущности LLM; мы — **статический** код + **система** (API, БД, очереди) |
-| code-graph-mcp | В основном AST/callers; мы — **cross-domain** blast radius |
-| GraphLens | Code graph; мы — system graph |
-| skim | Сжимает **файлы**; мы — **граф запросов** (callers, route→DB) |
-| graft | Read policy / outlines; мы — **явный граф + system extractors** |
+| ctxgraph | LLM episodes/entities; we are **static** code + **system** (API, DB, queues) |
+| code-graph-mcp | Mostly AST/callers; we are **cross-domain** blast radius |
+| GraphLens | Code graph; we are a system graph |
+| skim | Compresses **files**; we are a **query graph** (callers, route→DB) |
+| graft | Read policy / outlines; we are an **explicit graph + system extractors** |
 
 ---
 
-## Стратегия выбора
+## Selection strategy
 
-1. **Не склеивать** `graph` + популярное слово (`pack`, `lean`, `gate`, `lite`) — всё занято.
-2. Предпочитать **редкие** или **составные** слова: `ctxspan`, `grapnel`, `graphfold`.
-3. Перед финалом: `crates.io`, GitHub, npm, Google, trademark.
-4. MCP в название **не** класть — в tagline.
-5. Папка данных: нейтральная **`.graph/`**, конфиг: **`{имя}.yaml`**.
+1. **Do not glue** `graph` + a popular word (`pack`, `lean`, `gate`, `lite`) — all are taken.
+2. Prefer **rare** or **compound** words: `ctxspan`, `grapnel`, `graphfold`.
+3. Before the final decision: `crates.io`, GitHub, npm, Google, trademark.
+4. Do **not** put MCP in the name — put it in the tagline.
+5. Data directory: a neutral **`.graph/`**, config: **`{name}.yaml`**.
 
 ---
 
-## Кандидаты: похоже свободны (проверить перед финалом)
+## Candidates: apparently free (check before the final decision)
 
-По `cargo search` (март 2026) — **нет** одноимённых популярных crates. GitHub — ручная проверка нужна.
+By `cargo search` (March 2026) — **no** popular crates with the same name. GitHub — a manual check is needed.
 
-### Рекомендуемые (короткие + смысл + токены)
+### Recommended (short + meaning + tokens)
 
-| Имя | CLI | Смысл | Про токены |
+| Name | CLI | Meaning | About tokens |
 |-----|-----|-------|------------|
-| **ctxspan** | `ctxspan serve` | span = короткий «пролёт» контекста | явно «не весь репо, а span» |
-| **graphfold** | `graphfold serve` | fold = сложить репо в компактный граф | «свернуть» в мало JSON |
-| **linkspan** | `linkspan serve` | span связей в системе | связи, не файлы |
-| **grapnel** | `grapnel serve` | grapnel = крюк, зацепиться за репо | запоминается, редкое слово |
+| **ctxspan** | `ctxspan serve` | span = a short "sweep" of context | explicitly "not the whole repo, but a span" |
+| **graphfold** | `graphfold serve` | fold = fold the repo into a compact graph | "collapse" into little JSON |
+| **linkspan** | `linkspan serve` | a span of relations in the system | relations, not files |
+| **grapnel** | `grapnel serve` | grapnel = a hook, to hook onto the repo | memorable, rare word |
 
-### Альтернативы (свободнее, но менее очевидны)
+### Alternatives (freer, but less obvious)
 
-| Имя | Смысл |
+| Name | Meaning |
 |-----|-------|
-| **graphweft** | weft = «уток» в ткани; сотканный граф |
-| **ctxfold** | сложить контекст |
-| **sinew** | «связка» частей системы |
-| **stackspan** | охват стека (код + infra) |
+| **graphweft** | weft = the "weft" in fabric; a woven graph |
+| **ctxfold** | fold the context |
+| **sinew** | a "sinew" of the system's parts |
+| **stackspan** | stack coverage (code + infra) |
 
-### Отложено / слабее
+### Deferred / weaker
 
-| Имя | Проблема |
+| Name | Problem |
 |-----|----------|
-| graphmcp, ctxmcp | MCP в имени устареет |
-| token*, tok* | ассоциация с billing/blockchain |
-| *graph (generic) | десятки конкурентов |
+| graphmcp, ctxmcp | MCP in the name will age |
+| token*, tok* | association with billing/blockchain |
+| *graph (generic) | dozens of competitors |
 
 ---
 
-## Топ-3 с учётом конфликтов
+## Top 3 given the conflicts
 
-| # | Имя | Почему |
+| # | Name | Why |
 |---|-----|--------|
-| 1 | **ctxspan** | Коротко; context + span (мало токенов); не занято крупными игроками |
-| 2 | **graphfold** | Ясно: граф + «сложить»; хорошо для MCP pitch |
-| 3 | **grapnel** | Уникально; «зацепить» нужное из репо; 7 букв |
+| 1 | **ctxspan** | Short; context + span (few tokens); not taken by big players |
+| 2 | **graphfold** | Clear: graph + "fold"; good for the MCP pitch |
+| 3 | **grapnel** | Unique; "hook" what you need out of the repo; 7 letters |
 
-**Отклонены после проверки:** graphpack, leangraph, ctxpack, ctxgraph, graft, graphgate, graphlite.
+**Rejected after checking:** graphpack, leangraph, ctxpack, ctxgraph, graft, graphgate, graphlite.
 
 ---
 
-## Tagline (примеры)
+## Tagline (examples)
 
 **ctxspan:**
-> Короткий контекст для агента: граф связей кода и системы через MCP.
+> A short context for an agent: a graph of code and system relations over MCP.
 
 **graphfold:**
-> Сложи репозиторий в граф — отдавай агенту десятки узлов, не тысячи строк.
+> Fold the repository into a graph — hand the agent dozens of nodes, not thousands of lines.
 
 **grapnel:**
-> MCP-сервер: зацепись за нужные связи в коде и инфраструктуре.
+> An MCP server: hook onto the relations you need in code and infrastructure.
 
 ---
 
-## Чеклист перед финальным именем
+## Checklist before the final name
 
-- [ ] [crates.io](https://crates.io) — `cargo search {имя}`
-- [ ] GitHub — `{имя}`, `{имя}-mcp`, org `{имя}`
-- [ ] npm — на случай будущего tooling
-- [ ] Google: `"{имя}" MCP code graph`
-- [ ] USPTO / trademark (если серьёзный OSS)
-- [ ] Как звучит по-русски
-- [ ] `xxx serve` в Cursor config — не длинно
+- [ ] [crates.io](https://crates.io) — `cargo search {name}`
+- [ ] GitHub — `{name}`, `{name}-mcp`, org `{name}`
+- [ ] npm — in case of future tooling
+- [ ] Google: `"{name}" MCP code graph`
+- [ ] USPTO / trademark (if serious OSS)
+- [ ] How it sounds in Russian
+- [ ] `xxx serve` in the Cursor config — not too long
 
 ---
 
-## После финализации (не сейчас)
+## After finalization (not now)
 
-| Сейчас | При релизе (если останется ctxspan) |
+| Now | At release (if it stays ctxspan) |
 |--------|-------------------------------------|
 | repo `graph-ai` | `ctxspan` |
-| docs «graph-ai» | единообразно `ctxspan` |
-| — | финальный чеклист конфликтов ниже |
+| docs "graph-ai" | uniformly `ctxspan` |
+| — | the final conflict checklist below |
 
 ---
 
-## Решение
+## Decision
 
-| Поле | Значение |
+| Field | Value |
 |------|----------|
-| **Рабочее имя** | **ctxspan** |
-| Crate (план) | `ctxspan` |
-| Repo (сейчас) | `graph-ai` |
-| Конфиг (план) | `ctxspan.yaml` |
-| Папка данных (план) | `.graph/` |
-| Пересмотр | **перед v0.1 release** |
-| Дата фиксации | 2025-06-26 |
-| Tagline (черновик) | Короткий контекст для агента: граф связей кода и системы через MCP. |
+| **Working name** | **ctxspan** |
+| Crate (plan) | `ctxspan` |
+| Repo (now) | `graph-ai` |
+| Config (plan) | `ctxspan.yaml` |
+| Data directory (plan) | `.graph/` |
+| Review | **before the v0.1 release** |
+| Fixed on | 2025-06-26 |
+| Tagline (draft) | A short context for an agent: a graph of code and system relations over MCP. |

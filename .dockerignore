@@ -1,0 +1,12 @@
+.git
+.ctxspan
+.cursor
+dist
+target
+**/target
+node_modules
+*.md
+!docs/INSTALL.md
+Formula
+bucket
+scripts/tests

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "description": "usage-report fixes: graphql-js object schema, CJS require IMPORTS/CALLS, arrow handlers, this._model READS/WRITES",
+  "nodes": [
+    {"id": "class:src/services/order.js#OrderService", "kind": "class"},
+    {"id": "collection:Order", "kind": "collection"},
+    {"id": "fn:src/controllers/order.js#createOrder", "kind": "fn"},
+    {"id": "fn:src/schema/queries/orders.js#orders.resolve", "kind": "fn"},
+    {"id": "fn:src/services/order.js#OrderService.getById", "kind": "fn"},
+    {"id": "gql:Query.orders", "kind": "gql"},
+    {"id": "route:POST /orders", "kind": "route"}
+  ],
+  "edges": [
+    {"src": "gql:Query.orders", "dst": "fn:src/schema/queries/orders.js#orders.resolve", "kind": "RESOLVES", "min_confidence": 0.85},
+    {"src": "mod:src/controllers/order", "dst": "fn:src/services/factory.js#getServiceForModel", "kind": "IMPORTS", "min_confidence": 0.85},
+    {"src": "fn:src/controllers/order.js#createOrder", "dst": "fn:src/services/factory.js#getServiceForModel", "kind": "CALLS", "min_confidence": 0.85},
+    {"src": "fn:src/controllers/order.js#createOrder", "dst": "fn:src/services/order.js#OrderService.createOrder", "kind": "CALLS", "min_confidence": 0.85},
+    {"src": "fn:src/services/order.js#OrderService.getById", "dst": "collection:Order", "kind": "READS", "min_confidence": 0.80},
+    {"src": "fn:src/services/order.js#OrderService.createOrder", "dst": "collection:Order", "kind": "WRITES", "min_confidence": 0.85},
+    {"src": "route:POST /orders", "dst": "fn:src/controllers/order.js#createOrder", "kind": "HANDLES", "min_confidence": 0.85}
+  ]
+}

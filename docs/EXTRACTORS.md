@@ -1,10 +1,10 @@
-# Извлекатели (extractors) — graph-ai
+# Extractors — graph-ai
 
-План модулей, которые достают узлы и рёбра из кода и конфигов.  
-**Целевой стек v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
-Scope текущей версии: [V0.7.md](V0.7.md). [V0.6.md](V0.6.md) закрыта (#1–#8). [V0.5.md](V0.5.md) закрыта. **v0.4** / **v0.4.1** закрыты.
+The plan of modules that pull nodes and edges out of code and configs.  
+**Target stack v0.2–v0.3:** PostgreSQL, MongoDB, React, Express, NestJS, GraphQL.  
+Scope of the current version: [V0.7.md](V0.7.md). [V0.6.md](V0.6.md) is closed (#1–#8). [V0.5.md](V0.5.md) is closed. **v0.4** / **v0.4.1** are closed.
 
-Общий trait (черновик):
+Common trait (draft):
 
 ```rust
 trait Extractor {
@@ -15,149 +15,153 @@ trait Extractor {
 
 ---
 
-## Языки
+## Languages
 
 ### rust-core (v0.1, P0)
 
-**Что извлекает:** File, Module, Function, Struct, Enum, Trait, Impl, Const, Use/import.
+**What it extracts:** File, Module, Function, Struct, Enum, Trait, Impl, Const, Use/import.
 
-**Источник:** tree-sitter (grammar rust), обход AST.
+**Source:** tree-sitter (rust grammar), AST walk.
 
-**Рёбра:** DEFINES, IMPORTS, CALLS (best effort), REFERENCES (text match + scope).
+**Edges:** DEFINES, IMPORTS, CALLS (best effort), REFERENCES (text match + scope).
 
-**Уверенность:**
-- DEFINES, IMPORTS (явные `use`) — 0.95+
-- CALLS (прямой вызов `foo()`) — 0.85–0.95
-- CALLS через trait / макрос — 0.3–0.6 или пропуск
+**Confidence:**
+- DEFINES, IMPORTS (explicit `use`) — 0.95+
+- CALLS (a direct call `foo()`) — 0.85–0.95
+- CALLS via a trait / macro — 0.3–0.6 or skipped
 
-**Ограничения:** `macro_rules!`, `include!`, trait objects, `dyn`, async trait. Simple-name CALLS не на `fn` из `impl` (N-10). Impl-метод: `fn:crate::mod::Type.method`. Method / UFCS CALLS — unique-name на `Type.method` (неоднозначно → нет ребра).
+**Limitations:** `macro_rules!`, `include!`, trait objects, `dyn`, async trait. Simple-name CALLS does not target a `fn` from an `impl` (N-10). An impl method: `fn:crate::mod::Type.method`. Method / UFCS CALLS — unique-name on `Type.method` (ambiguous → no edge).
 
 ---
 
 ### typescript-core (v0.2, P0)
 
-**Что:** Module, Function, Class, Interface, Type, Import/Export.
+**What:** Module, Function, Class, Interface, Type, Import/Export.
 
-**Источник:** tree-sitter typescript / javascript.
+**Source:** tree-sitter typescript / javascript.
 
-**Рёбра:** IMPORTS, CALLS, EXTENDS, IMPLEMENTS.
+**Edges:** IMPORTS, CALLS, EXTENDS, IMPLEMENTS.
 
-**Уверенность:** ниже Rust из‑за dynamic import, `require()`, barrel exports.
+**Confidence:** lower than Rust because of dynamic import and `require()`; barrel re-exports (`export {x} from`, `export * from`) now give IMPORTS to the defining `fn:`/`class:`, so an import through `index.ts` does not break CALLS.
 
-**Ограничения:** relative IMPORTS, `tsconfig` `paths` (+ `baseUrl`, JSONC, relative `extends`), bare IMPORTS → `pkg:name` (без `node_modules` / version / `fn` из пакета). Method CALLS: unique-name на `fn:file#Class.method` (`obj.foo()` / `obj?.foo()` / `User.save()`, confidence 0.85); неоднозначно → нет ребра; free `fn:file#foo` в unique `.foo` не участвует. Bare `obj.error()` / `this.logger.warn()` без type hint **не** биндятся на единственный `.error`/`.warn`/`.log`/… в графе (`CommandLogger.error`); typed `CommandLogger.error()` остаётся. Subscript / computed — пропуск. EXTENDS/IMPLEMENTS: unique `class:` в seed (same-file, иначе ровно один `#Name`), confidence 0.90; `interface` не kind; `React.Component` / member / qualified — пропуск. `tsconfig.app.json` без `extends` из `tsconfig.json` — пропуск. `require()` / dynamic `import()` — пропуск.
+**Limitations:** relative IMPORTS, `tsconfig` `paths` (+ `baseUrl`, JSONC, relative `extends`), bare IMPORTS → `pkg:name` (without `node_modules` / version / `fn` from the package). **CommonJS:** `require('spec')` (including side-effect and `require(...).default`) gives IMPORTS to `mod:`/`pkg:`; `const X = require('./x')`, `const {a, b} = require('./x')` and `import * as X` additionally give IMPORTS to a `fn:`/`class:` with the same name in the target file. Method CALLS: unique-name to `fn:file#Class.method` (`obj.foo()` / `obj?.foo()` / `User.save()`, confidence 0.85); ambiguous → no edge; test/spec targets do not take part in the unique-method fallback (otherwise `FakeModel.find` intercepts a production call); **inheritance:** if a type has no method of its own, it is looked up along the `EXTENDS` chain (`class Child extends Base`, `new Child().create()` / `this.create()` → `Base.create`, confidence 0.85); `this.foo()` resolves to a method of the current class (0.90); `new X().foo()` and `const x = new X(); x.foo()` — by the type of the local variable; a free `fn:file#foo` does not take part in a unique `.foo`. CALLS from `export const handler = async () => {}` / `exports.handler = fn` / an object literal `field: { resolve() {} }` / `field: () => {}` / `const X = { resolve() {} }` / resolvers inside `fields: () => ({...})` are attributed to that fn. Bare `obj.error()` / `this.logger.warn()` without a type hint do **not** bind to the single `.error`/`.warn`/`.log`/… in the graph (`CommandLogger.error`); a typed `CommandLogger.error()` stays. Subscript / computed — skip. EXTENDS/IMPLEMENTS: a unique `class:` in the seed (same-file, otherwise exactly one `#Name`), confidence 0.90; `interface` is not a kind. **Barrel re-export:** `export { x } from './mod'` gives IMPORTS from the barrel `mod:` to the `fn:`/`class:` in `./mod`; `export * from './mod'` — to all named `fn:`/`class:` of that file (except `default`). An import through a barrel resolves in one hop (`import { x } from './barrel'` → `fn:` in the target module, confidence 0.85). **Class fields:** `this._client = createClient(...)` in a constructor + `this._client.method()` → CALLS to the class method that the factory creates/imports (confidence 0.80); the field is looked up within the file. `React.Component` / member / qualified — skip. `tsconfig.app.json` without `extends` from `tsconfig.json` — skip. Dynamic `import()` — skip. `require()` with a non-literal (`require(name)`, template `${}`) — skip. `this.<field>` is not resolved if the field is assigned by something other than a call (an object literal, a parameter), and does not distinguish identical field names in different classes of one file.
 
-**tsc / language service:** не нужен после #8–#10 (unique method CALLS, tsconfig `paths`, bare IMPORTS `pkg:name`). Fixtures и goldens закрыты без tsc. Опциональный backlog **v0.4**, если unique-name окажется мало на живом репо.
+**tsc / language service:** not needed after #8–#10 (unique method CALLS, tsconfig `paths`, bare IMPORTS `pkg:name`). Fixtures and goldens are closed without tsc. Optional backlog for **v0.4**, if unique-name turns out to be insufficient on a live repo.
 
 ---
 
-## Данные — PostgreSQL
+## Data — PostgreSQL
 
 ### sql-migrations (v0.2, P0)
 
-**Узлы:** SqlTable, SqlColumn, Migration (file)
+**Nodes:** SqlTable, SqlColumn, Migration (file)
 
-**Источники:** `migrations/*.sql`, `CREATE TABLE`, `ALTER TABLE`.
+**Sources:** `migrations/*.sql`, `CREATE TABLE`, `ALTER TABLE`.
 
-**Рёбра:** DEFINES (migration → table), CONTAINS (table → column)
+**Edges:** DEFINES (migration → table), CONTAINS (table → column)
 
-**Уверенность:** 0.95+ для статического SQL в migration-файлах.
+**Confidence:** 0.95+ for static SQL in migration files.
 
 ---
 
 ### pg-queries (v0.2, P0)
 
-**Узлы:** связь Function → SqlTable/Column
+**Nodes:** the Function → SqlTable/Column relation
 
-**Рёбра:** READS, WRITES
+**Edges:** READS, WRITES
 
-**Источники:**
+**Sources:**
 - Node: `pool.query('SELECT ... FROM users')`, `client.query(...)`
-- Rust: `query("…")` / `.query("…")` / `.prepare_typed("…")` / `.prepare` / `.query_opt` / `.execute` / `.batch_execute` со строковым литералом SQL (не `sqlx::query!` — v0.4+). Методы в `impl` резолвятся по unique `Type.method`.
-- SQL-строковые литералы в `.ts` / `.js` / `.rs`
+- Rust: `query("…")` / `.query("…")` / `.prepare_typed("…")` / `.prepare` / `.query_opt` / `.execute` / `.batch_execute` with a string literal of SQL (not `sqlx::query!` — v0.4+). Methods in an `impl` are resolved by unique `Type.method`.
+- SQL string literals in `.ts` / `.js` / `.rs`
 
-**Уверенность:** 0.7–0.9 (парсинг SQL строк — эвристика)
+**Confidence:** 0.7–0.9 (parsing SQL strings is a heuristic)
 
-**Не видит:** SQL через `$queryRaw` без литерала; Query builder без литерала. Sequelize — [V0.4.md](V0.4.md) #5. Prisma — extractor `prisma`. TypeORM — extractor `typeorm`.
+**Does not see:** SQL through `$queryRaw` without a literal; a query builder without a literal. Sequelize — [V0.4.md](V0.4.md) #5. Prisma — the `prisma` extractor. TypeORM — the `typeorm` extractor.
 
 ---
 
-## Данные — MongoDB
+## Data — MongoDB
 
 ### mongodb-queries (v0.2, P0; mongoose v0.6)
 
-**Узлы:** `collection:name` (MongoField не эмитим)
+**Nodes:** `collection:name` (we do not emit MongoField)
 
-**Рёбра:** READS, WRITES (с seed `fn`, в т.ч. `Class.method`)
+**Edges:** READS, WRITES (with a seed `fn`, including `Class.method`)
 
-**Источники:**
-- native driver: `db.collection('users')` литерал; `.find` / `findOne` / `aggregate` → READS; `insertOne` / `insertMany` / `updateOne` / `deleteOne` / `replaceOne` → WRITES
-- mongoose: `mongoose.model('User', schema)` / `model('User', schema)` → `collection:` из явного `{ collection: 'users' }` на Schema (второй аргумент `new Schema`, строковый литерал) **или** из имени модели **как есть** (не pluralize, как Sequelize)
-- `new Schema(..., { collection: 'orders' })` / `new mongoose.Schema(...)` литерал → `collection:orders`
-- `User.find()` / `findOne` / `insertOne` и тот же набор методов, что native, на **уникальном** ident модели, привязанном в том же файле (`const User = mongoose.model(...)`)
+**Sources:**
+- native driver: a `db.collection('users')` literal; `.find` / `findOne` / `aggregate` → READS; `insertOne` / `insertMany` / `updateOne` / `deleteOne` / `replaceOne` → WRITES
+- mongoose: `mongoose.model('User', schema)` / `model('User', schema)` → `collection:` from an explicit `{ collection: 'users' }` on the Schema (the second argument of `new Schema`, a string literal) **or** from the model name **as is** (no pluralize, unlike Sequelize)
+- a `new Schema(..., { collection: 'orders' })` / `new mongoose.Schema(...)` literal → `collection:orders`
+- `User.find()` / `findOne` / `insertOne` / `create` and the same method set as native, on a **unique** model ident bound in the same file (`const User = mongoose.model(...)`)
+- `this._model.find(...)` / `this._model.create(...)` in a class where the model is known from the constructor: `super('Order', ctx)` (a literal), `super(Order.modelName)` or `this._model = Order` — including a `Model` without the `Model` suffix (`AudienceViewStatisticsModel` → `AudienceViewStatistics`)
+- **model factory (v0.9.1):** `createModelWithPlugins('Operation', schema)` (the function name contains `model`) → `collection:` from the schema; `Base.discriminator('Launch', schema)` inherits the base model's collection; `export const Alias = Model` / a re-export under another name inherits the collection (alias chains are expanded)
 
-**Уверенность:** READS 0.80, WRITES 0.85 для литерала.
+**Confidence:** READS 0.80, WRITES 0.85 for a literal.
 
-**Не видит:** `db.collection(name)` / `collection(process.env.X)` / template с `${}`; ident имя модели `mongoose.model(name)`; неоднозначный ident (два model на одно имя с разными коллекциями); `User.find()` если модель не bound в файле; aggregation pipeline без имени коллекции.
+**Does not see:** `db.collection(name)` / `collection(process.env.X)` / a template with `${}`; an ident model name `mongoose.model(name)`; an ambiguous ident (two models with one name and different collections); `User.find()` if the model is not bound in the file; `this._model` in a base class if the collection is known only in a subclass (the base method code is not duplicated per subclass); an aggregation pipeline without a collection name.
 
 ---
 
-## Фреймворки — backend HTTP
+## Frameworks — backend HTTP
 
 ### axum-routes (v0.2, P1)
 
-**Узлы:** HttpRoute `{ method, path }` — id `route:METHOD path`
+**Nodes:** HttpRoute `{ method, path }` — id `route:METHOD path`
 
-**Рёбра:** HANDLES (route → handler function)
+**Edges:** HANDLES (route → handler function)
 
-**Источники:**
+**Sources:**
 - `.route("/api/users", post(create_user))`
 - `.route("/api/users/{id}", get(get_user))`
-- method: `get` / `post` / `put` / `delete` / `patch` или `axum::routing::post`
-- handler: identifier или `scoped_identifier` (`handlers::create_user`)
+- method: `get` / `post` / `put` / `delete` / `patch` or `axum::routing::post`
+- handler: an identifier or a `scoped_identifier` (`handlers::create_user`)
 
-**Уверенность:** 0.85+ (реализация 0.90) для строкового литерала path + резолва handler на seed `fn:*`
+**Confidence:** 0.85+ (implementation 0.90) for a string path literal + handler resolution to a seed `fn:*`
 
-**Не видит:** path не литерал; `.nest("/api", subrouter)`; middleware; MethodRouter без `.route`.
+**Does not see:** a non-literal path; `.nest("/api", subrouter)`; middleware; a MethodRouter without `.route`.
 
-Живёт в `ctxspan-extract-rust` (`AxumRoutesExtractor`), после rust-core.
+Lives in `ctxspan-extract-rust` (`AxumRoutesExtractor`), after rust-core.
 
 ### express-routes (v0.3, P0)
 
-**Узлы:** HttpRoute `{ method, path }`
+**Nodes:** HttpRoute `{ method, path }`
 
-**Рёбра:** HANDLES (route → handler function)
+**Edges:** HANDLES (route → handler function)
 
-**Источники:**
+**Sources:**
 - `app.get('/users', getUsers)`, `router.post('/users', createUser)`
-- `router.route('/users').get(handler)` — path из `.route(литерал)`
-- middleware: последний handler после path (`router.get('/users/:id', auth, getUser)`; `wrapper(UserController.getRoles)` / `UserController.getRoles`)
-- mount: `app.use('/prefix', router)` / `router.use('/prefix', child)` — литерал path + identifier; Router из `Router()` / `express.Router()` и `export default`; default import `./` / `../` (в т.ч. `index.ts`); префиксы транзитивно
+- `router.route('/users').get(handler)` — the path from `.route(literal)`
+- middleware: the last handler after the path (`router.get('/users/:id', auth, getUser)`; `wrapper(UserController.getRoles)` / `UserController.getRoles`)
+- inline handler: the final `(req, res) => {}` / `async (req, res) => {}` / `function (req, res) {}` gets a synthetic `fn:file#METHOD /path` (the path before mounting, line the start of the function), `HANDLES` goes to it rather than to the first middleware; CALLS from the body of such a handler is extracted by the TS extractor (`routes.rs`) with the same id, so `callees` works
+- mount: `app.use('/prefix', router)` / `router.use('/prefix', child)` — a path literal + identifier; a Router from `Router()` / `express.Router()` and `export default`, as well as TS `export const router = Router()`; a default import, a named import `{router as child}`, a namespace `import * as ns` and `const {router: child} = require('./mod')` (`./` / `../`, including `index.ts`); prefixes transitively
+- `route_to_data` hides `HANDLES` from `*.spec.*`/`tests/` if the same `route:` has a production handler
 
-**Уверенность:** 0.85+ (реализация 0.90) для строкового литерала path (начинается с `/`) + именованной функции в seed `fn:*`
+**Confidence:** 0.85+ (implementation 0.90) for a string path literal (starts with `/`) + a named function in the seed `fn:*`
 
-**Не видит:** `app.use(dynamicRouter)`, path из переменной, anonymous `(req, res) => {}`, `app.use(fn)` без path, named re-export Router, второй аргумент `use` не identifier.
+**Does not see:** `app.use(dynamicRouter)`, a path from a variable, `app.use(fn)` without a path, re-exporting a Router; CALLS from an inline handler are lost if the registration sits inside a `function` declaration (the TS extractor does not create a node for a nested inline handler).
 
-Живёт в `ctxspan-extract-express` (`ExpressRoutesExtractor`), после typescript-core (нужен seed fn).
+Lives in `ctxspan-extract-express` (`ExpressRoutesExtractor`), after typescript-core (a seed fn is needed).
 
 ---
 
 ### nestjs-routes (v0.3, P0)
 
-**Узлы:** HttpRoute `{ method, path }` (path = prefix controller + method path)
+**Nodes:** HttpRoute `{ method, path }` (path = controller prefix + method path)
 
-**Рёбра:** HANDLES (route → controller method)
+**Edges:** HANDLES (route → controller method)
 
-**Источники:**
+**Sources:**
 - `@Controller('users')` + `@Get()`, `@Post(':id')`
-- same-file `const PATH = '/foo'` и template из литералов / same-file const (`` `${prefix}/x` ``, `` `/static` ``)
-- unique `enum ApiPath { Webhooks = 'webhooks' }` / `const ApiPath = { Webhooks: 'webhooks' }` **в индексируемых файлах** → `` `${ApiPath.Webhooks}/google` `` (без tsc / `node_modules`)
-- глобальный prefix: `setGlobalPrefix('api')` или same-file `const p = 'api'; setGlobalPrefix(p)`
+- same-file `const PATH = '/foo'` and a template from literals / a same-file const (`` `${prefix}/x` ``, `` `/static` ``)
+- a unique `enum ApiPath { Webhooks = 'webhooks' }` / `const ApiPath = { Webhooks: 'webhooks' }` **in indexed files** → `` `${ApiPath.Webhooks}/google` `` (without tsc / `node_modules`)
+- a global prefix: `setGlobalPrefix('api')` or same-file `const p = 'api'; setGlobalPrefix(p)`
 
-**Уверенность:** 0.9+ (реализация 0.90) для статических декораторов; handler seed `fn:file#Class.method`
+**Confidence:** 0.9+ (implementation 0.90) for static decorators; handler seed `fn:file#Class.method`
 
-**Не видит:** `setGlobalPrefix` из другого файла / member (`config.api`) / `process.env`; path `@Controller`/`@Get`/`@Post` — bare ident из import без unique enum/object в дереве; неоднозначный `ApiPath.x` (два разных литерала); package только в `node_modules` / `dist` — **пропуск**, без ложного `route:METHOD /` ([OQ-23](OPEN_QUESTIONS.md#oq-23-nest-controller--get--post--path-не-строковый-литерал)); динамическая регистрация модулей без AST-паттерна; `@Query` / `@Mutation` / `@Resolver` (extractor graphql).
+**Does not see:** `setGlobalPrefix` from another file / a member (`config.api`) / `process.env`; a path in `@Controller`/`@Get`/`@Post` — a bare ident from an import without a unique enum/object in the tree; an ambiguous `ApiPath.x` (two different literals); a package only in `node_modules` / `dist` — **skip**, without a false `route:METHOD /` ([OQ-23](OPEN_QUESTIONS.md#oq-23-nest-controller--get--post--path-is-not-a-string-literal--v032-24)); dynamic module registration without an AST pattern; `@Query` / `@Mutation` / `@Resolver` (the graphql extractor).
 
-Живёт в `ctxspan-extract-nestjs` (`NestJsRoutesExtractor`), после typescript-core и express-routes.
+Lives in `ctxspan-extract-nestjs` (`NestJsRoutesExtractor`), after typescript-core and express-routes.
 
 ---
 
@@ -165,194 +169,218 @@ trait Extractor {
 
 ### graphql (v0.3, P0)
 
-**Узлы:** GraphQLOperation (`gql:Query.users`, `gql:Mutation.createUser`, `gql:Subscription.userAdded`), GraphQLType (`gql_type:User`)
+**Nodes:** GraphQLOperation (`gql:Query.users`, `gql:Mutation.createUser`, `gql:Subscription.userAdded`), GraphQLType (`gql_type:User`)
 
-**Рёбра:**
+**Edges:**
 - RESOLVES (operation → resolver fn)
 - DEFINES (schema file → type/operation)
-- READS / WRITES (resolver fn → PG column / Mongo collection — через pg-queries / mongodb-queries)
+- READS / WRITES (resolver fn → PG column / Mongo collection — via pg-queries / mongodb-queries)
 
-**Источники:**
-- `.graphql` / `.gql` schema files — эвристика: `type User` → `gql_type:User`; поля в `type Query` / `type Mutation` / `type Subscription` → `gql:Query.name`
-- NestJS code-first: `@Query()`, `@Mutation()`, `@Subscription()` на методе класса → `gql` + RESOLVES на seed `fn:file#Class.method` (имя метода; строковый первый аргумент перекрывает)
-- Apollo Server: `resolvers: { Query: { users: listUsers } }` / `const resolvers = …` — identifier → unique seed `fn` (0.90); arrow / spread / type map (`User:`) — пропуск
+**Sources:**
+- `.graphql` / `.gql` schema files — a heuristic: `type User` → `gql_type:User`; fields in `type Query` / `type Mutation` / `type Subscription` → `gql:Query.name`
+- NestJS code-first: `@Query()`, `@Mutation()`, `@Subscription()` on a class method → `gql` + RESOLVES to the seed `fn:file#Class.method` (the method name; a string first argument overrides)
+- Apollo Server: `resolvers: { Query: { users: listUsers } }` / `const resolvers = …` — an identifier → a unique seed `fn` (0.90); arrow / spread / a type map (`User:`) — skip
+- **graphql-js object schema (v0.9):** `new GraphQLObjectType({ name: 'Query' | 'Mutation' | 'Subscription', fields: { ... } })`, including `fields: () => ({...})` and spread `...require('./queries/x')` / `...require('./x').default`. Fields from an exported object (`module.exports = { field: { resolve() {} } }` / `export default {...}`): `field: { resolve() {} }` and `field: { resolve: () => {} }` → `fn:file#field.resolve`; `field: () => {}` → `fn:file#field`; `resolve: namedFn` → a unique seed `fn`. **Shorthand export (v0.9.1):** `const accessRequestCreate = { async resolve() {} }; module.exports = { accessRequestCreate }` → `RESOLVES` to `fn:file#accessRequestCreate.resolve`. **Resolver factory (v0.9.3):** `resolve: buildOrgRolesResolver({...})` / `getChildrenByFilteredParentQuery({...})` → `RESOLVES` to the factory function (its closure CALLS are already attributed to it); a local `const X = {...}` is expanded on shorthand export, so `resolve` inside `X` is visible. **Mixin scope wrapper (v0.9.4):** `const queries = queryMixin({..., commonResolve: (parent, args, ctx) => {}})` + `module.exports = { activityLog: queries.activityLog }` → `RESOLVES` to `fn:file#commonResolve`, because the mixin assigns `resolve: commonResolve` to the wrapper field. From `queryMixin(...)` / `mutationsMixin(...)` only explicit `extensions` are taken (generated `get`/`list`/`create` are not emitted: they overwrite each other while the schema is assembled). `*.spec.*` / `tests/` do not produce gql nodes.
 
-**Уверенность:** 0.90 для Nest `@Query`/`@Mutation`/`@Subscription` и Apollo identifier; 0.85 для DEFINES из `.graphql` / `.gql`
+**Confidence:** 0.90 for Nest `@Query`/`@Mutation`/`@Subscription`, an Apollo identifier and a graphql-js resolver; 0.85 for DEFINES from `.graphql` / `.gql` and a graphql-js object schema.
 
-**Не видит:** schema, собранная только в runtime; stitched schemas; Apollo arrow/anonymous; `@Get`/`@Post` (это nestjs-routes).
+**Does not see:** a schema assembled only at runtime; stitched schemas; Apollo arrow/anonymous; `@Get`/`@Post` (that is nestjs-routes); mixin-generated `get`/`list`/`create` (for example `fields.get.resolve = ...` after `queryMixin`); dynamic field names; a schema assembled from SDL strings in JS.
 
-Живёт в `ctxspan-extract-graphql` (`GraphqlExtractor`), после nestjs-routes. Нужен seed fn (typescript-core) и discover `.graphql`/`.gql`.
+Lives in `ctxspan-extract-graphql` (`GraphqlExtractor`), after nestjs-routes. Needs a seed fn (typescript-core) and discovery of `.graphql`/`.gql`.
 
 ---
 
-## Фреймворки — frontend
+## Frameworks — frontend
 
 ### react-components (v0.3, P0)
 
-**Узлы:** `component:file#Name`, `hook:file#useXxx` (custom)
+**Nodes:** `component:file#Name`, `hook:file#useXxx` (custom)
 
-**Рёбра:**
+**Edges:**
 - DEFINES (`file:*` → component / hook)
 - RENDERS (parent JSX → child component)
 - USES_HOOK (component → custom hook)
 
-**Источники:** tree-sitter TSX/JSX (компоненты); `.ts`/`.js` тоже для хуков.
+**Sources:** tree-sitter TSX/JSX (components); `.ts`/`.js` too, for hooks.
 
-**Уверенность:**
-- явный `<UserCard />` — 0.85
-- `{condition && <UserCard />}` / тернарный — 0.70
+**Confidence:**
+- an explicit `<UserCard />` — 0.85
+- `{condition && <UserCard />}` / ternary — 0.70
 - USES_HOOK custom `useXxx()` — 0.85
 - `component={UserCard}` (PascalCase identifier) — 0.85
-- `React.lazy(() => import('./UserCard'))` / `lazy(...)` из `'react'`, если binding используется как JSX-тег или `component={Card}` — 0.85
+- `React.lazy(() => import('./UserCard'))` / `lazy(...)` from `'react'`, if the binding is used as a JSX tag or `component={Card}` — 0.85
 
-**Не видит:** HOC без JSX-тега и без `component={Ident}`; render props без JSX-тега; `component={userCard}` / `component="UserCard"` / html-теги (`div`); `React.lazy(() => import('./missing'))` без компонента в модуле; built-in `useState` / `useEffect` / …; JSX-имя из `import … from 'pkg'` (unique-name на чужой `component:#Name` в монорепо не эмитим).
+**Does not see:** an HOC without a JSX tag and without `component={Ident}`; render props without a JSX tag; `component={userCard}` / `component="UserCard"` / html tags (`div`); `React.lazy(() => import('./missing'))` without a component in the module; built-in `useState` / `useEffect` / …; a JSX name from `import … from 'pkg'` (we do not emit unique-name to someone else's `component:#Name` in a monorepo).
 
-Живёт в `ctxspan-extract-react` (`ReactComponentsExtractor`), после graphql. Компонент — PascalCase + JSX (class — `extends Component`); хук — `use` + заглавная. Резолв RENDERS: same-file, иначе relative import, иначе unique name; npm-пакет — skip.
+Lives in `ctxspan-extract-react` (`ReactComponentsExtractor`), after graphql. A component is PascalCase + JSX (a class — `extends Component`); a hook is `use` + a capital letter. RENDERS resolution: same-file, otherwise a relative import, otherwise a unique name; an npm package — skip.
 
 ---
 
 ### http-client (v0.3, P0)
 
-**Узлы:** unique `export const NameDocument = gql`…`` в индексируемых файлах → `gql:Query.field` / Mutation / Subscription (как tagged helper). Иначе только рёбра на seed `route:*` / `gql:*`.
+**Nodes:** a unique `export const NameDocument = gql`…`` in indexed files → `gql:Query.field` / Mutation / Subscription (as a tagged helper). Otherwise only edges to a seed `route:*` / `gql:*`. Since P-09 an unresolved literal call creates `http_call:METHOD path` (P-09 workspace link) — only if the seed has no matching `route:`; a resolved call gets no twin node.
 
-**Рёбра:** CALLS (fn или `component` → route / gql operation)
+**Edges:** CALLS (fn or `component` → route / gql operation / `http_call`)
 
-**Источники:**
+**Sources:**
 - `fetch('/api/users')`, `fetch('/api/users', { method: 'POST' })`
 - `axios.get/post/put/delete/patch('/api/users')`
-- identifier `{ url, method }` (orval `apiClient({ url, method })`; method default GET)
-- static template `` `/api/x` `` (без `${}`)
-- 1–5 hop: identifier-вызов unique `getX` / `useGetX`, который уже CALLS `route`/`gql` → CALLS с caller (`component` / `hook` / `fn`), confidence 0.65
-- `gql`/`graphql` tagged template и `useQuery`/`useMutation`/`useSubscription`/`useLazyQuery`/`useSuspenseQuery`/`graphql` HOC (inline или same-file const) → `gql:Query.field` по первому полю в `{ … }`
-- unique-name `useQuery(UsersDocument)` и те же хуки: `export const UsersDocument = gql`…`` в другом индексируемом файле (codegen `.documents.ts` в репо), как `ApiPath.x` / `KafkaTopics.x`
-- unique `export { default as NAME } from './x.graphql'` / `import NAME from './x.graphql'` — операция из файла (первое поле `query`/`mutation`/`subscription`) → `useQuery(NAME)` / `graphql(NAME)`
+- an identifier `{ url, method }` (orval `apiClient({ url, method })`; method default GET)
+- a static template `` `/api/x` `` (without `${}`)
+- 1–5 hop: an identifier call to a unique `getX` / `useGetX` that already CALLS a `route`/`gql` → CALLS with the caller (`component` / `hook` / `fn`), confidence 0.65
+- a `gql`/`graphql` tagged template and `useQuery`/`useMutation`/`useSubscription`/`useLazyQuery`/`useSuspenseQuery`/`graphql` HOC (inline or a same-file const) → `gql:Query.field` by the first field in `{ … }`
+- unique-name `useQuery(UsersDocument)` and the same hooks: `export const UsersDocument = gql`…`` in another indexed file (a codegen `.documents.ts` in the repo), like `ApiPath.x` / `KafkaTopics.x`
+- a unique `export { default as NAME } from './x.graphql'` / `import NAME from './x.graphql'` — the operation from the file (the first field `query`/`mutation`/`subscription`) → `useQuery(NAME)` / `graphql(NAME)`
 
-**Уверенность:** 0.70 если path литерал совпал с существующим `route` или именем операции `gql`; 0.65 для hop `useGetX` → route.
+**Confidence:** 0.70 if the path literal matched an existing `route` or a `gql` operation name; 0.65 for the hop `useGetX` → route. Unresolved `http_call`: 0.70 with an explicit `method`, 0.65 with the default GET.
 
-**Не видит:** шаблонные URL с интерполяцией (`fetch(\`${base}${path}\`)`); `gql` с `${fragment}` / без операции; два разных шаблона на одно имя `*Document` (ambiguous); ident без unique export (`useQuery(MissingDocument)`). `generated/` нет в default ignore — если codegen пишет туда, добавьте glob в `ignore`; `**/node_modules/` уже ignored. OpenAPI **без** сгенерированных файлов — spike v0.5 #8, crate нет.
+**Does not see:** templated URLs with interpolation (`fetch(\`${base}${path}\`)`); `gql` with `${fragment}` / without an operation; two different templates for one `*Document` name (ambiguous); an ident without a unique export (`useQuery(MissingDocument)`). `generated/` is not in the default ignore — if codegen writes there, add a glob to `ignore`; `**/node_modules/` is already ignored. OpenAPI **without** generated files — spike v0.5 #8, no crate.
 
-Живёт в `ctxspan-extract-ts` (`HttpClientExtractor`), **после** react-components в пайплайне (нужны seed `route` / `gql` / `component` / `hook`). `fetch(литерал или static template)` — GET, если нет `{ method: 'POST' }`; `axios.get/post/…`; identifier `{ url, method }` (method default GET); path точное совпадение; caller — `component:file#Name`, иначе `hook:`, иначе `fn:`. Precision fullstack-slice (#21): RENDERS **100%** (1 TP, 0 FP на `div`), URL-matching **100%** (1 TP `fetch POST /api/users`, 0 FP на чужие route/gql).
+Lives in `ctxspan-extract-ts` (`HttpClientExtractor`), **after** react-components in the pipeline (the `route` / `gql` / `component` / `hook` seeds are needed). `fetch(literal or static template)` — GET if there is no `{ method: 'POST' }`; `axios.get/post/…`; an identifier `{ url, method }` (method default GET); exact path match; the caller is `component:file#Name`, otherwise `hook:`, otherwise `fn:`. Fullstack-slice precision (#21): RENDERS **100%** (1 TP, 0 FP on `div`), URL-matching **100%** (1 TP `fetch POST /api/users`, 0 FP on other route/gql).
 
 ---
 
-## Конфигурация
+## Configuration
 
 ### env-vars (v0.2, P1)
 
-**Узлы:** EnvVar
+**Nodes:** EnvVar
 
-**Рёбра:** READS (code → env), DOCUMENTS (`.env.example` → env)
+**Edges:** READS (code → env), DOCUMENTS (`.env.example` → env)
 
-**Источники:**
-- `process.env.X` / `process.env['X']` (TS/JS) — литерал **имени**; enclosing `fn`, class method `fn:file#Class.method`, иначе `mod:` / `file:` из seed
-- `std::env::var("X")` / `env::var("X")` (Rust) — литерал **имени**
-- только basename **`.env.example`** (ключи; правая часть `KEY=value` отбрасывается)
+**Sources:**
+- `process.env.X` / `process.env['X']` (TS/JS) — a literal **name**; the enclosing `fn`, a class method `fn:file#Class.method`, otherwise the `mod:` / `file:` from the seed
+- `std::env::var("X")` / `env::var("X")` (Rust) — a literal **name**
+- only the basename **`.env.example`** (keys; the right side of `KEY=value` is discarded)
+- **node-config (v0.9):** `config/custom-environment-variables.json` (`{"clickhouse": {"host": "CLICKHOUSE_HOST"}}`, including `{"__name": "…"}`) + `config.get('clickhouse.host')` → READS `env:CLICKHOUSE_HOST`; `config.get('clickhouse')` (a parent path) pulls in nested mappings if there are ≤ 10; `require('config')` and `import config from 'config'` are treated as the same object
 
-**Не индексирует:** `.env`, `.env.local`, `.env.production`, runtime `std::env::var`, `process.env[var]`. Constructor / class field — не fallback на модуль. В графе нет поля value — только `env:NAME`.
+**Does not index:** `.env`, `.env.local`, `.env.production`, runtime `std::env::var`, `process.env[var]`. A constructor / class field — no fallback to the module. The graph has no value field — only `env:NAME`. node-config: `config.has` / `config.util` / `config.get` with an ident or a template `${}`; a mapping outside `custom-environment-variables.json` (`default.json` + `NODE_CONFIG`); fan-out > 10 env vars on one parent path.
 
-**Уверенность:** 0.9+ для прямого var name в коде.
+**Confidence:** 0.9+ for a direct var name in code.
 
 ---
 
-## v0.4 — sequelize и kafkajs ([V0.4.md](V0.4.md))
+## v0.4 — sequelize and kafkajs ([V0.4.md](V0.4.md))
 
 ### sequelize
 
-**Что:** `@Table({ tableName: 'users' })` / `@Table('users')` / `sequelize.define(..., { tableName })` / `Model.init(..., { tableName })` → `table:public.users`. `User.findAll` / `create` и `this.userModel.findAll` (`FooModel` → класс `Foo` или `FooEntity`). `@InjectModel(Class)` на constructor param / class field → `this.prop.findAll` без суффикса `Model`. READS/WRITES с seed fn (`Class.method`).
+**What:** `@Table({ tableName: 'users' })` / `@Table('users')` / `sequelize.define(..., { tableName })` / `Model.init(..., { tableName })` → `table:public.users`. `User.findAll` / `create` and `this.userModel.findAll` (`FooModel` → the class `Foo` or `FooEntity`). `@InjectModel(Class)` on a constructor param / class field → `this.prop.findAll` without the `Model` suffix. READS/WRITES with a seed fn (`Class.method`).
 
-**Не видит:** имя класса без `tableName` (не pluralize); ident / template с `${}`; колонки ORM; `InjectModel(models.User)` (не identifier).
+**Does not see:** a class name without `tableName` (no pluralize); an ident / a template with `${}`; ORM columns; `InjectModel(models.User)` (not an identifier).
 
-**Уверенность:** READS 0.80, WRITES 0.85.
+**Confidence:** READS 0.80, WRITES 0.85.
 
 ### kafkajs
 
-**Что:** `send({ topic: 'user.created' })` → PUBLISHES; `subscribe({ topic })` / `subscribe({ topics: ['a','b'] })` → CONSUMES; Nest `kafkaClient.emit('user.created', …)` → PUBLISHES; `@EventPattern('user.created')` → CONSUMES. Static template без `${}` — да. Unique `enum` / const object `KafkaTopics.x` в индексе — как nestjs `ApiPath.x`.
+**What:** `send({ topic: 'user.created' })` → PUBLISHES; `subscribe({ topic })` / `subscribe({ topics: ['a','b'] })` → CONSUMES; Nest `kafkaClient.emit('user.created', …)` → PUBLISHES; `@EventPattern('user.created')` → CONSUMES. A static template without `${}` — yes. A unique `enum` / const object `KafkaTopics.x` in the index — like nestjs `ApiPath.x`.
 
-**Не видит:** bare ident topic; неоднозначный `Type.member`; env prefix / `${}`; `emitter.emit` без `kafka` в имени объекта.
+**Does not see:** a bare ident topic; an ambiguous `Type.member`; an env prefix / `${}`; `emitter.emit` without `kafka` in the object name.
 
-**Уверенность:** 0.80.
+**Confidence:** 0.80.
 
-## v0.4.1 — хвосты Lola ([V0.4.1.md](V0.4.1.md))
+## v0.4.1 — Lola leftovers ([V0.4.1.md](V0.4.1.md))
 
-Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
+Unique `KafkaTopics.x`; `@InjectModel(Class)` without the `Model` suffix.
 
 ## v0.5 — Prisma / Next / … ([V0.5.md](V0.5.md))
 
 ### prisma
 
-**Что:** `schema.prisma` `model` → `table:` / `column:` + CONTAINS. `prisma.user.findMany` / `create` (и `this.prisma.user`) → READS/WRITES с seed fn. Unique camelCase делегат из имени модели.
+**What:** `schema.prisma` `model` → `table:` / `column:` + CONTAINS. `prisma.user.findMany` / `create` (and `this.prisma.user`) → READS/WRITES with a seed fn. A unique camelCase delegate from the model name. Field-level: `select` / `include` / `where` / `orderBy` / `data` / `create` / `update` / `upsert` → READS/WRITES on `column:` taking `@map` and a nested relation-`select` into account; `AND`/`OR`/`NOT`, `some/every/none/is/isNot` recursively.
 
-**Не видит:** `$queryRaw` / `$executeRaw` (pg-queries, если SQL-литерал); relation-поля; ident `@@map`; pluralize без `@@map`; generated client в `node_modules`.
+**Does not see:** `$queryRaw` / `$executeRaw` (pg-queries, if there is an SQL literal); relation fields; an ident `@@map`; pluralize without `@@map`; the generated client in `node_modules`. Field-level: `select`/`data`/`where` given by a variable or a call; spread (`...dto`), computed (`{ [key]: 1 }`), `undefined`; `findMany()` without `select` (no columns — a row is read, not a field); aggregate `_count`/`_sum`/`_avg`/`_min`/`_max`; `$transaction`.
 
-**Уверенность:** CONTAINS 0.95, READS 0.80, WRITES 0.85.
+**Confidence:** CONTAINS 0.95, READS 0.80, WRITES 0.85; field READS 0.85 (projection) / 0.75 (filter, nested relation-select); field WRITES 0.85.
+
+**Column coverage:** `coverage` has no hole counter for `column:` (core `coverage_holes` looks at route/table/ch_table/collection/gql). An untouched column is visible as `blast-radius column:…` → `status: unlinked` + `partial: true`; see [GAPS.md](GAPS.md) §3.
 
 ### typeorm
 
-**Что:** `@Entity('users')` / `{ name }` / `{ tableName }` → `table:` / `@Column` → `column:` + CONTAINS. `getRepository(User).find()`, `User.find()`, `@InjectRepository(User)` + `this.users.find()` / `save` → READS/WRITES с seed fn. Без имени — имя класса, не pluralize.
+**What:** `@Entity('users')` / `{ name }` / `{ tableName }` → `table:` / `@Column` → `column:` + CONTAINS. `getRepository(User).find()`, `User.find()`, `@InjectRepository(User)` + `this.users.find()` / `save` → READS/WRITES with a seed fn. Without a name — the class name, no pluralize. Field-level: `select` / `where` / `order` / `findOneBy` / `save` / `insert` / `update` / `upsert` / `increment` → READS/WRITES on `column:` by the `@Column` name (`{ name }` is taken into account).
 
-**Не видит:** ident `name`; relation-поля без column-декоратора; `query()` raw SQL (pg-queries, если литерал); `createQueryBuilder`.
+**Does not see:** an ident `name`; relation fields without a column decorator; `query()` raw SQL (pg-queries, if a literal); `createQueryBuilder`. Field-level: `select`/`where` in a variable or a call, spread/computed keys, a nested relation-`select`, `insert`/`upsert` without a literal object, a dotted path `increment`/`decrement` (`'profile.views'`).
 
-**Уверенность:** CONTAINS 0.95, READS 0.80, WRITES 0.85.
+**Confidence:** CONTAINS 0.95, READS 0.80, WRITES 0.85; field READS 0.85 (projection) / 0.75 (filter); field WRITES 0.85.
 
 ### nextjs
 
-**Что:** App Router `app/**/route.ts` export `GET`/`POST`/… и `page.tsx` default → `route:METHOD path` + HANDLES. Pages `pages/api/*.ts` default → `GET path`. `[id]` → `:id`; route groups `(shop)` не в URL.
+**What:** App Router `app/**/route.ts` export `GET`/`POST`/… and `page.tsx` default → `route:METHOD path` + HANDLES. Pages `pages/api/*.ts` default → `GET path`. `[id]` → `:id`; route groups `(shop)` are not in the URL.
 
-**Не видит:** `layout.tsx` / `_lib` / intercepting `(.)`; Pages API method кроме GET; `middleware.ts`; React RENDERS (уже `react-components`).
+**Does not see:** `layout.tsx` / `_lib` / intercepting `(.)`; a Pages API method other than GET; `middleware.ts`; React RENDERS (already `react-components`).
 
-**Уверенность:** HANDLES 0.90.
+**Confidence:** HANDLES 0.90.
 
 ### rabbitmq
 
-**Что:** amqplib `assertExchange` / `assertQueue` / `bindQueue` → `exchange:` / `queue:` / `binding:`; BINDS exchange→queue. `publish` PUBLISHES→exchange; `sendToQueue` PUBLISHES→queue; `consume` CONSUMES→queue. Unique `Type.member`.
+**What:** amqplib `assertExchange` / `assertQueue` / `bindQueue` → `exchange:` / `queue:` / `binding:`; BINDS exchange→queue. `publish` PUBLISHES→exchange; `sendToQueue` PUBLISHES→queue; `consume` CONSUMES→queue. Unique `Type.member`.
 
-**Не видит:** ident / `${}`; Nest `ClientProxy.emit` без amqplib; definitions JSON / docker-compose.
+**Does not see:** an ident / `${}`; Nest `ClientProxy.emit` without amqplib; definitions JSON / docker-compose.
 
-**Уверенность:** PUBLISHES/CONSUMES 0.80; BINDS 0.90.
+**Confidence:** PUBLISHES/CONSUMES 0.80; BINDS 0.90.
 
 ### clickhouse
 
-**Что:** `.sql` `CREATE TABLE … ENGINE = *MergeTree*` → `ch_table:` / `ch_column:` + CONTAINS; `CREATE MATERIALIZED VIEW` → `ch_mv:` + READS source. `@clickhouse/client` `insert({ table })` WRITES; `this.member.query`/`command`/`exec`({ query }) READS/WRITES; `command` `{ query: CREATE TABLE … MergeTree }` литерал → `ch_table`/`ch_column` как `.sql`. `.rs` с `clickhouse::` / `use clickhouse` / `MergeTree`: `client.query("SELECT … FROM db.t")` READS/WRITES; DDL MergeTree в строке. БД без qualifier — `default`. Unique `Type.member`.
+**What:** `.sql` `CREATE TABLE … ENGINE = *MergeTree*` → `ch_table:` / `ch_column:` + CONTAINS; `CREATE MATERIALIZED VIEW` → `ch_mv:` + READS of the source. `@clickhouse/client` `insert({ table })` WRITES; `this.member.query`/`command`/`exec`({ query }) READS/WRITES; `command` `{ query: CREATE TABLE … MergeTree }` literal → `ch_table`/`ch_column` like `.sql`. `.rs` with `clickhouse::` / `use clickhouse` / `MergeTree`: `client.query("SELECT … FROM db.t")` READS/WRITES; DDL MergeTree in a string. A DB without a qualifier — `default`. Unique `Type.member`.
 
-**Не видит:** PostgreSQL `CREATE TABLE` без ENGINE; `pool.query('SELECT')` в файле без clickhouse crate (pg-queries); ident / `${}`. sql-migrations не эмитит MergeTree как `table:`. Go ClickHouse — вне скоупа.
+**Does not see:** PostgreSQL `CREATE TABLE` without ENGINE; `pool.query('SELECT')` in a file without the clickhouse crate (pg-queries); an ident / `${}`. sql-migrations does not emit MergeTree as `table:`. Go ClickHouse — out of scope.
 
-**Уверенность:** CONTAINS 0.95, READS 0.80, WRITES 0.85.
+**Confidence:** CONTAINS 0.95, READS 0.80, WRITES 0.85.
 
 ### redux (v0.8)
 
-**Что:** `createSlice({ name: 'counter' })` / литеральные ключи `combineReducers` / `configureStore({ reducer })` → `slice:counter`. `useSelector((state) => state.counter…)` → READS `slice:counter` с enclosing `fn`/`component`.
+**What:** `createSlice({ name: 'counter' })` / literal `combineReducers` keys / `configureStore({ reducer })` → `slice:counter`. `useSelector((state) => state.counter…)` → READS `slice:counter` with the enclosing `fn`/`component`.
 
-**Не видит:** ident / computed `state[name]`; `connect()` mapState без `useSelector`.
+**Does not see:** an ident / computed `state[name]`; a `connect()` mapState without `useSelector`.
 
-**Уверенность:** READS 0.80.
+**Confidence:** READS 0.80.
 
 ### fastify
 
-**Что:** `fastify.get/post/put/delete/patch` литерал path + последний identifier → `route:` + HANDLES. `route({ method, url, handler })`. `register(plugin, { prefix: '/api' })` join. Same-file named plugin.
+**What:** `fastify.get/post/put/delete/patch` with a path literal + a final identifier → `route:` + HANDLES. `route({ method, url, handler })`. `register(plugin, { prefix: '/api' })` join. A same-file named plugin.
 
-**Не видит:** ident path; anonymous handler; `fastify.all`; prefix из другого файла / env.
+**Express files are skipped:** if a file imports Express (`from 'express'`, `require('express')`, `from 'express/...'`), the Fastify extractor does not parse it. Otherwise the common `router.post(...)` syntax produced a second, unprefixed `route:POST /` and an extra `HANDLES` (dmp-backend webhooks, v0.9.2).
 
-**Уверенность:** HANDLES 0.90.
+**Does not see:** an ident path; an anonymous handler; `fastify.all`; a prefix from another file / env.
 
-Код остальных extractors — только по пункту чеклиста.
+**Confidence:** HANDLES 0.90.
 
-| Extractor | Зачем v0.5 |
+The code of the other extractors — only per checklist item.
+
+### `ctxspan explain` without edges
+
+`ctxspan explain` without edges lists the extractors by node kind (the kind map is in `crates/ctxspan-core/src/explain.rs`); this is a map of kinds, not proof that this particular extractor parsed the file. `doc: null` means the extractor has no documented blind spots.
+
+| Extractor | Why v0.5 |
 |-----------|----------|
-| **tsc / language service** | не нужен после #8–#10; опционально, если unique-name мало на живом репо |
+| **tsc / language service** | not needed after #8–#10; optional if unique-name is insufficient on a live repo |
 | **fastify-routes** | ✅ v0.5 #7 |
 | **prisma-schema** | ✅ v0.5 #2 |
 | **typeorm-entities** | ✅ v0.5 #3 |
 | **nextjs-routes** | ✅ v0.5 #4 |
 | **rabbitmq** | ✅ v0.5 #5 |
 | **clickhouse-schema** | ✅ v0.5 #6 |
-| **openapi** | ✅ spike v0.5 #8 без crate (ADR-027) |
-| **docker-compose** | Инфра, не core |
+| **openapi** | ✅ spike v0.5 #8 without a crate (ADR-027) |
+| **docker-compose** | Infra, not core |
 
 ---
 
-## Приоритет реализации
+## v0.10.1 — product review fixes (dmp-frontend / dmp-backend)
 
-| Порядок | Extractor | Версия |
+Behavior changes the agent sees (details and numbers — [PRODUCT_REVIEW_2026-12-05.md](PRODUCT_REVIEW_2026-12-05.md) §7):
+
+- **typescript-core** — a synthetic `fn:<file>#default` for `module.exports = () => {}` / `export default () => {}`; CALLS from an inline `app.use(async (req,res,next) => { fn(...) })`; `ApolloReactHooks.useMutation(Document)` / namespaced hooks are linked to `gql:`; a `gql:` node gets the operation name (`mutation MakeOrder` → `name: "MakeOrder"`), the id stays `Type.rootField`; if several documents share a root field, each operation gets `gql_op:<Name>` + `ALIASES → gql:`; `gql_type` — only top-level `type X {` (client document fields no longer create types).
+- **express-routes** — `const app = express()`, `new express.Router()`, `app.use(fn)` / `use(fn())` / inline arrow, a bare `X.use(router)` as mount, `router.use('/path', require('./x'))`, `module.exports = router`; the middleware registration order is **not** modeled (route → middleware CALLS is an upper bound, marked in `impact.summary.blind_spots`).
+- **graphql** — `new serviceType(context)` + `service[methodName]` from mixins (`queryMixin`/`mutationsMixin`) resolve to a concrete service method; `serviceType`/`methodName` in factories (`getChildrenByFilteredParentQuery`); `gql_type` without false fields.
+- **mongodb-queries** — `this._model`/`this._makeQuery` in `CrudService` subclasses, inherited CRUD (`get/getOne/getMany/getById/list/count/distinct/aggregate/create/…`) gives READS/WRITES on the subclass collection; Mongoose fields → `mongo_field:<collection>.<field>` + CONTAINS; field-level READS/WRITES from `find/findOne/count/delete*/update*/insert*/replace*` (including `$set`).
+- **react-components** — router config (`{path, component}`, a `RouteNames` map), lazy wrappers `import()`, barrel `export { default } from`; `route:UI <path>` (`kind: ui_route`) + RENDERS.
+- **nextjs** — the extractor runs only if `package.json` has `next` or a `next.config.*` exists.
+- **coverage / blast_radius / route_to_data** — test paths are excluded by default (`test_holes_excluded`, `test_nodes_hidden`); client gql documents — `client_operations`, not holes; a `HANDLES`/`RESOLVES` hop (and `ALIASES` for `gql_op`) does not consume `--depth`; `unlinked_kind: external` — the chain ended at a client of another service / ClickHouse / blockchain / outbox, rather than losing an edge.
+
+---
+
+## Implementation priority
+
+| Order | Extractor | Version |
 |---------|-----------|--------|
 | 1 | rust-core | v0.1 |
 | 2 | typescript-core | v0.2 |
@@ -378,11 +406,36 @@ Unique `KafkaTopics.x`; `@InjectModel(Class)` без суффикса `Model`.
 
 ---
 
-## Открытые вопросы по extractors
+## Registry and adding an extractor (P-16)
 
-| ID | Вопрос | Комментарий |
+The single registration point is `crates/ctxspan/src/registry.rs`:
+
+- `ENTRIES: &'static [ExtractorEntry]`; **the array order = the run order**;
+- an entry: `name` (== `Extractor::name()`), `description`, `since`, `phase`, `needs`, `options`, `factory`;
+- `factory` — `fn() -> &'static dyn Extractor` via `shim!` over a unit struct;
+- `cli.rs` does not import extractor crates (the test `cli_module_has_no_extractor_imports`).
+
+Checklist for a new built-in extractor:
+
+1. `crates/ctxspan-extract-<name>/` + a member in the root `Cargo.toml`.
+2. `impl Extractor`; a unit struct (`#[derive(Debug, Default, Clone, Copy)]`).
+3. A dependency in `crates/ctxspan/Cargo.toml` — only for the sake of `registry.rs`.
+4. One entry in `ENTRIES` + `shim!`.
+5. The position in the array is the run position (before/after dependents; otherwise at the end of the phase).
+6. Unit tests in the crate + E2E in `crates/ctxspan/tests/`; a golden JSON — if nodes/edges were added.
+7. `docs/EXTRACTORS.md` (what/sources/edges/does not see/confidence); options — in `OptionSpec.doc`.
+8. `cargo test --workspace` + `ctxspan index .`.
+
+`extractors.enable/disable/options` in yaml, CLI `--extractors`/`--no-extractor`,
+`ctxspan extractors list [--json] [--all]` and `doctor` — see [CONFIG.md](CONFIG.md).
+
+---
+
+## Open questions about extractors
+
+| ID | Question | Comment |
 |----|--------|-------------|
-| E-1 | Один extractor на crate или группировка? | Lean: отдельный crate на extractor |
-| E-2 | Версионирование rules (`rule_version`) | Да — для CI и regression |
-| E-3 | NestJS GraphQL code-first vs schema-first | Оба паттерна в v0.3, приоритет — декораторы |
-| E-4 | mongoose vs native driver в mongodb-queries | Оба; общий узел `collection:name`; mongoose v0.6 (не pluralize) |
+| E-1 | One extractor per crate or grouping? | Lean: a separate crate per extractor |
+| E-2 | Versioning rules (`rule_version`) | Yes — for CI and regression |
+| E-3 | NestJS GraphQL code-first vs schema-first | Both patterns in v0.3, decorators take priority |
+| E-4 | mongoose vs native driver in mongodb-queries | Both; a shared `collection:name` node; mongoose v0.6 (no pluralize) |

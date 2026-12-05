@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 ctxspan-core = { path = "../ctxspan-core" }
+serde_json.workspace = true
 tree-sitter.workspace = true
 tree-sitter-language.workspace = true
 tree-sitter-typescript.workspace = true

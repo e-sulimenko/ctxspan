@@ -1,0 +1,11 @@
+type User {
+  user_id: ID
+}
+
+type Query {
+  users: [User!]!
+}
+
+type Mutation {
+  createUser: User
+}

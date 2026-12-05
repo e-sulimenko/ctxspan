@@ -1,0 +1,83 @@
+name: packaging-selftest
+
+on:
+  pull_request:
+    paths:
+      - "scripts/install.sh"
+      - "scripts/install.ps1"
+      - "scripts/tests/**"
+      - "scripts/release/**"
+      - "Formula/**"
+      - "bucket/**"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".github/workflows/packaging-selftest.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: build the test binary
+        run: cargo build -p ctxspan
+      - name: POSIX syntax
+        shell: bash
+        run: |
+          sh -n scripts/install.sh
+          bash -n scripts/install.sh
+          sh -n scripts/tests/install_test.sh
+      - name: shellcheck (when installed)
+        shell: bash
+        run: |
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck -s sh scripts/install.sh scripts/tests/install_test.sh
+          else
+            echo "shellcheck is not installed; skipping"
+          fi
+      - name: installer matrix
+        shell: bash
+        env:
+          CTXSPAN_TEST_BINARY: target/debug/ctxspan
+        run: sh scripts/tests/install_test.sh
+
+  manifests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: renderer self-test
+        run: python3 scripts/release/render_packaging.py --self-test
+      - name: manifests parse
+        run: |
+          python3 -m json.tool bucket/ctxspan.json >/dev/null
+          python3 -m py_compile scripts/tests/fake_release_server.py scripts/release/render_packaging.py
+          if command -v ruby >/dev/null 2>&1; then ruby -c Formula/ctxspan.rb; fi
+
+  dockerfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: BuildKit lint (no image build here)
+        run: docker build --check .
+      - name: hadolint (when installed)
+        run: |
+          if command -v hadolint >/dev/null 2>&1; then hadolint Dockerfile; else echo "hadolint is not installed; skipping"; fi
+
+  formula:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: brew style and audit (offline; no release to compare yet)
+        run: |
+          brew style Formula/ctxspan.rb || true
+          brew audit --strict Formula/ctxspan.rb || true

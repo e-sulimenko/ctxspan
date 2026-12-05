@@ -4,8 +4,9 @@ mod rust_patterns;
 mod ts_parse;
 mod ts_patterns;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use ctxspan_core::{Edge, ExtractContext, ExtractResult, Extractor, Node};
@@ -14,7 +15,9 @@ use crate::dotenv::parse_env_example;
 use crate::ids::{env_id, file_id};
 use crate::rust_patterns::collect_rust_env_reads;
 use crate::ts_parse::{is_env_example_file, is_rust_file, is_ts_file, parse_source};
-use crate::ts_patterns::collect_ts_env_reads;
+use crate::ts_patterns::{collect_ts_config_reads, collect_ts_env_reads, ConfigEnv};
+
+const NODE_CONFIG_ENV_FILE: &str = "config/custom-environment-variables.json";
 
 pub const CONFIDENCE: f32 = 0.95;
 
@@ -24,6 +27,18 @@ pub struct EnvVarsExtractor;
 impl Extractor for EnvVarsExtractor {
   fn name(&self) -> &str {
     "env-vars"
+  }
+
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| is_ts_file(path) || is_rust_file(path) || is_env_example_file(path))
+      .cloned()
+      .collect()
+  }
+
+  fn per_file_independent(&self) -> bool {
+    true
   }
 
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
@@ -48,6 +63,7 @@ impl Extractor for EnvVarsExtractor {
 
     let mut nodes = Vec::new();
     let mut edges = Vec::new();
+    let (config_envs, config_file) = load_node_config_envs(&repo_root);
 
     for relative in &ctx.files {
       let absolute = repo_root.join(relative);
@@ -73,6 +89,17 @@ impl Extractor for EnvVarsExtractor {
           &mut nodes,
           &mut edges,
         );
+        collect_ts_config_reads(
+          tree.root_node(),
+          &source,
+          &file_path,
+          &known_fn_ids,
+          &known_mod_file_ids,
+          &config_envs,
+          config_file.as_deref(),
+          &mut nodes,
+          &mut edges,
+        );
         continue;
       }
 
@@ -85,6 +112,72 @@ impl Extractor for EnvVarsExtractor {
 
     Ok(ExtractResult { nodes, edges })
   }
+}
+
+/// `config/custom-environment-variables.json` maps config paths to env names.
+/// `config.get('clickhouse.host')` then reads `CLICKHOUSE_HOST`.
+fn load_node_config_envs(repo_root: &Path) -> (HashMap<String, ConfigEnv>, Option<String>) {
+  let absolute = repo_root.join(NODE_CONFIG_ENV_FILE);
+  let Ok(source) = fs::read_to_string(&absolute) else {
+    return (HashMap::new(), None);
+  };
+  let Ok(value) = serde_json::from_str::<serde_json::Value>(&source) else {
+    return (HashMap::new(), None);
+  };
+  let mut out = HashMap::new();
+  flatten_config_envs(&value, "", &source, &mut out);
+  (out, Some(NODE_CONFIG_ENV_FILE.to_owned()))
+}
+
+fn flatten_config_envs(
+  value: &serde_json::Value,
+  prefix: &str,
+  source: &str,
+  out: &mut HashMap<String, ConfigEnv>,
+) {
+  if let Some(text) = value.as_str() {
+    if !prefix.is_empty() {
+      out.insert(
+        prefix.to_owned(),
+        ConfigEnv {
+          env: text.to_owned(),
+          line: env_name_line(source, text),
+        },
+      );
+    }
+    return;
+  }
+  let Some(object) = value.as_object() else {
+    return;
+  };
+  if let Some(name) = object.get("__name").and_then(|v| v.as_str()) {
+    if !prefix.is_empty() {
+      out.insert(
+        prefix.to_owned(),
+        ConfigEnv {
+          env: name.to_owned(),
+          line: env_name_line(source, name),
+        },
+      );
+    }
+    return;
+  }
+  for (key, child) in object {
+    let next = if prefix.is_empty() {
+      key.clone()
+    } else {
+      format!("{prefix}.{key}")
+    };
+    flatten_config_envs(child, &next, source, out);
+  }
+}
+
+fn env_name_line(source: &str, name: &str) -> u32 {
+  source
+    .lines()
+    .position(|line| line.contains(name))
+    .map(|index| index as u32 + 1)
+    .unwrap_or(1)
 }
 
 fn extract_env_example(
@@ -186,6 +279,54 @@ mod tests {
     assert!(result.edges.iter().any(|e| {
       e.kind == "READS" && e.src == "fn:src/config/auth.ts#verifyToken" && e.dst == "env:JWT_SECRET"
     }));
+  }
+
+  #[test]
+  fn node_config_custom_environment_variables() {
+    let seed = vec![
+      Node {
+        id: "fn:src/config.ts#connect".to_owned(),
+        kind: "fn".to_owned(),
+        name: Some("connect".to_owned()),
+        path: Some("src/config.ts".to_owned()),
+        line: None,
+      },
+      Node {
+        id: "fn:src/config.ts#port".to_owned(),
+        kind: "fn".to_owned(),
+        name: Some("port".to_owned()),
+        path: Some("src/config.ts".to_owned()),
+        line: None,
+      },
+    ];
+    let result = extract_with_seed(
+      &[
+        (
+          "config/custom-environment-variables.json",
+          "{\n  \"clickhouse\": {\n    \"host\": \"CLICKHOUSE_HOST\",\n    \"port\": {\"__name\": \"CLICKHOUSE_PORT\", \"__format\": \"number\"}\n  }\n}\n",
+        ),
+        (
+          "src/config.ts",
+          "const config = require('config');\nexport function connect() { return config.get('clickhouse.host'); }\nexport function port() { return config.get('clickhouse.port'); }\n",
+        ),
+      ],
+      &seed,
+    );
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "READS" && e.src == "fn:src/config.ts#connect" && e.dst == "env:CLICKHOUSE_HOST"
+    }));
+    assert!(result.edges.iter().any(|e| {
+      e.kind == "READS" && e.src == "fn:src/config.ts#port" && e.dst == "env:CLICKHOUSE_PORT"
+    }));
+    let env = result
+      .nodes
+      .iter()
+      .find(|n| n.id == "env:CLICKHOUSE_HOST")
+      .expect("env node");
+    assert_eq!(
+      env.path.as_deref(),
+      Some("config/custom-environment-variables.json")
+    );
   }
 
   #[test]

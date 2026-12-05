@@ -1,277 +1,277 @@
 # User stories — ctxspan
 
-> Команды в тексте — `ctxspan`. Граф лежит в `.ctxspan/`. Репозиторий по-прежнему называется graph-ai.
-> US-6 (embeddings, `get_context`) отложен: в коде его нет. US-7.3 — страница есть, команда `ctxspan visualize`.
+> Commands in the text are `ctxspan`. The graph lives in `.ctxspan/`. The repository is still named graph-ai.
+> US-6 (embeddings, `get_context`) is deferred: it is not in the code. US-7.3 — the page exists, the command is `ctxspan visualize`.
 
-Формат: **Как** \<роль\>, **я хочу** \<действие\>, **чтобы** \<результат\>.
+Format: **As** \<role\>, **I want** \<action\>, **so that** \<outcome\>.
 
-Приоритет: **P0** (v0.1) · **P1** (v0.2) · **P2** (v0.3+) · **P3** (будущее)
-
----
-
-## Роли (personas)
-
-| Роль | Кто это | Зачем нужен ctxspan |
-|------|---------|----------------------|
-| **Агент** | LLM через MCP (Cursor, Claude Code и т.д.) | Основной «пользователь»: задаёт вопросы по графу вместо grep |
-| **Разработчик** | Человек | Запускает CLI, смотрит граф, подключает MCP к Cursor |
-| **Maintainer** | Тот, кто развивает ctxspan | Пишет extractors, тесты, CI |
-| **Platform-инженер** | DevOps / infra | Интересует blast radius: что сломается от изменения БД, env, топика |
+Priority: **P0** (v0.1) · **P1** (v0.2) · **P2** (v0.3+) · **P3** (future)
 
 ---
 
-## Epic 1: Индексация и хранение
+## Roles (personas)
 
-### US-1.1 Проиндексировать репозиторий (P0)
-
-**Как** разработчик, **я хочу** выполнить `ctxspan index /path/to/repo`, **чтобы** построить граф из кодовой базы.
-
-**Критерии готовности:**
-- Учитывает `.gitignore` и свои паттерны исключений
-- Сохраняет граф в `.ctxspan/` (или путь из конфига)
-- Печатает итог: файлов, узлов, рёбер, время
-- При фatal error — ненулевой exit code
+| Role | Who it is | Why ctxspan is needed |
+|------|-----------|-----------------------|
+| **Agent** | An LLM via MCP (Cursor, Claude Code, etc.) | The main "user": asks questions about the graph instead of grepping |
+| **Developer** | A human | Runs the CLI, looks at the graph, connects MCP to Cursor |
+| **Maintainer** | The one who develops ctxspan | Writes extractors, tests, CI |
+| **Platform engineer** | DevOps / infra | Cares about blast radius: what breaks when the DB, an env var, or a topic changes |
 
 ---
 
-### US-1.2 Инкрементальная переиндексация (P1)
+## Epic 1: Indexing and storage
 
-**Как** разработчик, **я хочу**, чтобы при повторном `index` не трогались неизменённые файлы (по hash содержимого), **чтобы** итерация была быстрой.
+### US-1.1 Index a repository (P0)
 
-**Критерии:**
-- Второй прогон на неизменённом репо — < 5% времени от первого
-- `ctxspan index --force` — полная пересборка
+**As** a developer, **I want** to run `ctxspan index /path/to/repo`, **so that** a graph is built from the codebase.
 
-На крошечных fixture (rust-mini / data-slice) **5% wall-clock недостижимо**: skip уже 1–4 ms (discover+hash+sqlite), запуск процесса ~3–4 ms. Skip без extractors. Замер: [STATUS.md](STATUS.md) v0.3.1 #16. `--force` ✅.
-
----
-
-### US-1.3 Monorepo с несколькими корнями (P2)
-
-**Как** разработчик в monorepo, **я хочу** указать несколько корней с границами пакетов, **чтобы** видеть зависимости между пакетами, но фильтровать запросы.
+**Acceptance criteria:**
+- Respects `.gitignore` and its own exclusion patterns
+- Stores the graph in `.ctxspan/` (or the path from the config)
+- Prints a summary: files, nodes, edges, time
+- On a fatal error — a non-zero exit code
 
 ---
 
-## Epic 2: Запросы к графу кода (CLI)
+### US-1.2 Incremental re-indexing (P1)
 
-### US-2.1 Найти символ (P0)
+**As** a developer, **I want** repeated `index` runs to leave unchanged files alone (by content hash), **so that** iteration is fast.
 
-**Как** разработчик, **я хочу** `ctxspan find create_user`, **чтобы** быстро найти определение по всему репо.
+**Criteria:**
+- A second run on an unchanged repo — < 5% of the first run's time
+- `ctxspan index --force` — a full rebuild
+
+On tiny fixtures (rust-mini / data-slice) **5% wall-clock is unreachable**: the skip alone is already 1–4 ms (discover+hash+sqlite), process startup ~3–4 ms. Skip without extractors. Measurement: [STATUS.md](STATUS.md) v0.3.1 #16. `--force` ✅.
+
+---
+
+### US-1.3 Monorepo with several roots (P2)
+
+**As** a developer in a monorepo, **I want** to specify several roots with package boundaries, **so that** I see dependencies between packages but can filter queries.
+
+---
+
+## Epic 2: Querying the code graph (CLI)
+
+### US-2.1 Find a symbol (P0)
+
+**As** a developer, **I want** `ctxspan find create_user`, **so that** I quickly find a definition across the whole repo.
 
 ---
 
 ### US-2.2 Callers / callees (P0)
 
-**Как** разработчик, **я хочу** `ctxspan callers process_order` и `ctxspan callees process_order`, **чтобы** понять цепочку вызовов без grep.
+**As** a developer, **I want** `ctxspan callers process_order` and `ctxspan callees process_order`, **so that** I understand the call chain without grep.
 
-*Callers* — кто вызывает функцию. *Callees* — кого она вызывает.
+*Callers* — who calls the function. *Callees* — whom it calls.
 
 ---
 
 ### US-2.3 References (P0)
 
-**Как** разработчик, **я хочу** все места, где используется символ, **чтобы** оценить объём рефакторинга.
+**As** a developer, **I want** every place where a symbol is used, **so that** I can estimate the scope of a refactor.
 
 ---
 
-### US-2.4 Статистика графа (P0)
+### US-2.4 Graph statistics (P0)
 
-**Как** разработчик, **я хочу** `ctxspan stats`, **чтобы** убедиться, что индексация прошла нормально (число узлов по типам).
-
----
-
-## Epic 3: MCP-сервер (интеграция с агентом)
-
-### US-3.1 Запустить MCP (P0)
-
-**Как** разработчик, **я хочу** `ctxspan serve`, **чтобы** Cursor мог ходить в граф через MCP.
-
-**Критерии:**
-- Транспорт stdio
-- Tools описаны в MCP schema
-- Ответ JSON, не больше 50 узлов по умолчанию
+**As** a developer, **I want** `ctxspan stats`, **so that** I can make sure indexing went fine (number of nodes by type).
 
 ---
 
-### US-3.2 Агент спрашивает callers (P0)
+## Epic 3: MCP server (agent integration)
 
-**Как** агент, **я хочу** вызвать `callers(symbol)` через MCP, **чтобы** ответить «кто вызывает X?» без чтения тысяч строк.
+### US-3.1 Start MCP (P0)
 
----
+**As** a developer, **I want** `ctxspan serve`, **so that** Cursor can reach the graph via MCP.
 
-### US-3.3 Агент расширяет контекст (P0)
-
-**Как** агент, **я хочу** `neighbors(node, depth=2)`, **чтобы** получить связанный подграф перед открытием файлов.
-
----
-
-### US-3.4 Агент видит уверенность и источник (P1)
-
-**Как** агент, **я хочу** видеть `confidence` и `provenance` на рёбрах, **чтобы** предупредить пользователя, если связь ненадёжная.
+**Criteria:**
+- stdio transport
+- Tools are described in the MCP schema
+- JSON response, no more than 50 nodes by default
 
 ---
 
-## Epic 4: Поддержка языков
+### US-3.2 The agent asks for callers (P0)
 
-### US-4.1 Rust: символы и импорты (P0)
-
-**Как** разработчик на Rust, **я хочу** индексацию функций, struct, trait, impl, mod, use, **чтобы** навигация по Rust работала из коробки.
+**As** an agent, **I want** to call `callers(symbol)` via MCP, **so that** I can answer "who calls X?" without reading thousands of lines.
 
 ---
 
-### US-4.2 Rust: граф вызовов best effort (P0)
+### US-3.3 The agent expands context (P0)
 
-**Как** агент, **я хочу** рёбра CALLS для прямых вызовов функций, **чтобы** строить цепочки.
+**As** an agent, **I want** `neighbors(node, depth=2)`, **so that** I get the related subgraph before opening files.
 
-*Огранение MVP:* макросы, trait objects, dynamic dispatch — пропуск или низкий confidence.
+---
+
+### US-3.4 The agent sees confidence and provenance (P1)
+
+**As** an agent, **I want** to see `confidence` and `provenance` on edges, **so that** I warn the user when a relation is unreliable.
+
+---
+
+## Epic 4: Language support
+
+### US-4.1 Rust: symbols and imports (P0)
+
+**As** a Rust developer, **I want** functions, structs, traits, impls, mods and uses indexed, **so that** Rust navigation works out of the box.
+
+---
+
+### US-4.2 Rust: best-effort call graph (P0)
+
+**As** an agent, **I want** CALLS edges for direct function calls, **so that** I can build chains.
+
+*MVP limitation:* macros, trait objects, dynamic dispatch — skipped or low confidence.
 
 ---
 
 ### US-4.3 JavaScript / TypeScript (P1)
 
-**Как** разработчик на TS, **я хочу** индексацию импортов, функций, классов, **чтобы** full-stack репо покрывались.
+**As** a TS developer, **I want** imports, functions and classes indexed, **so that** full-stack repos are covered.
 
 ---
 
-### US-4.4 React: компоненты и hooks (P2)
+### US-4.4 React: components and hooks (P2)
 
-**Как** разработчик на React, **я хочу** видеть в графе компоненты, их импорты, использование hooks и дерево «родитель → ребёнок», **чтобы** агент понимал структуру UI без чтения всех `.tsx`.
+**As** a React developer, **I want** to see components, their imports, hook usage and the "parent → child" tree in the graph, **so that** the agent understands the UI structure without reading every `.tsx`.
 
-**Источники:** tree-sitter TSX/JSX, эвристики по `export function`, `useXxx`, JSX-тегам.
-
----
-
-### US-4.5 Плагин на язык (P2)
-
-**Как** maintainer, **я хочу** trait `LanguageAdapter` и отдельные crates на язык, **чтобы** сообщество добавляло языки без правок core.
+**Sources:** tree-sitter TSX/JSX, heuristics on `export function`, `useXxx`, JSX tags.
 
 ---
 
-## Epic 5: Системный граф знаний
+### US-4.5 A plugin per language (P2)
+
+**As** a maintainer, **I want** a `LanguageAdapter` trait and separate crates per language, **so that** the community can add languages without editing core.
+
+---
+
+## Epic 5: System knowledge graph
 
 ### US-5.1 HTTP route → handler (P1)
 
-**Как** platform-инженер, **я хочу** связь «POST /users → функция handler», **чтобы** проследить API до кода.
+**As** a platform engineer, **I want** the relation "POST /users → handler function", **so that** I can trace the API down to the code.
 
-**v0.2:** Axum. **v0.3:** Express и NestJS ([V0.3.md](V0.3.md)). Fastify — v0.4+.
-
----
-
-### US-5.2 SQL-схема из миграций (P1)
-
-**Как** разработчик, **я хочу** таблицы и колонки из migration-файлов в графе, **чтобы** модель данных была видна агенту.
+**v0.2:** Axum. **v0.3:** Express and NestJS ([V0.3.md](V0.3.md)). Fastify — v0.4+.
 
 ---
 
-### US-5.3 Код ↔ база данных (P1)
+### US-5.2 SQL schema from migrations (P1)
 
-**Как** агент, **я хочу** рёбра READS/WRITES между функциями и таблицами, **чтобы** ответить «какой код трогает users?».
-
-Через эвристики sqlx / SQL-строк; confidence обязателен.
+**As** a developer, **I want** tables and columns from migration files in the graph, **so that** the data model is visible to the agent.
 
 ---
 
-### US-5.4 Переменные окружения (P1)
+### US-5.3 Code ↔ database (P1)
 
-**Как** platform-инженер, **я хочу** связь env-переменной с кодом, который её читает, **чтобы** понять последствия смены конфига.
+**As** an agent, **I want** READS/WRITES edges between functions and tables, **so that** I can answer "which code touches users?".
+
+Via sqlx / SQL string heuristics; confidence is mandatory.
 
 ---
 
-### US-5.5 Blast radius (P1) — ключевая story
+### US-5.4 Environment variables (P1)
 
-**Как** разработчик, **я хочу** `ctxspan blast-radius users.user_id`, **чтобы** увидеть endpoints, сервисы, топики, которые **могут** пострадать от удаления колонки.
+**As** a platform engineer, **I want** an env var linked to the code that reads it, **so that** I understand the consequences of a config change.
 
-**Критерии:**
-- Подграф с типами узлов
-- confidence на рёбрах
-- Работает на demo repo в репозитории graph-ai
-- Никогда не пишет «безопасно» — только «возможно затронуто»
+---
+
+### US-5.5 Blast radius (P1) — the key story
+
+**As** a developer, **I want** `ctxspan blast-radius users.user_id`, **so that** I see the endpoints, services and topics that **may** suffer from dropping the column.
+
+**Criteria:**
+- A subgraph with node kinds
+- confidence on edges
+- Works on the demo repo in the graph-ai repository
+- Never says "safe" — only "possibly affected"
 
 ---
 
 ### US-5.6 React page → API (P2)
 
-**Как** разработчик, **я хочу** связь «компонент вызывает GET /api/users» с бэкенд-route, **чтобы** агент видел full-stack цепочку.
+**As** a developer, **I want** the relation "component calls GET /api/users" with the backend route, **so that** the agent sees the full-stack chain.
 
-**Источники:** fetch/axios URL, OpenAPI, константы base URL.
+**Sources:** fetch/axios URLs, OpenAPI, base URL constants.
 
 ---
 
-### US-5.7 Kafka / очереди (P2)
+### US-5.7 Kafka / queues (P2)
 
-**Как** platform-инженер, **я хочу** топики с producer/consumer в коде, **чтобы** проследить поток событий.
+**As** a platform engineer, **I want** topics with producers/consumers in the code, **so that** I can trace the event flow.
 
 ---
 
 ### US-5.8 ClickHouse (P2)
 
-**Как** разработчик, **я хочу** таблицы и materialized views с зависимостями, **чтобы** видеть impact на аналитику.
+**As** a developer, **I want** tables and materialized views with their dependencies, **so that** I see the impact on analytics.
 
 ---
 
-## Epic 6: Гибридный поиск (граф + embeddings)
+## Epic 6: Hybrid search (graph + embeddings)
 
-### US-6.1 Семантический поиск по символам (P2)
+### US-6.1 Semantic search over symbols (P2)
 
-**Как** агент, **я хочу** искать «JWT авторизация» без точного имени функции, **чтобы** найти релевантный код.
+**As** an agent, **I want** to search for "JWT authorization" without an exact function name, **so that** I find the relevant code.
 
-*Реализация: v0.4+; в v0.1–v0.3 полагаемся на Cursor.*
-
----
-
-### US-6.2 Один tool: поиск → расширение → файлы (P2)
-
-**Как** агент, **я хочу** `get_context(query)`, **чтобы** получить готовый список файлов за один вызов.
+*Implementation: v0.4+; in v0.1–v0.3 we rely on Cursor.*
 
 ---
 
-## Epic 7: Удобство разработчика (DX)
+### US-6.2 One tool: search → expand → files (P2)
 
-### US-7.1 Быстрый старт (P0)
-
-**Как** разработчик, **я хочу** за 5 минут: установить → `index .` → `serve`, **чтобы** сразу попробовать с Cursor.
+**As** an agent, **I want** `get_context(query)`, **so that** I get a ready list of files in one call.
 
 ---
 
-### US-7.2 Готовый конфиг MCP для Cursor (P0)
+## Epic 7: Developer experience (DX)
 
-**Как** разработчик, **я хочу** скопировать snippet из README в настройки Cursor, **чтобы** tools подхватились без возни.
+### US-7.1 Quick start (P0)
+
+**As** a developer, **I want** to do it in 5 minutes: install → `index .` → `serve`, **so that** I can try it with Cursor right away.
 
 ---
 
-### US-7.3 Просмотр графа (P3)
+### US-7.2 A ready MCP config for Cursor (P0)
 
-**Как** разработчик, **я хочу** `ctxspan visualize` (локальная web-страница), **чтобы** отлаживать ложные связи extractors.
+**As** a developer, **I want** to copy a snippet from the README into Cursor settings, **so that** the tools are picked up without a hassle.
 
-Страница есть. Команда `ctxspan visualize` открывает уже построенный `.ctxspan/graph.db` в браузере; `--no-open` оставляет только URL.
+---
+
+### US-7.3 Viewing the graph (P3)
+
+**As** a developer, **I want** `ctxspan visualize` (a local web page), **so that** I can debug false relations from extractors.
+
+The page exists. The `ctxspan visualize` command opens an already built `.ctxspan/graph.db` in the browser; `--no-open` leaves only the URL.
 
 ---
 
 ### US-7.4 CI (P2)
 
-**Как** maintainer, **я хочу** `ctxspan index --check` в CI, **чтобы** регрессии extractors ломали сборку.
+**As** a maintainer, **I want** `ctxspan index --check` in CI, **so that** extractor regressions break the build.
 
 ---
 
-## Epic 8: Качество и доверие
+## Epic 8: Quality and trust
 
 ### US-8.1 Benchmark (P1)
 
-**Как** maintainer, **я хочу** эталонный demo repo с ожидаемым графом, **чтобы** мерить precision/recall на каждый релиз.
+**As** a maintainer, **I want** a reference demo repo with an expected graph, **so that** I can measure precision/recall on every release.
 
 ---
 
-### US-8.2 Флаг partial (P1)
+### US-8.2 The partial flag (P1)
 
-**Как** агент, **я хочу** `partial: true`, если результат обрезан или неполон, **чтобы** не выдавать полноту за гарантию.
+**As** an agent, **I want** `partial: true` when the result is truncated or incomplete, **so that** I do not pass off completeness as a guarantee.
 
 ---
 
-## Порядок реализации
+## Implementation order
 
 ```
 v0.1  US-1.1, US-2.*, US-3.1–3.3, US-4.1–4.2, US-7.1–7.2
 v0.2  US-1.2, US-3.4, US-4.3, US-5.1–5.5, US-8.1–8.2
 v0.3  US-4.4, US-5.1 (Express/NestJS), US-5.6
-v0.4+ US-4.5, US-5.7–5.8, US-6.*, US-7.4 (CI golden уже есть как `ctxspan check`)
+v0.4+ US-4.5, US-5.7–5.8, US-6.*, US-7.4 (the CI golden already exists as `ctxspan check`)
 ```

@@ -22,6 +22,14 @@ impl Extractor for RabbitMqExtractor {
     "rabbitmq"
   }
 
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| is_ts_file(path))
+      .cloned()
+      .collect()
+  }
+
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
     let repo_root = ctx
       .repo_root
@@ -35,18 +43,21 @@ impl Extractor for RabbitMqExtractor {
       .map(|n| n.id.clone())
       .collect();
 
-    let mut parsed = Vec::new();
-    for relative in &ctx.files {
-      if !is_ts_file(relative) {
-        continue;
-      }
-      let absolute = repo_root.join(relative);
-      let source =
-        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
-      let file_path = relative.to_string_lossy().replace('\\', "/");
-      let tree = parse_source(&source, &file_path)?;
-      parsed.push((file_path, source, tree));
-    }
+    let ts_files: Vec<std::path::PathBuf> = ctx
+      .files
+      .iter()
+      .filter(|relative| is_ts_file(relative))
+      .cloned()
+      .collect();
+    let parsed: Vec<(String, String, tree_sitter::Tree)> =
+      ctx.map_files(&ts_files, |_, relative| {
+        let absolute = repo_root.join(relative);
+        let source =
+          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
+        let file_path = relative.to_string_lossy().replace('\\', "/");
+        let tree = parse_source(&source, &file_path)?;
+        Ok((file_path, source, tree))
+      })?;
 
     let mut symbols = NameSymbols::default();
     for (_file_path, source, tree) in &parsed {

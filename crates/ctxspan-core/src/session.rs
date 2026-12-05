@@ -5,13 +5,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use anyhow::Result;
 use rusqlite::{Error as SqlError, ErrorCode};
 
-use crate::memory::MemoryGraph;
+use crate::impact::{ImpactQuery, ImpactResponse};
+use crate::memory::{MemoryGraph, PathDirection};
 use crate::query::{
   blast_radius_with_memory, cycles_from_memory, hubs_from_memory, module_path_from_memory,
-  modules_from_memory, neighbors_with_memory, route_to_data_with_memory, BlastRadiusResponse,
-  CalleesResponse, CallersResponse, CoverageResponse, CyclesResponse, EnvUsageResponse,
-  FindResponse, GraphQuery, HubsResponse, ModulePathResponse, ModulesResponse, NeighborsResponse,
-  ReferencesResponse, ResolveResult, RouteToDataResponse, StatsResponse,
+  modules_from_memory, neighbors_with_memory, route_to_data_with_memory, shortest_path_from_memory,
+  BlastRadiusResponse, CalleesResponse, CallersResponse, CoverageResponse, CyclesResponse,
+  EnvUsageResponse, FindMode, FindResponse, GraphQuery, HubsResponse, ModulePathResponse,
+  ModulesResponse, NeighborsResponse, PathResponse, ReferencesResponse, ResolveResult,
+  RouteToDataResponse, StatsResponse,
 };
 use crate::store::GraphStore;
 
@@ -107,6 +109,10 @@ impl GraphSession {
     self.query.find(name, limit)
   }
 
+  pub fn find_with_mode(&self, name: &str, limit: usize, mode: FindMode) -> Result<FindResponse> {
+    self.query.find_with_mode(name, limit, mode)
+  }
+
   pub fn callers(&self, name: &str, limit: usize) -> Result<CallersResponse> {
     self.query.callers(name, limit)
   }
@@ -119,6 +125,10 @@ impl GraphSession {
     self.query.references(name, limit)
   }
 
+  pub fn explain(&self, name: &str, limit: usize) -> Result<crate::explain::ExplainResponse> {
+    self.query.explain(name, limit)
+  }
+
   pub fn stats(&self) -> Result<StatsResponse> {
     let mut stats = self.query.stats()?;
     stats.serve_started_at = Some(self.serve_started_at);
@@ -128,6 +138,10 @@ impl GraphSession {
 
   pub fn coverage(&self, limit: usize) -> Result<CoverageResponse> {
     self.query.coverage(limit)
+  }
+
+  pub fn coverage_including_tests(&self, limit: usize) -> Result<CoverageResponse> {
+    self.query.coverage_including_tests(limit)
   }
 
   pub fn neighbors(
@@ -185,6 +199,20 @@ impl GraphSession {
     )
   }
 
+  /// Change → possibly affected nodes (incoming dependents + outgoing effects).
+  pub fn impact(&self, query: &ImpactQuery) -> Result<ImpactResponse> {
+    crate::impact::impact_with_memory(self.query.store(), &self.memory, query)
+  }
+
+  /// Cross-repo phase: run the same two passes from explicit seed nodes.
+  pub(crate) fn impact_from_seeds(
+    &self,
+    query: &ImpactQuery,
+    seeds: &[crate::graph::Node],
+  ) -> Result<crate::impact::ImpactWalk> {
+    crate::impact::run_impact_walk(self.query.store(), &self.memory, query, seeds)
+  }
+
   pub fn cycles(&self, kind: &str, limit: usize) -> Result<CyclesResponse> {
     Ok(cycles_from_memory(&self.memory, kind, limit))
   }
@@ -199,6 +227,25 @@ impl GraphSession {
 
   pub fn module_path(&self, from: &str, to: &str) -> Result<ModulePathResponse> {
     module_path_from_memory(self.query.store(), &self.memory, from, to)
+  }
+
+  pub fn shortest_path(
+    &self,
+    from: &str,
+    to: &str,
+    edge_kinds: Option<Vec<String>>,
+    direction: PathDirection,
+    max_hops: usize,
+  ) -> Result<PathResponse> {
+    shortest_path_from_memory(
+      self.query.store(),
+      &self.memory,
+      from,
+      to,
+      edge_kinds,
+      direction,
+      max_hops,
+    )
   }
 }
 
@@ -266,6 +313,27 @@ mod tests {
     assert_eq!(blast.origin.as_deref(), Some("fn:demo::b"));
     assert!(blast.nodes.iter().any(|n| n.id == "fn:demo::a"));
     assert!(blast.summary.starts_with("possibly_affected:"));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn session_explain_reads_memory_store() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+
+    let mut store = GraphStore::open(&path).unwrap();
+    store.replace_all(&sample_graph(), "test").unwrap();
+
+    let session = GraphSession::open(&path).unwrap();
+    let resp = session.explain("b", DEFAULT_LIMIT).unwrap();
+    assert_eq!(
+      resp.node.as_ref().map(|node| node.id.as_str()),
+      Some("fn:demo::b")
+    );
+    assert_eq!(resp.symbol.status, "ok");
+    assert_eq!(resp.incoming.len(), 1);
+    assert_eq!(resp.incoming_total, 1);
 
     let _ = fs::remove_file(path);
   }

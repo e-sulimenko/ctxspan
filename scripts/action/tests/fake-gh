@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Minimal `gh` shim for the action tests.
+#
+# It records argv, validates the endpoint and the `--input` JSON payload, and
+# returns canned responses. It never touches the network.
+#
+# Environment:
+#   FAKE_GH_LOG      file that receives one line per invocation
+#   FAKE_GH_MODE     ok (default) | 403 | 404 | 500
+#   FAKE_GH_LOGIN    value for `gh api user`
+#   FAKE_GH_IDS      newline-separated ids for `gh api --paginate`
+#   FAKE_GH_NEW_ID   id returned by PATCH/POST
+#   FAKE_GH_PAYLOAD  copy the --input payload here for assertions
+set -u
+
+: "${FAKE_GH_LOG:=/dev/null}"
+printf '%s\n' "$*" >>"$FAKE_GH_LOG"
+
+case "${FAKE_GH_MODE:-ok}" in
+  403) printf 'gh: Resource not accessible by integration (HTTP 403)\n' >&2; exit 1 ;;
+  404) printf 'gh: Not Found (HTTP 404)\n' >&2; exit 1 ;;
+  500) printf 'gh: Server Error (HTTP 500)\n' >&2; exit 1 ;;
+esac
+
+method=""
+url=""
+input=""
+prev=""
+for arg in "$@"; do
+  case "$prev" in
+    --input) input="$arg" ;;
+    -X | --method) method="$arg" ;;
+  esac
+  case "$arg" in
+    --input=*) input=${arg#--input=} ;;
+    --method=*) method=${arg#--method=} ;;
+    PATCH | POST | GET | PUT | DELETE) method="$arg" ;;
+    repos/*) url="$arg" ;;
+  esac
+  prev="$arg"
+done
+
+if [ -n "$input" ]; then
+  if [ ! -f "$input" ]; then
+    printf 'fake-gh: --input file does not exist: %s\n' "$input" >&2
+    exit 1
+  fi
+  if [ -n "${FAKE_GH_PAYLOAD:-}" ]; then
+    cp "$input" "$FAKE_GH_PAYLOAD"
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$input" <<'PY' || exit 1
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    payload = json.load(handle)
+assert isinstance(payload.get("body"), str) and payload["body"].strip()
+PY
+  elif ! head -c 1 "$input" | grep -q '{'; then
+    printf 'fake-gh: payload is not JSON\n' >&2
+    exit 1
+  fi
+fi
+
+if printf '%s' "$*" | grep -q -- '--paginate'; then
+  if ! printf '%s' "$url" | grep -Eq '^repos/[^/]+/[^/]+/issues/[0-9]+/comments\?per_page=100$'; then
+    printf 'fake-gh: unexpected comment-list URL: %s\n' "$url" >&2
+    exit 2
+  fi
+  printf '%s\n' "${FAKE_GH_IDS:-}"
+  exit 0
+fi
+
+case "$method" in
+  PATCH)
+    if ! printf '%s' "$url" | grep -Eq '^repos/[^/]+/[^/]+/issues/comments/[0-9]+$'; then
+      printf 'fake-gh: unexpected PATCH URL: %s\n' "$url" >&2
+      exit 2
+    fi
+    ;;
+  POST)
+    if ! printf '%s' "$url" | grep -Eq '^repos/[^/]+/[^/]+/issues/[0-9]+/comments$'; then
+      printf 'fake-gh: unexpected POST URL: %s\n' "$url" >&2
+      exit 2
+    fi
+    ;;
+esac
+
+case "$*" in
+  *"api user"*) printf '%s\n' "${FAKE_GH_LOGIN:-github-actions[bot]}" ;;
+  *"-X PATCH"* | *"-X POST"* | *"--method PATCH"* | *"--method POST"*)
+    id="${FAKE_GH_NEW_ID:-99}"
+    printf '{"id":%s,"html_url":"https://example.test/comment/%s"}\n' "$id" "$id"
+    ;;
+  *) printf '{}\n' ;;
+esac

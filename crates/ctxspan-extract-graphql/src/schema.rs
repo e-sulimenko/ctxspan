@@ -68,6 +68,7 @@ fn parse_type_defs(source: &str) -> Vec<TypeDef> {
   let stripped = strip_graphql_noise(source);
   let chars: Vec<char> = stripped.chars().collect();
   let mut i = 0;
+  let mut depth = 0usize;
   let mut out = Vec::new();
 
   while i < chars.len() {
@@ -75,7 +76,10 @@ fn parse_type_defs(source: &str) -> Vec<TypeDef> {
     if i >= chars.len() {
       break;
     }
-    if starts_with_word(&chars, i, "type") {
+    // Only a top-level `type X {` is a schema definition. Client documents
+    // have a field literally named `type` inside a selection set; treating it
+    // as a definition produced fake `gql_type:status` nodes.
+    if depth == 0 && starts_with_word(&chars, i, "type") {
       i += 4;
       skip_ws(&chars, &mut i);
       let Some(name) = read_ident(&chars, &mut i) else {
@@ -90,6 +94,12 @@ fn parse_type_defs(source: &str) -> Vec<TypeDef> {
       i += 1;
       let fields = parse_fields(&chars, &mut i);
       out.push(TypeDef { name, fields });
+    } else if chars[i] == '{' {
+      depth += 1;
+      i += 1;
+    } else if chars[i] == '}' {
+      depth = depth.saturating_sub(1);
+      i += 1;
     } else if is_ident_start(chars[i]) {
       skip_ident(&chars, &mut i);
     } else {

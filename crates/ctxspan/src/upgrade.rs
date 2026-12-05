@@ -24,8 +24,33 @@ struct Asset {
   browser_download_url: String,
 }
 
-pub fn run_upgrade() -> Result<()> {
+pub fn run_upgrade(check: bool, force: bool) -> Result<()> {
   let dest = env::current_exe().context("locate the running ctxspan binary")?;
+  let current = env!("CARGO_PKG_VERSION");
+
+  if check {
+    return check_only(current, &dest);
+  }
+
+  if let Some(manager) = managed_by(&dest) {
+    if !force {
+      bail!(
+        "this ctxspan is managed by {}; run `{}` instead (or pass --force to replace it anyway)",
+        manager.name,
+        manager.command
+      );
+    }
+    println!(
+      "warning: replacing a {} managed binary (--force)",
+      manager.name
+    );
+  }
+  if !is_release_version(current) && !force {
+    bail!(
+      "this is a development build (version {current}); pass --force to replace it with a release"
+    );
+  }
+
   if let Some(path) = non_empty_env("CTXSPAN_UPGRADE_FILE") {
     let source = PathBuf::from(path);
     if !source.is_file() {
@@ -39,16 +64,215 @@ pub fn run_upgrade() -> Result<()> {
   let names = asset_names(env::consts::OS, env::consts::ARCH)?;
   let release = fetch_latest()?;
   let asset = pick_asset(&release.assets, &names)?;
+  // Fail closed: no manifest, no upgrade.
+  let sums = checksum_asset(&release.assets)?;
   println!("release: {}", release.tag_name);
   println!("file: {}", asset.name);
   let tmp = partial_path(&dest);
   download(&asset.browser_download_url, &tmp)?;
+  let sums_path = checksum_partial_path(&dest);
+  if let Err(err) = download(&sums.browser_download_url, &sums_path) {
+    let _ = fs::remove_file(&tmp);
+    return Err(err);
+  }
+  let verified = fs::read_to_string(&sums_path)
+    .context("read SHA256SUMS")
+    .and_then(|text| verify_checksum(&text, &asset.name, &tmp));
+  let _ = fs::remove_file(&sums_path);
+  if let Err(err) = verified {
+    let _ = fs::remove_file(&tmp);
+    return Err(err);
+  }
   if let Err(err) = swap_in(&dest, &tmp) {
     let _ = fs::remove_file(&tmp);
     return Err(err);
   }
   println!("replaced {}", dest.display());
   Ok(())
+}
+
+/// One entry in the managed-install table: where the binary lives and how the
+/// package manager updates it.
+struct Manager {
+  name: &'static str,
+  command: &'static str,
+  needle: &'static str,
+}
+
+const MANAGERS: &[Manager] = &[
+  Manager {
+    name: "Homebrew",
+    command: "brew upgrade ctxspan",
+    needle: "/cellar/",
+  },
+  Manager {
+    name: "Homebrew",
+    command: "brew upgrade ctxspan",
+    needle: "/homebrew/",
+  },
+  Manager {
+    name: "Scoop",
+    command: "scoop update ctxspan",
+    needle: "/scoop/apps/",
+  },
+  Manager {
+    name: "Nix",
+    command: "nix profile upgrade ctxspan",
+    needle: "/nix/store/",
+  },
+  Manager {
+    name: "Snap",
+    command: "snap refresh ctxspan",
+    needle: "/snap/",
+  },
+];
+
+/// A Homebrew/Scoop/Nix/Snap binary must be updated by its package manager,
+/// not by overwriting the file. Matches case-insensitively and treats `\` as `/`.
+fn managed_by(path: &Path) -> Option<&'static Manager> {
+  let text = path
+    .to_string_lossy()
+    .replace('\\', "/")
+    .to_ascii_lowercase();
+  MANAGERS
+    .iter()
+    .find(|manager| text.contains(manager.needle))
+}
+
+/// Release builds report `X.Y.Z`; `cargo build` on a dirty tree can carry a
+/// suffix, and such builds should not silently replace themselves.
+fn is_release_version(version: &str) -> bool {
+  if version.contains("dev") || version.contains("dirty") || version.contains("SNAPSHOT") {
+    return false;
+  }
+  version_parts(version).is_some()
+}
+
+fn version_parts(version: &str) -> Option<(u64, u64, u64)> {
+  let core = version.split(['-', '+']).next().unwrap_or("");
+  let mut parts = core.split('.');
+  let major = parts.next()?.parse().ok()?;
+  let minor = parts.next()?.parse().ok()?;
+  let patch = parts.next()?.parse().ok()?;
+  if parts.next().is_some() {
+    return None;
+  }
+  Some((major, minor, patch))
+}
+
+fn check_only(current: &str, dest: &Path) -> Result<()> {
+  println!("current: {current}");
+  if let Some(manager) = managed_by(dest) {
+    println!(
+      "managed: {} (update with `{}`)",
+      manager.name, manager.command
+    );
+  }
+  if non_empty_env("CTXSPAN_UPGRADE_FILE").is_some() {
+    println!("source:  CTXSPAN_UPGRADE_FILE (dev hook, latest release not checked)");
+    return Ok(());
+  }
+  let release = fetch_latest()?;
+  let latest = release.tag_name.trim_start_matches('v');
+  println!("latest:  {latest}");
+  match (version_parts(current), version_parts(latest)) {
+    (Some(now), Some(then)) if now >= then => {
+      println!("up to date");
+    }
+    _ => {
+      println!("update available: run `ctxspan upgrade`");
+    }
+  }
+  Ok(())
+}
+
+fn checksum_asset(assets: &[Asset]) -> Result<&Asset> {
+  let asset = assets
+    .iter()
+    .find(|asset| asset.name == "SHA256SUMS")
+    .context("release publishes no SHA256SUMS; refusing to install an unverified binary")?;
+  if !trusted_download_url(&asset.browser_download_url) {
+    bail!("SHA256SUMS has an unexpected download URL");
+  }
+  Ok(asset)
+}
+
+fn expected_checksum(text: &str, asset: &str) -> Option<String> {
+  text.lines().find_map(|line| {
+    let mut parts = line.split_whitespace();
+    let hash = parts.next()?;
+    let name = parts.next()?;
+    (name == asset).then(|| hash.to_ascii_lowercase())
+  })
+}
+
+fn is_sha256(value: &str) -> bool {
+  value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn verify_checksum(sums: &str, asset: &str, file: &Path) -> Result<()> {
+  let expected = expected_checksum(sums, asset)
+    .filter(|hash| is_sha256(hash))
+    .with_context(|| format!("no checksum for {asset} in SHA256SUMS"))?;
+  let actual = sha256_file(file)?;
+  if actual != expected {
+    bail!(
+      "checksum mismatch for {asset}\n  expected: {expected}\n  actual:   {actual}\nNothing was replaced."
+    );
+  }
+  Ok(())
+}
+
+fn sha256_file(path: &Path) -> Result<String> {
+  let p = path.to_string_lossy().into_owned();
+  if let Some(hash) = run_hash("sha256sum", &[&p]) {
+    return Ok(hash);
+  }
+  if let Some(hash) = run_hash("shasum", &["-a", "256", &p]) {
+    return Ok(hash);
+  }
+  if let Ok(output) = Command::new("openssl")
+    .args(["dgst", "-sha256", &p])
+    .output()
+  {
+    if output.status.success() {
+      let text = String::from_utf8_lossy(&output.stdout);
+      if let Some((_, tail)) = text.split_once('=') {
+        let hash = tail.split_whitespace().next().unwrap_or("").to_lowercase();
+        if is_sha256(&hash) {
+          return Ok(hash);
+        }
+      }
+    }
+  }
+  #[cfg(windows)]
+  {
+    if let Ok(output) = Command::new("certutil")
+      .args(["-hashfile", &p, "SHA256"])
+      .output()
+    {
+      if output.status.success() {
+        let text = String::from_utf8_lossy(&output.stdout);
+        if let Some(line) = text.lines().nth(1) {
+          let hash = line.trim().replace(' ', "").to_lowercase();
+          if is_sha256(&hash) {
+            return Ok(hash);
+          }
+        }
+      }
+    }
+  }
+  bail!("no sha256sum, shasum, openssl or certutil found to verify the download")
+}
+
+fn run_hash(program: &str, args: &[&str]) -> Option<String> {
+  let output = Command::new(program).args(args).output().ok()?;
+  if !output.status.success() {
+    return None;
+  }
+  let text = String::from_utf8_lossy(&output.stdout);
+  let hash = text.split_whitespace().next()?.to_lowercase();
+  is_sha256(&hash).then_some(hash)
 }
 
 fn non_empty_env(key: &str) -> Option<String> {
@@ -296,6 +520,14 @@ fn partial_path(dest: &Path) -> PathBuf {
   dest.with_file_name(format!(".{name}.partial"))
 }
 
+fn checksum_partial_path(dest: &Path) -> PathBuf {
+  let name = dest
+    .file_name()
+    .map(|name| name.to_string_lossy().into_owned())
+    .unwrap_or_else(|| "ctxspan".to_string());
+  dest.with_file_name(format!(".{name}.SHA256SUMS.partial"))
+}
+
 fn swap_in(dest: &Path, tmp: &Path) -> Result<()> {
   mark_executable(tmp);
   clear_quarantine(tmp);
@@ -358,8 +590,10 @@ fn clear_quarantine(path: &Path) {
 #[cfg(test)]
 mod tests {
   use super::{
-    asset_names, fetch_error, is_proxy_auth, pick_asset, proxy_host, trusted_download_url, Asset,
+    asset_names, expected_checksum, fetch_error, is_proxy_auth, is_release_version, managed_by,
+    pick_asset, proxy_host, trusted_download_url, version_parts, Asset,
   };
+  use std::path::Path;
 
   #[test]
   fn release_file_matches_the_host() {
@@ -432,5 +666,50 @@ mod tests {
       name: name.to_string(),
       browser_download_url: url.to_string(),
     }
+  }
+
+  #[test]
+  fn managed_installs_are_detected() {
+    assert_eq!(
+      managed_by(Path::new("/opt/homebrew/Cellar/ctxspan/0.10.0/bin/ctxspan"))
+        .unwrap()
+        .name,
+      "Homebrew"
+    );
+    assert_eq!(
+      managed_by(Path::new(
+        "C:\\Users\\me\\scoop\\apps\\ctxspan\\current\\ctxspan.exe"
+      ))
+      .unwrap()
+      .command,
+      "scoop update ctxspan"
+    );
+    assert!(managed_by(Path::new("/nix/store/abc-ctxspan/bin/ctxspan")).is_some());
+    assert!(managed_by(Path::new("/snap/ctxspan/current/bin/ctxspan")).is_some());
+    assert!(managed_by(Path::new("/home/me/.local/bin/ctxspan")).is_none());
+  }
+
+  #[test]
+  fn development_builds_are_not_release_versions() {
+    assert!(is_release_version("0.10.0"));
+    assert!(is_release_version("1.2.3-rc.1"));
+    assert!(!is_release_version("0.10.0-dev"));
+    assert!(!is_release_version("0.0.0-dirty"));
+    assert!(!is_release_version("main"));
+    assert_eq!(version_parts("0.10.0-rc.1"), Some((0, 10, 0)));
+    assert_eq!(version_parts("not-a-version"), None);
+  }
+
+  #[test]
+  fn checksum_manifest_entries_are_parsed_strictly() {
+    let sums = "aaaa  ctxspan-linux-x86_64\nbbbb  ctxspan-macos-aarch64\n";
+    assert_eq!(
+      expected_checksum(sums, "ctxspan-macos-aarch64").as_deref(),
+      Some("bbbb")
+    );
+    assert_eq!(expected_checksum(sums, "ctxspan-linux-aarch64"), None);
+    // A hash that is not 64 hex characters is rejected by verify_checksum.
+    assert!(!super::is_sha256("bbbb"));
+    assert!(super::is_sha256(&"a".repeat(64)));
   }
 }

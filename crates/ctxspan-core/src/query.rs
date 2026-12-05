@@ -5,15 +5,24 @@ use anyhow::{bail, Context, Result};
 use serde::Serialize;
 
 use crate::graph::Node;
+use crate::indexer::IndexTimings;
 use crate::memory::{
-  effective_blast_radius_edge_kinds, effective_edge_kinds, effective_route_to_data_edge_kinds,
-  CycleHit, HubHit, MemoryGraph, ModuleGraph, SubgraphEdge,
+  effective_blast_radius_edge_kinds, effective_edge_kinds, effective_path_kinds,
+  effective_route_to_data_edge_kinds, CycleHit, HubHit, MemoryGraph, ModuleGraph, PathDirection,
+  PathReason, PathStatus, SubgraphEdge,
 };
 use crate::store::{EdgeDirection, GraphStore, IncidentEdge};
 
 pub const DEFAULT_LIMIT: usize = 50;
 pub const BLAST_RADIUS_ADVISORY: &str =
   "Static analysis only. Dynamic SQL, ORM magic, and runtime-only paths may be missing.";
+
+/// `unlinked` reason for a route with no HANDLES; shared with `route_to_data` and `explain`.
+pub(crate) const UNLINKED_NO_HANDLER: &str =
+  "no HANDLES from this route. Dynamic and anonymous handlers are not in the graph.";
+
+/// `unlinked` reason for a GraphQL operation with no RESOLVES.
+pub(crate) const UNLINKED_NO_RESOLVER: &str = "no RESOLVES from this operation.";
 
 /// Shown on every cycle list. An empty `cycles` array is not a runtime proof.
 pub const CYCLES_NOTE: &str =
@@ -47,6 +56,31 @@ pub const MODULE_PATH_AMBIGUOUS_NOTE: &str =
   "One of the names matches more than one node. Pass an id.";
 
 pub const MODULE_PATH_MULTI_GRAPH_NOTE: &str = "module path reads one graph; pass root";
+
+pub const DEFAULT_PATH_HOPS: usize = 8;
+pub const MAX_PATH_HOPS: usize = 12;
+/// Visited-node budget for one shortest-path search.
+pub const DEFAULT_PATH_NODES: usize = 5_000;
+
+pub const PATH_CHAIN_NOTE: &str =
+  "Статическая цепочка по проиндексированным рёбрам; выбран кратчайший путь по числу шагов.";
+pub const PATH_SAME_NOTE: &str = "Это один и тот же узел.";
+pub const PATH_NO_PATH_NOTE: &str =
+  "Путь по выбранным рёбрам не найден в проиндексированной части графа. Это не доказательство отсутствия связи.";
+pub const PATH_MISSING_NOTE: &str = "Один из узлов не найден в графе. Уточните имя через find.";
+pub const PATH_AMBIGUOUS_NOTE: &str = "Имя совпало с несколькими узлами. Передайте точный id.";
+pub const PATH_BUDGET_NOTE: &str =
+  "Поиск остановлен на лимите узлов; в непросмотренной части путь может быть.";
+pub const PATH_MAX_HOPS_NOTE: &str =
+  "Поиск остановлен на лимите шагов; путь длиннее не проверялся.";
+
+pub const PATH_MISSING_NEXT_STEP: &str = "Уточните имя через find или передайте точный id узла.";
+pub const PATH_AMBIGUOUS_NEXT_STEP: &str = "Передайте точный id одного из кандидатов.";
+pub const PATH_NO_PATH_NEXT_STEP: &str =
+  "Проверьте --kinds и --direction; связь может быть вне проиндексированной части графа.";
+pub const PATH_BUDGET_NEXT_STEP: &str = "Сузьте --kinds или начните поиск с более близкого узла.";
+pub const PATH_MAX_HOPS_NEXT_STEP: &str = "Увеличьте --path-hops (до 12) или сузьте --kinds.";
+pub const PATH_MULTI_GRAPH_NOTE: &str = "path reads one graph; pass one --config or root";
 
 pub struct GraphQuery {
   store: GraphStore,
@@ -101,12 +135,30 @@ pub struct EdgeRef {
   pub provenance: Option<Provenance>,
 }
 
+/// How `find` matched the query.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FindMode {
+  /// Exact name/id first; fall back to substring matching when nothing matches.
+  #[default]
+  Auto,
+  /// Exact id, name, or last qualifier (`::`, `#`, `.method`) only.
+  Exact,
+  /// Substring match on id and name.
+  Contains,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct FindResponse {
   pub query: String,
   /// `ok`, `not_found`, or `partial`.
   pub status: String,
+  /// `exact`, `contains`, or `none`.
+  pub matched_by: String,
   pub partial: bool,
+  /// Number of nodes that match the query before the limit.
+  pub total: usize,
+  /// `total - matches.len()`; how many matches were cut by the limit.
+  pub omitted: usize,
   pub matches: Vec<NodeRef>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub next_step: Option<String>,
@@ -151,10 +203,16 @@ pub struct BoundariesResponse {
   pub symbol: SymbolResponse,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub origin: Option<String>,
-  /// Modules outside this pkg, crate, or mod that IMPORT it.
+  /// Modules outside this pkg, crate, or mod that IMPORT it (a page of `limit` after skipping `offset`).
   pub imported_by: Vec<NodeRef>,
-  /// Pkgs and modules this origin IMPORTs that sit outside it.
+  /// Distinct importers before `offset`/`limit`; larger than `offset + imported_by.len()` means more pages remain.
+  pub imported_by_total: usize,
+  /// Pkgs and modules this origin IMPORTs that sit outside it (a page of `limit` after `offset`).
   pub imports: Vec<NodeRef>,
+  /// Distinct outgoing imports before `offset`/`limit`.
+  pub imports_total: usize,
+  /// How many entries were skipped in both lists.
+  pub offset: usize,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub note: Option<String>,
 }
@@ -215,6 +273,9 @@ pub struct StatsResponse {
   /// Unix seconds of the last petgraph rebuild in this process.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub memory_loaded_at: Option<i64>,
+  /// Phase/extractor timings of the last `index`, omitted before the first run.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub last_index: Option<IndexTimings>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -233,6 +294,9 @@ pub struct GraphStats {
   pub serve_started_at: Option<i64>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub memory_loaded_at: Option<i64>,
+  /// Omitted for multi-graph stats: one value would be misleading.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub last_index: Option<IndexTimings>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
@@ -242,7 +306,18 @@ pub struct CoverageSummary {
   pub ch_table_without_reads_writes: usize,
   pub collection_without_reads_writes: usize,
   pub gql_without_resolves: usize,
+  /// Client GraphQL documents (`gql` tags in an Apollo/urql/codegen app).
+  /// They have no resolvers by construction and must not be counted as holes.
+  #[serde(default, skip_serializing_if = "is_zero")]
+  pub client_operations: usize,
+  /// Holes in test files/specs hidden by the default policy.
+  #[serde(default, skip_serializing_if = "is_zero")]
+  pub test_holes_excluded: usize,
   pub total_holes: usize,
+}
+
+fn is_zero(value: &usize) -> bool {
+  *value == 0
 }
 
 impl CoverageSummary {
@@ -252,6 +327,8 @@ impl CoverageSummary {
     self.ch_table_without_reads_writes += other.ch_table_without_reads_writes;
     self.collection_without_reads_writes += other.collection_without_reads_writes;
     self.gql_without_resolves += other.gql_without_resolves;
+    self.client_operations += other.client_operations;
+    self.test_holes_excluded += other.test_holes_excluded;
     self.total_holes += other.total_holes;
   }
 }
@@ -356,6 +433,33 @@ pub struct ModulePathResponse {
   pub note: String,
 }
 
+/// Shortest static chain between two nodes across the path edge kinds.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct PathResponse {
+  pub from: String,
+  pub to: String,
+  /// `ok` | `same` | `not_found` | `ambiguous` | `limit`.
+  pub status: String,
+  /// `missing_node` | `no_path` | `budget` | `max_hops`.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub reason: Option<String>,
+  pub hops: usize,
+  pub direction: String,
+  pub max_hops: usize,
+  pub edge_kinds: Vec<String>,
+  pub nodes: Vec<NodeRef>,
+  pub edges: Vec<SubgraphEdgeRef>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub from_id: Option<String>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub to_id: Option<String>,
+  pub searched_nodes: usize,
+  pub partial: bool,
+  pub note: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub next_step: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct BlastRadiusResponse {
   #[serde(flatten)]
@@ -398,6 +502,12 @@ pub struct RouteToDataResponse {
   pub omitted_by_limit: usize,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub unlinked: Option<String>,
+  /// Machine-readable `unlinked` reason: `no_handler`, `no_resolver`,
+  /// `no_data`, `external` (the chain ends at another service, ClickHouse,
+  /// blockchain, or outbox — data exists, just not in this repository), or
+  /// `test_fixture` (the node is defined in a test file).
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub unlinked_kind: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -429,13 +539,35 @@ impl GraphQuery {
   }
 
   pub fn find(&self, name: &str, limit: usize) -> Result<FindResponse> {
-    let total = self.store.count_matching_nodes(name)?;
-    let matches: Vec<NodeRef> = self
-      .store
-      .find_nodes(name, limit)?
-      .into_iter()
-      .map(find_node_ref)
-      .collect();
+    self.find_with_mode(name, limit, FindMode::Auto)
+  }
+
+  pub fn find_with_mode(&self, name: &str, limit: usize, mode: FindMode) -> Result<FindResponse> {
+    let (matches, total, matched_by) = match mode {
+      FindMode::Exact => (
+        self.store.find_nodes(name, limit)?,
+        self.store.count_matching_nodes(name)?,
+        "exact",
+      ),
+      FindMode::Contains => (
+        self.store.find_nodes_contains(name, limit)?,
+        self.store.count_matching_nodes_contains(name)?,
+        "contains",
+      ),
+      FindMode::Auto => {
+        let exact_total = self.store.count_matching_nodes(name)?;
+        if exact_total > 0 {
+          (self.store.find_nodes(name, limit)?, exact_total, "exact")
+        } else {
+          (
+            self.store.find_nodes_contains(name, limit)?,
+            self.store.count_matching_nodes_contains(name)?,
+            "contains",
+          )
+        }
+      }
+    };
+    let matches: Vec<NodeRef> = matches.into_iter().map(find_node_ref).collect();
     let partial = total > limit;
     let status = if matches.is_empty() {
       "not_found"
@@ -444,18 +576,25 @@ impl GraphQuery {
     } else {
       "ok"
     };
-    let next_step = match status {
-      "not_found" => Some(
-        "Try find with the exact node id or a shorter case-sensitive symbol name; check stats if the index may be stale."
+    let next_step = match (status, matched_by) {
+      ("not_found", _) => Some(
+        "Try find with the exact node id, a shorter case-sensitive symbol name, or contains mode; check stats if the index may be stale."
           .to_owned(),
       ),
-      "partial" => Some("Use a more specific symbol name or exact node id.".to_owned()),
+      (_, "contains") => Some(
+        "These are substring matches. Use one of the returned ids, or pass exact mode to narrow the search."
+          .to_owned(),
+      ),
+      ("partial", _) => Some("Use a more specific symbol name or exact node id.".to_owned()),
       _ => None,
     };
     Ok(FindResponse {
       query: name.to_owned(),
       status: status.to_owned(),
+      matched_by: matched_by.to_owned(),
       partial,
+      total,
+      omitted: total.saturating_sub(matches.len()),
       matches,
       next_step,
     })
@@ -474,7 +613,21 @@ impl GraphQuery {
         .collect(),
       _ => Vec::new(),
     };
-    let symbol = with_edge_guidance(symbol, callers.is_empty(), "incoming CALLS");
+    let mut symbol = with_edge_guidance(symbol, callers.is_empty(), "incoming CALLS");
+    // A hook/component is used through USES_HOOK/RENDERS, not CALLS. Saying
+    // "no callers" hides 50 real usages; point at the edge kind that exists.
+    if callers.is_empty() {
+      if let Some(id) = symbol.resolved_id.clone() {
+        let hooks = self.store.edges_in(&id, "USES_HOOK")?.len();
+        let renders = self.store.edges_in(&id, "RENDERS")?.len();
+        if hooks + renders > 0 {
+          symbol.next_step = Some(format!(
+            "No incoming CALLS; {} component(s) use this symbol via USES_HOOK/RENDERS. Run references to list them.",
+            hooks + renders
+          ));
+        }
+      }
+    }
     Ok(CallersResponse { symbol, callers })
   }
 
@@ -508,7 +661,16 @@ impl GraphQuery {
         .collect(),
       _ => Vec::new(),
     };
+    let symbol = with_edge_guidance(
+      symbol,
+      references.is_empty(),
+      "references other than DEFINES",
+    );
     Ok(ReferencesResponse { symbol, references })
+  }
+
+  pub fn explain(&self, name: &str, limit: usize) -> Result<crate::explain::ExplainResponse> {
+    crate::explain::explain_with_store(&self.store, name, limit)
   }
 
   pub fn stats(&self) -> Result<StatsResponse> {
@@ -533,20 +695,51 @@ impl GraphQuery {
       graphs: None,
       serve_started_at: None,
       memory_loaded_at: None,
+      last_index: self.store.last_index_timings()?,
     })
   }
 
   pub fn coverage(&self, limit: usize) -> Result<CoverageResponse> {
+    self.coverage_with_test_policy(limit, false)
+  }
+
+  pub fn coverage_including_tests(&self, limit: usize) -> Result<CoverageResponse> {
+    self.coverage_with_test_policy(limit, true)
+  }
+
+  fn coverage_with_test_policy(
+    &self,
+    limit: usize,
+    include_tests: bool,
+  ) -> Result<CoverageResponse> {
     let rows = self.store.coverage_holes()?;
+    let client_graph = self.store.is_client_graph();
     let mut summary = CoverageSummary::default();
-    for (node, _) in &rows {
+    let mut holes = Vec::new();
+    for (node, missing) in rows {
+      if !include_tests && crate::test_paths::is_test_source_path(node.path.as_deref()) {
+        summary.test_holes_excluded += 1;
+        continue;
+      }
       match node.kind.as_str() {
         "route" => summary.route_without_handles += 1,
         "table" => summary.table_without_reads_writes += 1,
         "ch_table" => summary.ch_table_without_reads_writes += 1,
         "collection" => summary.collection_without_reads_writes += 1,
+        // A client app has no server resolvers: its operations are not holes.
+        "gql" if client_graph => summary.client_operations += 1,
         "gql" => summary.gql_without_resolves += 1,
         _ => {}
+      }
+      if !(client_graph && node.kind == "gql") {
+        holes.push(CoverageHole {
+          id: node.id,
+          kind: node.kind,
+          name: node.name,
+          path: node.path,
+          missing,
+          root: None,
+        });
       }
     }
     summary.total_holes = summary.route_without_handles
@@ -554,18 +747,7 @@ impl GraphQuery {
       + summary.ch_table_without_reads_writes
       + summary.collection_without_reads_writes
       + summary.gql_without_resolves;
-    let holes = rows
-      .into_iter()
-      .take(limit)
-      .map(|(node, missing)| CoverageHole {
-        id: node.id,
-        kind: node.kind,
-        name: node.name,
-        path: node.path,
-        missing,
-        root: None,
-      })
-      .collect();
+    let holes = holes.into_iter().take(limit).collect();
     Ok(CoverageResponse { summary, holes })
   }
 
@@ -752,6 +934,139 @@ fn module_path_status(status: &str, note: &str) -> ModulePathResponse {
   }
 }
 
+/// Shortest path from `from` to `to` over `edge_kinds` (default: everything but `DEFINES`).
+///
+/// Resolution follows `module_path`: the names are resolved first, and a
+/// resolution failure is a response status, not an error.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn shortest_path_from_memory(
+  store: &GraphStore,
+  memory: &MemoryGraph,
+  from: &str,
+  to: &str,
+  edge_kinds: Option<Vec<String>>,
+  direction: PathDirection,
+  max_hops: usize,
+) -> Result<PathResponse> {
+  let normalized: Vec<String> = edge_kinds
+    .unwrap_or_default()
+    .into_iter()
+    .map(|kind| kind.trim().to_ascii_uppercase())
+    .filter(|kind| !kind.is_empty())
+    .collect();
+  let kinds = if normalized.is_empty() {
+    None
+  } else {
+    Some(normalized)
+  };
+  let (kind_labels, kind_filter) = effective_path_kinds(kinds);
+
+  let mut response = PathResponse {
+    from: from.to_owned(),
+    to: to.to_owned(),
+    status: "not_found".to_owned(),
+    reason: Some("missing_node".to_owned()),
+    hops: 0,
+    direction: direction.as_str().to_owned(),
+    max_hops,
+    edge_kinds: kind_labels,
+    nodes: Vec::new(),
+    edges: Vec::new(),
+    from_id: None,
+    to_id: None,
+    searched_nodes: 0,
+    partial: false,
+    note: PATH_MISSING_NOTE.to_owned(),
+    next_step: Some(PATH_MISSING_NEXT_STEP.to_owned()),
+  };
+
+  let from_resolved = resolve_symbol(store, from)?;
+  let to_resolved = resolve_symbol(store, to)?;
+  let (from_id, to_id) = match (from_resolved, to_resolved) {
+    (ResolveResult::Unique(from_id), ResolveResult::Unique(to_id)) => (from_id, to_id),
+    (ResolveResult::NotFound, _) | (_, ResolveResult::NotFound) => return Ok(response),
+    _ => {
+      response.status = "ambiguous".to_owned();
+      response.reason = None;
+      response.note = PATH_AMBIGUOUS_NOTE.to_owned();
+      response.next_step = Some(PATH_AMBIGUOUS_NEXT_STEP.to_owned());
+      return Ok(response);
+    }
+  };
+
+  if memory.node(&from_id).is_none() || memory.node(&to_id).is_none() {
+    return Ok(response);
+  }
+  response.from_id = Some(from_id.clone());
+  response.to_id = Some(to_id.clone());
+
+  let hit = memory.shortest_path(
+    &from_id,
+    &to_id,
+    &kind_filter,
+    direction,
+    max_hops,
+    DEFAULT_PATH_NODES,
+  );
+  response.searched_nodes = hit.searched_nodes;
+  response.nodes = hit.nodes.into_iter().map(node_ref).collect();
+  response.edges = hit.edges.into_iter().map(subgraph_edge_ref).collect();
+  response.hops = hit.hops;
+
+  let (status, note, next_step, partial) = match hit.status {
+    PathStatus::Chain => ("ok", PATH_CHAIN_NOTE, None, false),
+    PathStatus::Same => ("same", PATH_SAME_NOTE, None, false),
+    PathStatus::NotFound => match hit.reason {
+      Some(PathReason::NoPath) => (
+        "not_found",
+        PATH_NO_PATH_NOTE,
+        Some(PATH_NO_PATH_NEXT_STEP),
+        false,
+      ),
+      _ => (
+        "not_found",
+        PATH_MISSING_NOTE,
+        Some(PATH_MISSING_NEXT_STEP),
+        false,
+      ),
+    },
+    PathStatus::Limit => match hit.reason {
+      Some(PathReason::MaxHops) => (
+        "limit",
+        PATH_MAX_HOPS_NOTE,
+        Some(PATH_MAX_HOPS_NEXT_STEP),
+        true,
+      ),
+      _ => ("limit", PATH_BUDGET_NOTE, Some(PATH_BUDGET_NEXT_STEP), true),
+    },
+  };
+  response.status = status.to_owned();
+  response.reason = match status {
+    "ok" | "same" => None,
+    "not_found" => Some(
+      if hit.reason == Some(PathReason::NoPath) {
+        "no_path"
+      } else {
+        "missing_node"
+      }
+      .to_owned(),
+    ),
+    "limit" => Some(
+      if hit.reason == Some(PathReason::MaxHops) {
+        "max_hops"
+      } else {
+        "budget"
+      }
+      .to_owned(),
+    ),
+    _ => None,
+  };
+  response.note = note.to_owned();
+  response.next_step = next_step.map(str::to_owned);
+  response.partial = partial;
+  Ok(response)
+}
+
 pub(crate) fn modules_from_memory(memory: &MemoryGraph, limit: usize) -> ModulesResponse {
   let found: ModuleGraph = memory.module_imports(limit);
   ModulesResponse {
@@ -792,19 +1107,58 @@ pub fn blast_radius_with_memory(
   let resolved = resolve_symbol(store, name)?;
   let mut symbol = symbol_response(name, &resolved);
 
-  let (origin, nodes, edges, subgraph_partial, omitted_by_limit) = match resolved {
+  let (origin, mut nodes, mut edges, subgraph_partial, omitted_by_limit) = match resolved {
     ResolveResult::Unique(id) => {
       let subgraph = memory.blast_radius(&id, depth, Some(&edge_kind_filter), limit)?;
       (
         Some(id),
-        subgraph.nodes.into_iter().map(node_ref).collect(),
-        subgraph.edges.into_iter().map(subgraph_edge_ref).collect(),
+        subgraph.nodes.into_iter().map(node_ref).collect::<Vec<_>>(),
+        subgraph
+          .edges
+          .into_iter()
+          .map(subgraph_edge_ref)
+          .collect::<Vec<_>>(),
         subgraph.partial,
         subgraph.omitted,
       )
     }
     _ => (None, Vec::new(), Vec::new(), false, 0),
   };
+
+  // Specs and `tests/` fixtures share the graph with production code. They are
+  // not what "what may be affected" means for a change in a source file, so the
+  // default radius hides them; the count stays visible in `summary`.
+  let origin_is_test = match &origin {
+    Some(id) => store
+      .get_node(id)?
+      .and_then(|node| node.path)
+      .is_some_and(|path| crate::test_paths::is_test_source_path(Some(&path))),
+    None => false,
+  };
+  let mut test_nodes_hidden = 0usize;
+  if !origin_is_test {
+    let has_production = nodes.iter().any(|node| {
+      node
+        .path
+        .as_deref()
+        .is_some_and(|path| !crate::test_paths::is_test_source_path(Some(path)))
+    });
+    if has_production {
+      let test_ids: std::collections::HashSet<String> = nodes
+        .iter()
+        .filter(|node| {
+          node
+            .path
+            .as_deref()
+            .is_some_and(|path| crate::test_paths::is_test_source_path(Some(path)))
+        })
+        .map(|node| node.id.clone())
+        .collect();
+      test_nodes_hidden = test_ids.len();
+      nodes.retain(|node| !test_ids.contains(&node.id));
+      edges.retain(|edge| !test_ids.contains(&edge.src) && !test_ids.contains(&edge.dst));
+    }
+  }
 
   let unlinked = match &origin {
     Some(id) => unlinked_reason(store, id)?,
@@ -819,6 +1173,11 @@ pub fn blast_radius_with_memory(
     ));
   }
   let summary = impact_summary(nodes.len(), omitted_by_limit, unlinked.as_deref());
+  let summary = if test_nodes_hidden > 0 {
+    format!("{summary}; test_nodes_hidden: {test_nodes_hidden}")
+  } else {
+    summary
+  };
 
   Ok(BlastRadiusResponse {
     symbol,
@@ -850,7 +1209,7 @@ pub fn route_to_data_with_memory(
   }
 
   let (edge_kind_labels, edge_kind_filter) = effective_route_to_data_edge_kinds(edge_kinds);
-  let resolved = resolve_symbol(store, name)?;
+  let resolved = prefer_route_kind(resolve_symbol(store, name)?);
   let mut symbol = symbol_response(name, &resolved);
 
   let (origin, nodes, edges, subgraph_partial, omitted_by_limit) = match resolved {
@@ -867,9 +1226,12 @@ pub fn route_to_data_with_memory(
     _ => (None, Vec::new(), Vec::new(), false, 0),
   };
 
-  let unlinked = match &origin {
-    Some(id) => route_unlinked(store, id, &edges, omitted_by_limit > 0)?,
-    None => None,
+  let (unlinked, unlinked_kind) = match &origin {
+    Some(id) => match route_unlinked(store, id, &edges, omitted_by_limit > 0)? {
+      Some((kind, note)) => (Some(note), Some(kind.to_owned())),
+      None => (None, None),
+    },
+    None => (None, None),
   };
   let partial = symbol.partial || subgraph_partial || unlinked.is_some();
   symbol.partial = partial;
@@ -889,6 +1251,7 @@ pub fn route_to_data_with_memory(
     edges,
     omitted_by_limit,
     unlinked,
+    unlinked_kind,
   })
 }
 
@@ -904,7 +1267,16 @@ fn impact_summary(count: usize, omitted: usize, unlinked: Option<&str>) -> Strin
   summary
 }
 
-fn unlinked_reason(store: &GraphStore, id: &str) -> Result<Option<String>> {
+pub(crate) fn unlinked_reason(store: &GraphStore, id: &str) -> Result<Option<String>> {
+  Ok(unlinked_reason_kind(store, id)?.map(|(_, note)| note))
+}
+
+/// Reason a data/env/topic node has no useful static edge, with a stable
+/// `reason_kind` (`no_reads_writes`, `no_reads`, `no_publishes_consumes`).
+pub(crate) fn unlinked_reason_kind(
+  store: &GraphStore,
+  id: &str,
+) -> Result<Option<(&'static str, String)>> {
   let Some(node) = store.get_node(id)? else {
     return Ok(None);
   };
@@ -912,24 +1284,28 @@ fn unlinked_reason(store: &GraphStore, id: &str) -> Result<Option<String>> {
   Ok(match node.kind.as_str() {
     "column" | "table" | "collection" | "ch_table" | "ch_column" | "ch_mv" => {
       if incoming("READS")? + incoming("WRITES")? == 0 {
-        Some(
+        Some((
+          "no_reads_writes",
           "no static READS or WRITES on this node. Dynamic SQL, ident, and ORM calls are not in the graph."
             .to_owned(),
-        )
+        ))
       } else {
         None
       }
     }
     "env" => {
       if incoming("READS")? == 0 {
-        Some("no static READS on this env var.".to_owned())
+        Some(("no_reads", "no static READS on this env var.".to_owned()))
       } else {
         None
       }
     }
     "topic" | "queue" | "exchange" => {
       if incoming("PUBLISHES")? + incoming("CONSUMES")? == 0 {
-        Some("no static PUBLISHES or CONSUMES on this node.".to_owned())
+        Some((
+          "no_publishes_consumes",
+          "no static PUBLISHES or CONSUMES on this node.".to_owned(),
+        ))
       } else {
         None
       }
@@ -943,18 +1319,28 @@ fn route_unlinked(
   id: &str,
   edges: &[SubgraphEdgeRef],
   truncated: bool,
-) -> Result<Option<String>> {
+) -> Result<Option<(&'static str, String)>> {
   let Some(node) = store.get_node(id)? else {
     return Ok(None);
   };
+  // Fixtures from `*.spec.*`/`tests/` register real-looking routes with dummy
+  // handlers. Saying "no data" there is noise: coverage already hides these
+  // holes, so name the reason instead.
+  if crate::test_paths::is_test_source_path(node.path.as_deref()) {
+    return Ok(Some((
+      "test_fixture",
+      format!(
+        "defined in a test file (`{}`); its routes/handlers are fixtures, not production paths.",
+        node.path.as_deref().unwrap_or("?")
+      ),
+    )));
+  }
   let outgoing = |kind: &str| -> Result<usize> { Ok(store.edges_out(id, kind)?.len()) };
   if node.kind == "route" && outgoing("HANDLES")? == 0 {
-    return Ok(Some(
-      "no HANDLES from this route. Dynamic and anonymous handlers are not in the graph.".to_owned(),
-    ));
+    return Ok(Some(("no_handler", UNLINKED_NO_HANDLER.to_owned())));
   }
   if node.kind == "gql" && outgoing("RESOLVES")? == 0 {
-    return Ok(Some("no RESOLVES from this operation.".to_owned()));
+    return Ok(Some(("no_resolver", UNLINKED_NO_RESOLVER.to_owned())));
   }
   if truncated || !matches!(node.kind.as_str(), "route" | "gql") {
     return Ok(None);
@@ -966,16 +1352,63 @@ fn route_unlinked(
     )
   });
   if has_data {
-    Ok(None)
-  } else {
-    Ok(Some(
-      "no static READS, WRITES, PUBLISHES, or CONSUMES on this path. That is not proof the route touches no data."
-        .to_owned(),
-    ))
+    return Ok(None);
   }
+  // A chain that ends at a client for another service (auth service, orgs2,
+  // blockchain, ClickHouse, outbox) is not a lost edge: the data is outside
+  // this repository. Say that instead of the vague `no_data`.
+  if let Some((label, id)) = external_boundary(store, edges)? {
+    return Ok(Some((
+      "external",
+      format!(
+        "no local data: the static chain ends at the {label} boundary `{id}`. The data lives outside this repository, so READS/WRITES cannot appear here."
+      ),
+    )));
+  }
+  Ok(Some((
+    "no_data",
+    "no static READS, WRITES, PUBLISHES, or CONSUMES on this path. That is not proof the route touches no data."
+      .to_owned(),
+  )))
 }
 
-fn resolve_symbol(store: &GraphStore, name: &str) -> Result<ResolveResult> {
+/// First remote/out-of-repo boundary reached by the walk, in stable order.
+/// Markers are path/id based because these clients are named differently in
+/// every repository (`AuthServiceClient`, `Orgs2Service`, `createClient`, …).
+fn external_boundary(
+  store: &GraphStore,
+  edges: &[SubgraphEdgeRef],
+) -> Result<Option<(&'static str, String)>> {
+  let mut candidates: Vec<&str> = edges.iter().map(|edge| edge.dst.as_str()).collect();
+  candidates.sort_unstable();
+  candidates.dedup();
+  for id in candidates {
+    if id.starts_with("http_call:") {
+      return Ok(Some(("HTTP API", id.to_owned())));
+    }
+    let Some(node) = store.get_node(id)? else {
+      continue;
+    };
+    let path = node.path.as_deref().unwrap_or("");
+    let label = if path.contains("services/clients/") {
+      "remote service client"
+    } else if path.contains("services/external/") || path.contains("/external/") {
+      "external service"
+    } else if path.contains("blockchain") {
+      "blockchain"
+    } else if path.contains("clickhouse") || id.contains("ChDbQuery") {
+      "ClickHouse"
+    } else if path.contains("outbox") {
+      "outbox"
+    } else {
+      continue;
+    };
+    return Ok(Some((label, id.to_owned())));
+  }
+  Ok(None)
+}
+
+pub(crate) fn resolve_symbol(store: &GraphStore, name: &str) -> Result<ResolveResult> {
   if let Some(node) = store.get_node(name)? {
     return Ok(ResolveResult::Unique(node.id));
   }
@@ -988,7 +1421,27 @@ fn resolve_symbol(store: &GraphStore, name: &str) -> Result<ResolveResult> {
   }
 }
 
-fn symbol_response(name: &str, resolved: &ResolveResult) -> SymbolResponse {
+/// A synthetic inline route handler has the same display name as its route
+/// (`fn:...#PATCH /:id` / `route:PATCH /:id`). `route_to_data` is asked about
+/// routes, so prefer the route/gql candidate instead of forcing the caller to
+/// pass a full id.
+fn prefer_route_kind(resolved: ResolveResult) -> ResolveResult {
+  let ResolveResult::Ambiguous(nodes) = resolved else {
+    return resolved;
+  };
+  let routes: Vec<Node> = nodes
+    .iter()
+    .filter(|n| matches!(n.kind.as_str(), "route" | "gql"))
+    .cloned()
+    .collect();
+  match routes.len() {
+    1 => ResolveResult::Unique(routes[0].id.clone()),
+    0 => ResolveResult::Ambiguous(nodes),
+    _ => ResolveResult::Ambiguous(routes),
+  }
+}
+
+pub(crate) fn symbol_response(name: &str, resolved: &ResolveResult) -> SymbolResponse {
   match resolved {
     ResolveResult::Unique(id) => SymbolResponse {
       symbol: name.to_owned(),
@@ -1119,7 +1572,7 @@ fn subgraph_edge_ref(edge: SubgraphEdge) -> SubgraphEdgeRef {
   }
 }
 
-fn edge_ref(incident: IncidentEdge) -> EdgeRef {
+pub(crate) fn edge_ref(incident: IncidentEdge) -> EdgeRef {
   EdgeRef {
     id: incident.neighbor.id,
     kind: incident.neighbor.kind,
@@ -1228,6 +1681,15 @@ mod tests {
     assert_eq!(by_name.matches.len(), 1);
     assert_eq!(by_name.matches[0].id, "fn:demo::b");
     assert!(!by_name.partial);
+    assert_eq!(by_name.total, 1);
+    assert_eq!(by_name.omitted, 0);
+
+    let limited = query.find("helper", 1).unwrap();
+    assert_eq!(limited.matches.len(), 1);
+    assert_eq!(limited.total, 2);
+    assert_eq!(limited.omitted, 1);
+    assert!(limited.partial);
+    assert_eq!(limited.status, "partial");
 
     let by_id = query.find("fn:demo::a", DEFAULT_LIMIT).unwrap();
     assert_eq!(by_id.matches.len(), 1);
@@ -1385,6 +1847,36 @@ mod tests {
     assert_eq!(missing.status, "not_found");
     assert!(missing.matches.is_empty());
     assert!(missing.next_step.is_some());
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn find_contains_mode_and_auto_fallback() {
+    let (path, query) = setup_query();
+
+    let auto = query.find("elpe", DEFAULT_LIMIT).unwrap();
+    assert_eq!(auto.matched_by, "contains");
+    assert_eq!(auto.status, "ok");
+    assert_eq!(auto.matches.len(), 2);
+
+    let forced = query
+      .find_with_mode("helper", DEFAULT_LIMIT, FindMode::Contains)
+      .unwrap();
+    assert_eq!(forced.matched_by, "contains");
+    assert_eq!(forced.matches.len(), 2);
+
+    let exact = query
+      .find_with_mode("helper", DEFAULT_LIMIT, FindMode::Exact)
+      .unwrap();
+    assert_eq!(exact.matched_by, "exact");
+    assert_eq!(exact.matches.len(), 2);
+
+    let missing = query
+      .find_with_mode("nope", DEFAULT_LIMIT, FindMode::Contains)
+      .unwrap();
+    assert_eq!(missing.status, "not_found");
+    assert!(missing.matches.is_empty());
 
     let _ = fs::remove_file(path);
   }
@@ -1749,9 +2241,43 @@ mod tests {
       .route_to_data("GET /health", 2, None, DEFAULT_LIMIT)
       .unwrap();
     assert!(result.symbol.partial);
+    assert_eq!(result.unlinked_kind.as_deref(), Some("no_handler"));
     let note = result.unlinked.expect("unlinked");
     assert!(note.contains("no HANDLES"));
     assert!(!note.to_lowercase().contains("safe"));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn route_to_data_gql_without_resolver_is_no_resolver() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![Node {
+            id: "gql:Query.dashboard".to_owned(),
+            kind: "gql".to_owned(),
+            name: Some("Query.dashboard".to_owned()),
+            path: Some("src/schema/index.ts".to_owned()),
+            line: None,
+          }],
+          edges: vec![],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .route_to_data("gql:Query.dashboard", 2, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert!(result.symbol.partial);
+    assert_eq!(result.unlinked_kind.as_deref(), Some("no_resolver"));
+    let note = result.unlinked.expect("unlinked");
+    assert!(note.contains("no RESOLVES"));
 
     let _ = fs::remove_file(path);
   }
@@ -1796,8 +2322,169 @@ mod tests {
       .route_to_data("GET /health", 2, None, DEFAULT_LIMIT)
       .unwrap();
     assert!(result.symbol.partial);
+    assert_eq!(result.unlinked_kind.as_deref(), Some("no_data"));
     let note = result.unlinked.expect("unlinked");
     assert!(note.contains("not proof the route touches no data"));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn route_to_data_test_fixture_route_is_not_no_data() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "route:GET /open".to_owned(),
+              kind: "route".to_owned(),
+              name: Some("GET /open".to_owned()),
+              path: Some("src/routes/permissions.spec.js".to_owned()),
+              line: Some(18),
+            },
+            Node {
+              id: "fn:src/routes/permissions.spec.js::handler".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("handler".to_owned()),
+              path: Some("src/routes/permissions.spec.js".to_owned()),
+              line: Some(17),
+            },
+          ],
+          edges: vec![Edge::new(
+            "route:GET /open",
+            "fn:src/routes/permissions.spec.js::handler",
+            "HANDLES",
+            0.9,
+          )],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .route_to_data("route:GET /open", 2, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert_eq!(result.unlinked_kind.as_deref(), Some("test_fixture"));
+    let note = result.unlinked.expect("unlinked");
+    assert!(note.contains("test file"), "{note}");
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn route_to_data_external_client_is_external_not_no_data() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "gql:Query.roles".to_owned(),
+              kind: "gql".to_owned(),
+              name: Some("Query.roles".to_owned()),
+              path: Some("src/schema/role.js".to_owned()),
+              line: None,
+            },
+            Node {
+              id: "fn:src/schema/role.js#roles.resolve".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("roles.resolve".to_owned()),
+              path: Some("src/schema/role.js".to_owned()),
+              line: None,
+            },
+            Node {
+              id: "fn:src/common/services/clients/auth-client.ts#AuthClient.getRoles".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("AuthClient.getRoles".to_owned()),
+              path: Some("src/common/services/clients/auth-client.ts".to_owned()),
+              line: None,
+            },
+          ],
+          edges: vec![
+            Edge::new(
+              "gql:Query.roles",
+              "fn:src/schema/role.js#roles.resolve",
+              "RESOLVES",
+              0.9,
+            ),
+            Edge::new(
+              "fn:src/schema/role.js#roles.resolve",
+              "fn:src/common/services/clients/auth-client.ts#AuthClient.getRoles",
+              "CALLS",
+              0.9,
+            ),
+          ],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .route_to_data("gql:Query.roles", 2, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert_eq!(result.unlinked_kind.as_deref(), Some("external"));
+    let note = result.unlinked.expect("unlinked");
+    assert!(note.contains("remote service client"), "{note}");
+    assert!(note.contains("auth-client.ts"), "{note}");
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn route_to_data_short_name_prefers_route_over_inline_fn() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            Node {
+              id: "route:PATCH /:id".to_owned(),
+              kind: "route".to_owned(),
+              name: Some("PATCH /:id".to_owned()),
+              path: Some("src/routes/x.ts".to_owned()),
+              line: Some(4),
+            },
+            Node {
+              id: "fn:src/routes/x.ts#PATCH /:id".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("PATCH /:id".to_owned()),
+              path: Some("src/routes/x.ts".to_owned()),
+              line: Some(4),
+            },
+          ],
+          edges: vec![Edge::new(
+            "route:PATCH /:id",
+            "fn:src/routes/x.ts#PATCH /:id",
+            "HANDLES",
+            0.9,
+          )],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .route_to_data("PATCH /:id", 2, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert_eq!(
+      result.symbol.resolved_id.as_deref(),
+      Some("route:PATCH /:id")
+    );
+    assert_ne!(result.symbol.status, "ambiguous");
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:src/routes/x.ts#PATCH /:id"));
 
     let _ = fs::remove_file(path);
   }
@@ -2369,6 +3056,50 @@ mod tests {
     let with_file = graph.module_import_path("mod:a", "mod:b");
     assert_eq!(with_file.edges[0].source_path.as_deref(), Some("src/a.rs"));
     assert_eq!(with_file.edges[0].source_line, Some(4));
+  }
+
+  #[test]
+  fn path_response_serde_shape() {
+    let response = PathResponse {
+      from: "fn:a".to_owned(),
+      to: "fn:b".to_owned(),
+      status: "ok".to_owned(),
+      reason: None,
+      hops: 1,
+      direction: "out".to_owned(),
+      max_hops: DEFAULT_PATH_HOPS,
+      edge_kinds: vec!["CALLS".to_owned()],
+      nodes: vec![
+        node_ref(bare_node("fn:a", "fn")),
+        node_ref(bare_node("fn:b", "fn")),
+      ],
+      edges: vec![SubgraphEdgeRef {
+        src: "fn:a".to_owned(),
+        dst: "fn:b".to_owned(),
+        kind: "CALLS".to_owned(),
+        confidence: 0.9,
+        provenance: Some(Provenance {
+          extractor: "test".to_owned(),
+          file: Some("src/a.rs".to_owned()),
+          line: Some(4),
+        }),
+      }],
+      from_id: Some("fn:a".to_owned()),
+      to_id: Some("fn:b".to_owned()),
+      searched_nodes: 2,
+      partial: false,
+      note: PATH_CHAIN_NOTE.to_owned(),
+      next_step: None,
+    };
+    let json = serde_json::to_value(&response).unwrap();
+    assert_eq!(json["status"], "ok");
+    assert!(json.get("reason").is_none());
+    assert_eq!(json["partial"], false);
+    assert_eq!(json["searched_nodes"], 2);
+    assert_eq!(json["edges"][0]["kind"], "CALLS");
+    assert_eq!(json["edges"][0]["provenance"]["file"], "src/a.rs");
+    assert!(json.get("next_step").is_none());
+    assert_eq!(json["note"], PATH_CHAIN_NOTE);
   }
 
   #[test]

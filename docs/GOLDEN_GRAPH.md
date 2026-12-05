@@ -1,32 +1,32 @@
-# Эталонный граф (golden graph) — graph-ai
+# Golden graph — graph-ai
 
-Как хранить «ожидаемый результат» индексации для тестов и CI.
+How to store the "expected result" of indexing for tests and CI.
 
-**Решение (N-4):** JSON в git + SQLite только как рабочее хранилище (не как эталон).
+**Decision (N-4):** JSON in git + SQLite only as a working store (not as the reference).
 
 ---
 
-## Суть решения
+## The essence of the decision
 
-| Что | Формат | Где |
+| What | Format | Where |
 |-----|--------|-----|
-| Рабочий граф после `index` | SQLite (`.graph-ai/graph.db`) | Локально, в `.gitignore` |
-| Эталон для тестов | **JSON** | В git, рядом с тестами или demo |
-| Полный dump SQLite | Не используем | Не коммитим в репозиторий |
+| The working graph after `index` | SQLite (`.graph-ai/graph.db`) | Locally, in `.gitignore` |
+| The reference for tests | **JSON** | In git, next to the tests or the demo |
+| A full SQLite dump | Not used | We do not commit it to the repository |
 
-**Почему не чистый JSON всего графа:** на большом репо эталон раздуется до десятков тысяч узлов — не для git и не для review.
+**Why not pure JSON of the whole graph:** on a large repo the reference would balloon to tens of thousands of nodes — not for git and not for review.
 
-**Почему не SQLite dump:** в diff PR не видно, что изменилось; править руками неудобно.
+**Why not a SQLite dump:** a PR diff does not show what changed; editing by hand is inconvenient.
 
-**Компромисс:** в git лежит JSON с **ожидаемым подмножеством** узлов и рёбер — только то, что важно для конкретного сценария или версии.
+**Compromise:** git holds JSON with an **expected subset** of nodes and edges — only what matters for a specific scenario or version.
 
 ---
 
-## Принцип: эталон по сценарию, не снимок всего репо
+## Principle: a reference per scenario, not a snapshot of the whole repo
 
-Один JSON-файл = один проверяемый сценарий (или одна версия extractors).
+One JSON file = one checkable scenario (or one version of the extractors).
 
-Примеры имён (когда появится demo):
+Name examples (when the demo appears):
 
 ```
 golden/
@@ -35,13 +35,13 @@ golden/
   v0.2-pg-mongo.json            # data-slice pg-queries + mongodb-queries (#5)
   v0.2-env.json                 # data-slice env-vars (#6)
   v0.2-axum.json                # data-slice axum-routes HANDLES (#7)
-  v0.2-blast-radius.json        # полный vertical slice (#10)
+  v0.2-blast-radius.json        # full vertical slice (#10)
   v0.3-express.json             # fullstack-slice express-routes HANDLES
   v0.3-nestjs.json              # nestjs-routes
   v0.3-graphql.json             # gql + RESOLVES
   v0.3-react.json               # component + RENDERS
   v0.3-http.json                # component CALLS route
-  v0.3-fullstack.json           # UI → API → handler → data (полный slice)
+  v0.3-fullstack.json           # UI → API → handler → data (full slice)
   v0.4-orm-kafka.json           # sequelize table + kafkajs topic (+ InjectModel / KafkaTopics v0.4.1)
   v0.5-prisma.json              # Prisma schema table/column + client READS/WRITES
   v0.5-typeorm.json             # TypeORM @Entity table/column + repo READS/WRITES
@@ -49,24 +49,36 @@ golden/
   v0.5-rabbitmq.json            # amqplib exchange/queue/binding + PUBLISHES/CONSUMES
   v0.5-clickhouse.json          # ClickHouse ch_table/ch_mv + client READS/WRITES
   v0.5-fastify.json             # Fastify get/post/register prefix + HANDLES
-  v0.6-precision-calls.json / v0.6-precision-handles.json  # замер precision CALLS (rust-mini) и HANDLES (fullstack-slice)
+  v0.6-precision-calls.json / v0.6-precision-handles.json  # precision measurement for CALLS (rust-mini) and HANDLES (fullstack-slice)
   v0.6-mongo.json               # native db.collection + mongoose model/Schema, users + orders
   v0.6-apollo.json              # unique *Document (codegen) → gql:Query.users + UsersPage CALLS
+  v0.10-impact.json             # snapshot of the `impact` response (not a `check` golden)
+  v0.11-http-call.json          # http_call for unresolved literals (P-09)
+  v0.11-workspace-links.json    # normalized workspace artifact (repo names, no timestamps)
 ```
 
 CI: `graph-ai index . && graph-ai check golden/v0.1-rust.json`  
-Команда `check` сравнивает SQLite после индексации с JSON-эталоном.
+The `check` command compares SQLite after indexing with the JSON reference.
 
-**Автотесты:** E2E в `crates/ctxspan/tests/` (`golden*.rs`, `regression.rs`) — `init` → `index fixture` → `check golden`. Изоляция через `tests/common/mod.rs` (temp `.ctxspan`, не workspace). При новом сценарии — JSON здесь **и** тест. См. [DEV.md § Тестирование](DEV.md#тестирование).
+**Automated tests:** E2E in `crates/ctxspan/tests/` (`golden*.rs`, `regression.rs`) — `init` → `index fixture` → `check golden`. Isolation via `tests/common/mod.rs` (temp `.ctxspan`, not the workspace). With a new scenario — JSON here **and** a test. See [DEV.md § Testing](DEV.md#testing).
+
+`v0.10-impact.json` — a **snapshot of the `impact` response**, not a `check` reference: `ctxspan check` does not read it.
+`v0.11-http-call.json` — a regular `check` reference for `fixtures/v0.11-http-call`: `http_call:` nodes and CALLS.
+`v0.11-workspace-links.json` — a normalized artifact: `repos[].root` replaced with names, `generated_at`/`config_hash`/`evidence` dropped. The test `crates/ctxspan/tests/workspace.rs::workspace_links_match_normalized_golden` builds it from two fixture repos.
+The test `crates/ctxspan/tests/impact.rs::impact_snapshot_matches_golden` compares the projection of the response
+(`changed`, `affected` with `distance`/`relation`/`severity`, `checklist` (ids of the top 10), `severity_counts`,
+`worst_severity`, `confidence` (`min`/`median`/`low_edges`/`samples`, rounded to 3 digits),
+`test_targets_excluded`, `summary` counters and `unmatched_files`). `stale*`, `index_age_seconds` and raw
+floats (`confidence`, `min_confidence`) are not part of the projection.
 
 ---
 
-## Формат JSON (черновик)
+## JSON format (draft)
 
 ```json
 {
   "version": 1,
-  "description": "Ожидаемые узлы и рёбра после индексации demo-server",
+  "description": "Expected nodes and edges after indexing demo-server",
   "nodes": [
     {
       "id": "fn:server::routes::users::create_user",
@@ -101,44 +113,44 @@ CI: `graph-ai index . && graph-ai check golden/v0.1-rust.json`
 }
 ```
 
-### Поля
+### Fields
 
-| Поле | Обязательно | Смысл |
+| Field | Required | Meaning |
 |------|-------------|-------|
-| `version` | да | Версия схемы JSON (пока `1`) |
-| `description` | нет | Человекочитаемый комментарий |
-| `nodes` | нет* | Узлы, которые **должны** быть в графе |
-| `edges` | да | Рёбра, которые **должны** быть |
-| `min_confidence` | нет | Минимальная уверенность ребра (default 0.0) |
+| `version` | yes | The JSON schema version (currently `1`) |
+| `description` | no | A human-readable comment |
+| `nodes` | no* | Nodes that **must** be in the graph |
+| `edges` | yes | Edges that **must** be there |
+| `min_confidence` | no | The minimum confidence of an edge (default 0.0) |
 
-\* Для v0.1 достаточно только `edges`, если id узлов однозначно следуют из рёбер. Явный список `nodes` удобен для blast_radius-сценариев.
+\* For v0.1 only `edges` is enough, if the node ids follow unambiguously from the edges. An explicit `nodes` list is convenient for blast_radius scenarios.
 
 ### `options`
 
-| Опция | Default | Смысл |
+| Option | Default | Meaning |
 |-------|---------|-------|
-| `allow_extra_nodes` | `true` | В SQLite могут быть лишние узлы — не ошибка |
-| `allow_extra_edges` | `true` | Лишние рёбра — не ошибка (extractors улучшаются) |
-| `strict_nodes` | `false` | Если `true` — лишние узлы из списка `nodes` = fail |
+| `allow_extra_nodes` | `true` | SQLite may have extra nodes — not an error |
+| `allow_extra_edges` | `true` | Extra edges are not an error (extractors improve) |
+| `strict_nodes` | `false` | If `true` — extra nodes from the `nodes` list = fail |
 
-**Логика CI:** эталон задаёт **минимум** («это обязательно должно быть»), а не побайтовое равенство всего графа. Так проще эволюция extractors без постоянного переписывания эталона.
+**CI logic:** the reference sets a **minimum** ("this must be there"), not a byte-for-byte equality of the whole graph. That makes extractor evolution easier without constantly rewriting the reference.
 
 ---
 
-## Как работает `graph-ai check`
+## How `graph-ai check` works
 
 ```
-1. index репозитория → SQLite
-2. загрузить golden/*.json
-3. для каждого ребра в JSON:
-     есть ли (src, dst, kind) в SQLite?
+1. index the repository → SQLite
+2. load golden/*.json
+3. for each edge in the JSON:
+     is (src, dst, kind) present in SQLite?
      confidence >= min_confidence?
-4. для каждого узла в JSON (если strict):
-     есть ли id в SQLite?
-5. exit 0 / 1 + человекочитаемый diff в stdout
+4. for each node in the JSON (if strict):
+     is the id present in SQLite?
+5. exit 0 / 1 + a human-readable diff on stdout
 ```
 
-Пример вывода при ошибке:
+An example of the output on an error:
 
 ```
 FAIL golden/v0.1-rust-callers.json
@@ -148,43 +160,43 @@ FAIL golden/v0.1-rust-callers.json
 
 ---
 
-## Идентификаторы
+## Identifiers
 
-Формат `id`, `src`, `dst` — по [NODE_IDS.md](NODE_IDS.md): `kind:qualifier`.
+The format of `id`, `src`, `dst` — per [NODE_IDS.md](NODE_IDS.md): `kind:qualifier`.
 
 ---
 
-## Когда обновлять эталон
+## When to update the reference
 
-| Ситуация | Действие |
+| Situation | Action |
 |----------|----------|
-| Исправили баг extractor — граф стал **правильнее** | Обновить JSON в том же PR |
-| Добавили новый сценарий | Новый файл в `golden/` |
-| Рефакторинг demo (переименовали fn) | Обновить id в JSON |
+| Fixed an extractor bug — the graph became **more correct** | Update the JSON in the same PR |
+| Added a new scenario | A new file in `golden/` |
+| Refactored the demo (renamed a fn) | Update the ids in the JSON |
 
-Команда `graph-ai golden update golden/foo.json` (позже) — выгрузить текущие рёбра из SQLite в JSON для ручной правки. Не автоматический коммит без review.
-
----
-
-## Связь с demo
-
-Demo-репозиторий пока **не проектируем** (N-5).  
-Когда появится — в его корне или в graph-ai в `fixtures/` / `demo/` лежат JSON-эталоны.
-
-Kafka и RabbitMQ — **отдельные** golden-файлы (N-1).
+The `graph-ai golden update golden/foo.json` command (later) — dump the current edges from SQLite into JSON for manual editing. Not an automatic commit without review.
 
 ---
 
-## Что не делаем
+## Relation to the demo
 
-- Не храним `.graph-ai/graph.db` в git
-- Не использу SQL dump как эталон
-- Не требуем полного совпадения всего графа репозитория
+We are **not designing** the demo repository yet (N-5).  
+When it appears — JSON references live in its root, or in graph-ai under `fixtures/` / `demo/`.
+
+Kafka and RabbitMQ — **separate** golden files (N-1).
+
+---
+
+## What we do not do
+
+- We do not store `.graph-ai/graph.db` in git
+- We do not use a SQL dump as the reference
+- We do not require a full match of the entire repository graph
 
 ---
 
 ## ADR
 
-**ADR-013 (N-4):** эталон — JSON scenario-subset в git; SQLite — только runtime; `check` проверяет «ожидаемые рёбра есть», с опцией strict.
+**ADR-013 (N-4):** the reference is a JSON scenario-subset in git; SQLite is runtime only; `check` verifies "the expected edges are there", with a strict option.
 
-См. [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) — N-4 закрыт.
+See [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) — N-4 is closed.

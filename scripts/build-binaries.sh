@@ -3,7 +3,7 @@
 # Run this on macOS. Linux and Windows files are cross-compiled with cargo-zigbuild.
 #
 #   ./scripts/build-binaries.sh
-#   ./scripts/build-binaries.sh macos-aarch64 ubuntu-x86_64
+#   ./scripts/build-binaries.sh macos-aarch64 linux-x86_64
 #
 # Needs: rustup and cargo-zigbuild (`cargo install --locked cargo-zigbuild`).
 # Zig 0.14, 0.15 or 0.16 on PATH is used as-is. Anything else, including a missing
@@ -170,8 +170,8 @@ mkdir -p "$DIST"
 targets=(
   "ctxspan-macos-aarch64|macos|aarch64-apple-darwin"
   "ctxspan-macos-x86_64|macos|x86_64-apple-darwin"
-  "ctxspan-ubuntu-x86_64|zig|x86_64-unknown-linux-gnu.${GLIBC}"
-  "ctxspan-ubuntu-aarch64|zig|aarch64-unknown-linux-gnu.${GLIBC}"
+  "ctxspan-linux-x86_64|zig|x86_64-unknown-linux-gnu.${GLIBC}"
+  "ctxspan-linux-aarch64|zig|aarch64-unknown-linux-gnu.${GLIBC}"
   "ctxspan-windows-x86_64.exe|zig|x86_64-pc-windows-gnu"
 )
 
@@ -185,18 +185,18 @@ ctxspan-macos-aarch64
 ctxspan-macos-x86_64
   macOS 11 and newer on Intel.
 
-ctxspan-ubuntu-x86_64
+ctxspan-linux-x86_64
   Ubuntu 22.04, 24.04 and 26.04 on x86_64. Linked to glibc ${GLIBC}, so 22.04 is the oldest.
 
-ctxspan-ubuntu-aarch64
+ctxspan-linux-aarch64
   Same Ubuntu versions on arm64 (Graviton and other AArch64).
 
 ctxspan-windows-x86_64.exe
   Windows 10 and 11, 64-bit. No separate installer.
 
-Built by scripts/build-binaries.sh. The GitHub workflow on a v* tag still publishes
-only linux x86_64, macOS aarch64 and Windows x86_64, and its Linux file uses the
-glibc of the runner rather than ${GLIBC}.
+Built by scripts/build-binaries.sh. The GitHub workflow on a v* tag publishes
+the same names (the Windows file there is built with MSVC instead of mingw)
+plus SHA256SUMS, and its Linux files are linked to glibc ${GLIBC}.
 EOF
 
 any=0

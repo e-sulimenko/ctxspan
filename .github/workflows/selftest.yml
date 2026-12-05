@@ -1,0 +1,91 @@
+name: action-selftest
+
+on:
+  pull_request:
+    paths:
+      - action.yml
+      - scripts/action/**
+      - .github/workflows/selftest.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: bash -n
+        run: |
+          for file in scripts/action/*.sh scripts/action/tests/*.sh scripts/action/tests/fake-gh; do
+            bash -n "$file"
+          done
+      - name: shellcheck
+        run: |
+          if command -v shellcheck >/dev/null 2>&1; then
+            shellcheck -S warning scripts/action/*.sh scripts/action/tests/*.sh scripts/action/tests/fake-gh
+          else
+            echo "shellcheck is not installed; skipping"
+          fi
+      - name: unit tests
+        run: bash scripts/action/tests/lib_test.sh
+
+  dogfood:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: build ctxspan
+        run: cargo build -p ctxspan
+      - id: impact
+        uses: ./
+        with:
+          binary-path: target/debug/ctxspan
+          comment: "false"
+          fail-on: ""
+      - name: assert the report exists
+        run: |
+          test "${{ steps.impact.outputs.gate }}" = "pass"
+          test -s "${{ steps.impact.outputs.impact-json }}"
+          test -s "${{ steps.impact.outputs.impact-markdown }}"
+          test -s "${{ steps.impact.outputs.changed-files }}"
+
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: build ctxspan
+        run: cargo build -p ctxspan
+      - name: make a commit that touches the graph
+        run: |
+          git config user.email selftest@example.com
+          git config user.name selftest
+          printf '\n// action-selftest\n' >> crates/ctxspan/src/impact.rs
+          git add -A
+          git commit -m "action-selftest: touch a graph file"
+      - id: gate
+        continue-on-error: true
+        uses: ./
+        with:
+          base: HEAD~1
+          binary-path: target/debug/ctxspan
+          comment: "false"
+          fail-on: "low"
+          limit: "50"
+      - name: assert the gate exits 3 and is not confused with an error
+        run: |
+          test "${{ steps.gate.outcome }}" = "failure"
+          test "${{ steps.gate.outputs.gate }}" = "matched"

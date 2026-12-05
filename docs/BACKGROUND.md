@@ -1,172 +1,172 @@
-# Предыстория и обоснование — ctxspan
+# Background and rationale — ctxspan
 
-Откуда взялась идея, почему граф, а не только grep или RAG, и чем ctxspan **не** является.
+Where the idea came from, why a graph rather than grep or RAG alone, and what ctxspan is **not**.
 
-> Исходный неструктурированный диалог удалён; здесь — только то, что осталось актуальным для проекта.
-
----
-
-## Исток идеи
-
-1. Обсуждался [GraphLens](https://github.com/Neko1313/graphlens) — граф зависимостей + MCP для LLM.
-2. Вывод: идея **граф + MCP + экономия токенов** верная, но **клонировать GraphLens не нужно** (~80% его кода — языки, Neo4j, визуализация, экспорт).
-3. Следующий шаг мысли: не только **граф кода**, а **граф всей системы** — код ↔ API ↔ БД ↔ очереди ↔ env.
-4. Проект оформился как **ctxspan**: короткий контекст (span) для агента через MCP.
+> The original unstructured dialogue was removed; only what remains relevant to the project is kept here.
 
 ---
 
-## Чем ctxspan не является
+## Origin of the idea
 
-| | GraphLens / code graph | ctxspan (цель) |
+1. We discussed [GraphLens](https://github.com/Neko1313/graphlens) — a dependency graph + MCP for LLMs.
+2. Conclusion: the idea of **graph + MCP + token savings** is right, but **there is no need to clone GraphLens** (~80% of its code is languages, Neo4j, visualization, export).
+3. The next step in the thinking: not just a **code graph**, but a **graph of the whole system** — code ↔ API ↔ DB ↔ queues ↔ env.
+4. The project took shape as **ctxspan**: a short context (span) for an agent over MCP.
+
+---
+
+## What ctxspan is not
+
+| | GraphLens / code graph | ctxspan (goal) |
 |---|------------------------|----------------|
-| Scope | В основном код | Код + инфраструктура |
-| Позиция | Отдельный индексатор | Слой поверх Cursor, не замена IDE |
-| Storage | Часто Neo4j | SQLite + `.graph/` |
-| Языки v1 | Много сразу | Rust → TS/JS → React, плагинами |
-| Имя | — | ctxspan (рабочее, см. [NAMING.md](NAMING.md)) |
+| Scope | Mostly code | Code + infrastructure |
+| Position | A separate indexer | A layer on top of Cursor, not an IDE replacement |
+| Storage | Often Neo4j | SQLite + `.graph/` |
+| v1 languages | Many at once | Rust → TS/JS → React, as plugins |
+| Name | — | ctxspan (working name, see [NAMING.md](NAMING.md)) |
 
 ---
 
-## Зачем граф агенту (экономия токенов)
+## Why an agent needs a graph (token savings)
 
-**Без графа** на большом репо агент часто:
+**Without a graph**, on a large repo an agent often:
 
 ```
-grep → открыть 20 файлов → grep → …
+grep → open 20 files → grep → …
 ```
 
-На репозитории порядка **15k файлов / 3M строк** это сжигает контекст.
+On a repository of about **15k files / 3M lines** this burns context.
 
-**С графом (MCP):**
+**With a graph (MCP):**
 
 ```
 find(process_order) → callers() → callees() → references()
 ```
 
-Ответ — **десяток узлов** (JSON), не тысячи строк. Контекст может сжаться **в разы**.
+The answer is **a dozen nodes** (JSON), not thousands of lines. Context can shrink **several times over**.
 
-Именно поэтому ctxspan — **MCP-first**: основной пользователь — агент в Cursor, не человек в терминале.
+That is exactly why ctxspan is **MCP-first**: the primary user is an agent in Cursor, not a human in a terminal.
 
 ---
 
-## Когда граф реально помогает
+## When a graph actually helps
 
-| Размер репо | Польза |
+| Repo size | Benefit |
 |-------------|--------|
-| < ~30k строк | Мало; проще читать код напрямую |
-| 100k–500k LOC | Заметно: «кто вызывает?», «можно удалить?», зависимости пакетов |
-| Monorepo (backend + frontend + shared) | Очень полезно при cross-language графе (v0.2+) |
+| < ~30k lines | Little; reading code directly is easier |
+| 100k–500k LOC | Noticeable: "who calls this?", "can this be deleted?", package dependencies |
+| Monorepo (backend + frontend + shared) | Very useful with a cross-language graph (v0.2+) |
 
-Типичные вопросы:
+Typical questions:
 
-- кто использует эту функцию?
-- можно ли удалить этот тип?
-- что затронет изменение колонки / env / топика? (v0.2+, system graph)
+- who uses this function?
+- can this type be deleted?
+- what will a change to a column / env var / topic affect? (v0.2+, system graph)
 
 ---
 
-## Граф не заменяет RAG
+## A graph does not replace RAG
 
-**Лучшая схема (v0.3+):**
+**The best scheme (v0.3+):**
 
 ```
-Семантический поиск (embeddings)  →  найти кандидата
+Semantic search (embeddings)  →  find a candidate
         ↓
-Граф (ctxspan MCP)                →  расширить соседей, callers, blast radius
+Graph (ctxspan MCP)           →  expand neighbors, callers, blast radius
         ↓
-Агент                             →  открыть 5–8 файлов, не 50
+Agent                        →  open 5–8 files, not 50
 ```
 
-| Подход | Силён в | Слаб в |
+| Approach | Strong at | Weak at |
 |--------|---------|--------|
-| grep | Точный текст | Нет структуры, шум |
-| RAG (vectors) | «Где JWT авторизация?» | Цепочки зависимостей |
-| Граф (ctxspan) | callers, impact, route→DB | Нет «смысла» без имени/связи |
+| grep | Exact text | No structure, noise |
+| RAG (vectors) | "Where is JWT authorization?" | Dependency chains |
+| Graph (ctxspan) | callers, impact, route→DB | No "meaning" without a name/relation |
 
-ctxspan в v0.1–v0.2 **не** делает embeddings — полагаемся на Cursor; граф **дополняет**, не заменяет.
+In v0.1–v0.2 ctxspan does **not** do embeddings — we rely on Cursor; the graph **complements**, it does not replace.
 
 ---
 
-## Ограничения статического анализа
+## Limits of static analysis
 
-Граф **не видит**:
+The graph does **not** see:
 
-| Ситуация | Пример |
+| Situation | Example |
 |----------|--------|
-| Reflection / eval / dynamic import | Вызов по строке |
-| Макросы | `macro_rules!`, derive |
-| Бизнес-правила | «если VIP — другая ветка» |
-| Семантика без связи в коде | «где JWT» без явного naming |
+| Reflection / eval / dynamic import | A call by string |
+| Macros | `macro_rules!`, derive |
+| Business rules | "if VIP — another branch" |
+| Semantics without a relation in code | "where JWT" without explicit naming |
 
-**Политика ctxspan:** 80–90% точности достаточно; пропуски помечаем `confidence` и `partial`; агент дочитывает файл по `span`.
+**ctxspan policy:** 80–90% accuracy is enough; gaps are marked with `confidence` and `partial`; the agent reads the file via `span`.
 
 ---
 
-## Сложность реализации (оценка из обсуждения)
+## Implementation complexity (estimate from the discussion)
 
-| Часть | Сложность | Комментарий |
+| Part | Complexity | Comment |
 |-------|-----------|-------------|
-| Парсинг (tree-sitter) | ★★★ | Быстро; Rust хорошо поддержан |
-| Извлечение символов | ★★★★ | fn, struct, trait, span, module |
-| Построение графа (nodes/edges) | ★★ | Тривиально |
-| **Разрешение ссылок** | ★★★★★ | «Какой именно `foo()`?» — нужен rust-analyzer / tsc или best effort |
-| MCP, CLI, SQLite | ★★★ | rmcp, clap — решаемо |
+| Parsing (tree-sitter) | ★★★ | Fast; Rust is well supported |
+| Symbol extraction | ★★★★ | fn, struct, trait, span, module |
+| Graph construction (nodes/edges) | ★★ | Trivial |
+| **Reference resolution** | ★★★★★ | "Which `foo()` exactly?" — needs rust-analyzer / tsc or best effort |
+| MCP, CLI, SQLite | ★★★ | rmcp, clap — solvable |
 
-**Решение проекта:** v0.1 = tree-sitter + простые `mod`/`use`; rust-analyzer — если мало точности ([V0.1.md](V0.1.md)).
+**Project decision:** v0.1 = tree-sitter + simple `mod`/`use`; rust-analyzer — if accuracy is not enough ([V0.1.md](V0.1.md)).
 
-Ядро pipeline:
+Pipeline core:
 
 ```
-CLI → обход файлов → парсер → IR → graph builder → SQLite → query → MCP
+CLI → file walk → parser → IR → graph builder → SQLite → query → MCP
 ```
 
 ---
 
-## Почему Rust для ctxspan
+## Why Rust for ctxspan
 
-- один статический бинарник (`cargo install`);
-- быстрый обход FS (rayon, walkdir);
-- экосистема: tree-sitter, ignore, notify, serde, tokio, rmcp;
-- языковые адаптеры — отдельные crates.
+- a single static binary (`cargo install`);
+- fast FS walk (rayon, walkdir);
+- ecosystem: tree-sitter, ignore, notify, serde, tokio, rmcp;
+- language adapters are separate crates.
 
-Python-аналоги (GraphLens) тяжелее в установке и распространении.
+Python equivalents (GraphLens) are heavier to install and distribute.
 
 ---
 
-## Ключевой инсайт: system graph
+## Key insight: system graph
 
-GraphLens и аналоги в основном строят **dependency graph кода**.
+GraphLens and similar tools mostly build a **code dependency graph**.
 
-ctxspan целится в **knowledge graph системы**:
+ctxspan aims at a **knowledge graph of the system**:
 
 ```
 POST /users → create_user() → table users → topic user.created → consumer
 ```
 
-Вопросы, на которые хочет отвечать ctxspan (не только v0.1):
+Questions ctxspan wants to answer (not only in v0.1):
 
-- какие endpoints затронет изменение схемы `users`?
-- какие сервисы используют Kafka topic X?
-- какие env влияют на авторизацию?
-- blast radius при удалении колонки
+- which endpoints will a change to the `users` schema affect?
+- which services use Kafka topic X?
+- which env vars affect authorization?
+- blast radius when a column is deleted
 
-Подробнее: [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md), [SCENARIOS.md](SCENARIOS.md), [EXTRACTORS.md](EXTRACTORS.md).
+More: [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md), [SCENARIOS.md](SCENARIOS.md), [EXTRACTORS.md](EXTRACTORS.md).
 
 ---
 
-## Оценки сроков (из раннего обсуждения vs актуальные)
+## Timeline estimates (from early discussion vs current ones)
 
-| Источник | MVP |
+| Source | MVP |
 |----------|-----|
-| Ранний оптимизм (с LLM-помощью) | 2–3 нед full-time |
-| **Актуальная оценка** ([V0.1.md](V0.1.md)) | 4–6 нед v0.1 Rust; 8–12 нед до v0.2 slice |
+| Early optimism (with LLM help) | 2–3 weeks full-time |
+| **Current estimate** ([V0.1.md](V0.1.md)) | 4–6 weeks for v0.1 Rust; 8–12 weeks to a v0.2 slice |
 
-LLM ускоряют boilerplate (CLI, schema, MCP), но **resolution и extractors** — в основном ручная работа.
+LLMs speed up boilerplate (CLI, schema, MCP), but **resolution and extractors** are mostly manual work.
 
 ---
 
-## Связанные документы
+## Related documents
 
-- [LANDSCAPE.md](LANDSCAPE.md) — GraphLens и конкуренты
-- [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) — архитектура, roadmap
-- [V0.1.md](V0.1.md) — scope первой версии
+- [LANDSCAPE.md](LANDSCAPE.md) — GraphLens and competitors
+- [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md) — architecture, roadmap
+- [V0.1.md](V0.1.md) — scope of the first version

@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "description": "Normalized workspace artifact: repo roots become names, timestamps/hashes/evidence are dropped",
+  "links": [
+    {
+      "kind": "topic",
+      "id": "topic:user.created",
+      "confidence": 0.9,
+      "roles": {
+        "api": ["producer"],
+        "worker": ["consumer"]
+      }
+    },
+    {
+      "kind": "topic",
+      "id": "topic:user.updated",
+      "confidence": 0.9,
+      "roles": {
+        "api": ["consumer"],
+        "worker": ["producer"]
+      }
+    },
+    {
+      "kind": "env",
+      "id": "env:USER_REGION",
+      "confidence": 0.6,
+      "roles": {
+        "api": ["reader"],
+        "worker": ["reader"]
+      }
+    },
+    {
+      "kind": "http",
+      "id": "http:POST /api/users",
+      "confidence": 0.7,
+      "roles": {
+        "api": ["server"],
+        "worker": ["client"]
+      }
+    },
+    {
+      "kind": "data",
+      "id": "table:app.users",
+      "confidence": 0.6,
+      "roles": {
+        "api": [],
+        "worker": []
+      }
+    },
+    {
+      "kind": "package",
+      "id": "pkg:@acme/worker",
+      "confidence": 0.85,
+      "roles": {
+        "api": ["importer"],
+        "worker": ["provider"]
+      }
+    }
+  ],
+  "ignored": [
+    {
+      "kind": "env",
+      "id": "env:PORT",
+      "reason": "generic_name"
+    },
+    {
+      "kind": "http",
+      "id": "http:GET /health",
+      "reason": "generic_path"
+    },
+    {
+      "kind": "data",
+      "id": "table:public.users",
+      "reason": "default_qualifier"
+    },
+    {
+      "kind": "package",
+      "id": "pkg:axios",
+      "reason": "no_provider"
+    },
+    {
+      "kind": "package",
+      "id": "pkg:express",
+      "reason": "no_provider"
+    },
+    {
+      "kind": "package",
+      "id": "pkg:kafkajs",
+      "reason": "no_provider"
+    }
+  ],
+  "warnings": []
+}

@@ -17,6 +17,22 @@ pub fn serve_metas(metas: Vec<GraphMeta>) -> Result<()> {
   serve_graphs(graphs)
 }
 
+/// `serve --workspace`: open every workspace repo and attach the workspace so
+/// `impact` crosses repo boundaries by default.
+pub fn serve_metas_with_workspace(
+  metas: Vec<GraphMeta>,
+  workspace: Option<(
+    ctxspan_config::workspace::WorkspaceConfig,
+    std::path::PathBuf,
+  )>,
+) -> Result<()> {
+  let mut graphs = MultiGraph::open_metas(metas)?;
+  if let Some((config, config_path)) = workspace {
+    graphs.attach_workspace(config, config_path)?;
+  }
+  serve_graphs(graphs)
+}
+
 fn serve_graphs(graphs: MultiGraph) -> Result<()> {
   let server = server::CtxspanServer::new(graphs);
 

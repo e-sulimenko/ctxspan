@@ -79,6 +79,14 @@ impl Extractor for NestJsRoutesExtractor {
     "nestjs-routes"
   }
 
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| is_ts_file(path))
+      .cloned()
+      .collect()
+  }
+
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
     let repo_root = ctx
       .repo_root
@@ -92,19 +100,22 @@ impl Extractor for NestJsRoutesExtractor {
       .cloned()
       .collect();
     let resolver = HandlerResolver::from_seed(&seed_fns);
+    let ts_files: Vec<std::path::PathBuf> = ctx
+      .files
+      .iter()
+      .filter(|relative| is_ts_file(relative))
+      .cloned()
+      .collect();
 
-    let mut parsed = Vec::new();
-    for relative in &ctx.files {
-      if !is_ts_file(relative) {
-        continue;
-      }
-      let absolute = repo_root.join(relative);
-      let source =
-        fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
-      let file_path = relative.to_string_lossy().replace('\\', "/");
-      let tree = parse_source(&source, &file_path)?;
-      parsed.push((file_path, source, tree));
-    }
+    let parsed: Vec<(String, String, tree_sitter::Tree)> =
+      ctx.map_files(&ts_files, |_, relative| {
+        let absolute = repo_root.join(relative);
+        let source =
+          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
+        let file_path = relative.to_string_lossy().replace('\\', "/");
+        let tree = parse_source(&source, &file_path)?;
+        Ok((file_path, source, tree))
+      })?;
 
     let global_prefix = parsed.iter().find_map(|(_file_path, source, tree)| {
       let root = tree.root_node();
@@ -116,10 +127,23 @@ impl Extractor for NestJsRoutesExtractor {
       collect_path_symbols(tree.root_node(), source, &mut symbols);
     }
 
-    let mut nodes = Vec::new();
-    let mut edges = Vec::new();
-    for (file_path, source, tree) in &parsed {
+    let index_by_path: HashMap<String, usize> = parsed
+      .iter()
+      .enumerate()
+      .map(|(index, (file_path, _, _))| (file_path.clone(), index))
+      .collect();
+
+    // Controllers are emitted per file against the global prefix/symbols; the
+    // concatenation below keeps the sequential first-wins order. Only the parse
+    // phase advances progress, so the file counter is not counted twice.
+    let quiet_ctx = ctx.clone().with_progress(None);
+    let parts = quiet_ctx.map_files(&ts_files, |_, relative| {
+      let file_path = relative.to_string_lossy().replace('\\', "/");
+      let index = index_by_path[&file_path];
+      let (file_path, source, tree) = &parsed[index];
       let root = tree.root_node();
+      let mut nodes = Vec::new();
+      let mut edges = Vec::new();
       collect_controllers(
         root,
         source,
@@ -131,6 +155,14 @@ impl Extractor for NestJsRoutesExtractor {
         &mut nodes,
         &mut edges,
       );
+      Ok((nodes, edges))
+    })?;
+
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    for (part_nodes, part_edges) in parts {
+      nodes.extend(part_nodes);
+      edges.extend(part_edges);
     }
 
     Ok(ExtractResult { nodes, edges })

@@ -1,246 +1,250 @@
 # ctxspan
 
-> **Repo:** `graph-ai` · **Product:** ctxspan (working name) · **v0.7:** production-ready CLI + MCP stdio on 9 live OSS layers
+AI agents answer “what does this change touch?” by grepping and opening files: it burns
+context, misses the route → handler → table → topic chain, and still sounds certain.
+ctxspan indexes the repository once and answers with a short, sourced list. One binary;
+at runtime nothing leaves your machine.
 
-Code and system knowledge graph for AI agents. Index a repository, query callers/callees and impact (`blast_radius`), follow HTTP/GraphQL routes to data (`route_to_data`), expose the graph via MCP in Cursor.
+```bash
+git diff --name-only origin/main | ctxspan impact --stdin
+```
 
-Scope: [docs/V0.7.md](docs/V0.7.md) (closed: [docs/V0.6.md](docs/V0.6.md) … [docs/V0.1.md](docs/V0.1.md)).
+```text
+IMPACT  1 file → 6 affected (depth 3, limit 50, tests excluded, worst critical, index 2s old)
+changed (3)
+  mod:src/users               src/users.ts
+  fn:src/users.ts#createUser  src/users.ts:1
+  fn:src/users.ts#getUser     src/users.ts:5
+
+what to check first (6)
+  CRITICAL
+   1  route:GET /api/users/:id                     src/app.ts:8              d1    HANDLES  0.90
+   2  route:POST /api/users                        src/app.ts:7              d1    HANDLES  0.90
+   3  column:public.users.user_id                  migrations/001_users.sql  d1    WRITES   0.85
+   4  table:public.users                           migrations/001_users.sql  d1    WRITES   0.85
+  …
+```
+
+Bundled `fixtures/fullstack-slice`, condensed (`…` = trimmed). Answers are
+**advisory only** — they show what the graph found and what it may have missed, so `impact` and `blast_radius` never report a change is safe.
+
+[Install](#install) · [5-minute quickstart](docs/QUICKSTART.md) · [`impact` contract](docs/IMPACT.md) · [Status](docs/STATUS.md)
+
+## Why it exists
+
+- **Context, not a grep spree.** A bounded subgraph instead of 20 opened files and
+  a guess.
+- **Across layers.** HTTP/GraphQL → handler → table/column → env/queue, not just
+  who calls whom.
+- **Honest about gaps.** Every edge carries provenance; `blind_spots`, `unlinked`
+  and `partial` instead of a confident "safe".
+
+The longer story: [docs/BACKGROUND.md](docs/BACKGROUND.md).
+
+## What it answers
+
+- **`impact <change set>`** — from a diff (`--stdin`, `--since`, `--staged`, `--working-tree`,
+  `--files`): dependents and effects — routes, tables, columns, collections, env, topics — ranked by severity.
+- **`route-to-data "<METHOD /path>"`** — route or `gql:Query.name` → handler →
+  `READS`/`WRITES`, plus the UI that calls it.
+- **`coverage`** — holes the graph knows: route without `HANDLES`, table/collection without `READS`/`WRITES`, operation without `RESOLVES`.
+
+`ctxspan visualize` opens the indexed graph in a browser: impact overlay, node paths, callers.
 
 ## Install
 
-Download a finished binary. Rust is not part of this.
+The installers below ship a prebuilt binary; none needs Rust.
 
-The files are on the GitHub release: <https://github.com/e-sulimenko/ctxspan/releases>
-
-| System | File |
-|--------|------|
-| macOS, Apple Silicon | `ctxspan-macos-aarch64` |
-| Ubuntu, x86_64 | `ctxspan-linux-x86_64` |
-| Windows 10 or 11, 64-bit | `ctxspan-windows-x86_64.exe` |
-
-An Intel Mac or Ubuntu on arm64 is not in that release. Those two files are built with the script in [Build the binary yourself](#build-the-binary-yourself).
-
-On macOS and Ubuntu, rename the download to `ctxspan` and mark it executable:
+| System | Install |
+|--------|---------|
+| macOS, Apple Silicon or Intel | `brew install e-sulimenko/tap/ctxspan` |
+| Linux / macOS | curl installer (below) |
+| Windows 10/11 x64 | Scoop (below) |
 
 ```bash
-mv ctxspan-macos-aarch64 ctxspan   # or ctxspan-linux-x86_64
-chmod +x ctxspan
-```
-
-A browser download on macOS is often blocked until quarantine is cleared:
-
-```bash
-xattr -d com.apple.quarantine ctxspan
-```
-
-On Windows, keep the name `ctxspan.exe`.
-
-From the directory that contains the file:
-
-```bash
-./ctxspan setup
+# curl installer: verifies the release SHA256SUMS and refuses a mismatch (exit 4)
+curl -fsSL https://raw.githubusercontent.com/e-sulimenko/ctxspan/main/scripts/install.sh | sh
 ```
 
 ```powershell
-.\ctxspan.exe setup
+scoop bucket add ctxspan https://github.com/e-sulimenko/scoop-bucket
+scoop install ctxspan
 ```
 
-`setup` copies that file onto `PATH` (`~/.local/bin` on macOS and Ubuntu, `%USERPROFILE%\bin` on Windows), writes the OpenCode plugin to `~/.config/opencode/plugins/ctxspan.ts`, and adds the `ctxspan` MCP server to the global OpenCode config. That file is `opencode.jsonc` when it already exists, and `opencode.json` otherwise. The directory is `$XDG_CONFIG_HOME/opencode` when that variable is set. The plugin calls `ctxspan span` before the model.
-
-Open a new terminal and restart OpenCode. Check with `ctxspan --version`.
-
-Later, replace this binary with the newest GitHub release for the same machine:
+Docker, no install — sources read-only, graph inside the mount:
 
 ```bash
-ctxspan upgrade
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" ghcr.io/e-sulimenko/ctxspan:0.10 index
 ```
 
-That looks up the latest release, downloads the file for this OS, and puts it in place of the binary you just ran. Intel Mac and Ubuntu arm64 are upgraded only when that file is in the release. There is no release to download until one is published.
+Air-gapped: copy the binary from [Releases](https://github.com/e-sulimenko/ctxspan/releases),
+`chmod +x`, put it on `PATH`; nothing is downloaded at runtime. Installer flags,
+uninstall and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md).
 
-In each repository:
+Update with `ctxspan upgrade` (verifies `SHA256SUMS`). Build from source: `cargo install
+--path crates/ctxspan`; the five release files: `./scripts/build-binaries.sh` (macOS only).
+
+## Wire it into your editor
 
 ```bash
-ctxspan index
+ctxspan setup                          # OpenCode: MCP server + prompt plugin
+ctxspan setup --host cursor            # ~/.cursor/mcp.json
+ctxspan setup --host claude --project  # .mcp.json in this repo
+ctxspan doctor                         # binary, PATH, graph, every host config
 ```
 
-`index` creates `.ctxspan/` when the repository does not have one yet. Run it again after the code changes.
+Hosts: OpenCode (default), Cursor, Claude Code, VS Code/Copilot, Windsurf, Devin.
+`--project` writes the repo config and `--print` shows the entry without writing;
+`setup` also puts the binary on `PATH`. In OpenCode the plugin runs `ctxspan span`
+before the model. `doctor` exits `0` ok, `2` warnings, `1` errors (`--json` for CI).
+Details: [docs/CONFIG.md](docs/CONFIG.md).
 
-If `setup` could not edit `PATH`, the manual steps are in [docs/CONFIG.md](docs/CONFIG.md).
-
-## Build the binary yourself
-
-Skip this when the release file above is the one you need.
-
-On macOS, this writes five files into `dist/`:
+## Quickstart
 
 ```bash
-./scripts/build-binaries.sh
-```
-
-| File | Runs on |
-|------|---------|
-| `dist/ctxspan-macos-aarch64` | macOS 11 and newer, Apple Silicon |
-| `dist/ctxspan-macos-x86_64` | macOS 11 and newer, Intel |
-| `dist/ctxspan-ubuntu-x86_64` | Ubuntu 22.04 and newer, x86_64 |
-| `dist/ctxspan-ubuntu-aarch64` | Ubuntu 22.04 and newer, arm64 |
-| `dist/ctxspan-windows-x86_64.exe` | Windows 10 and 11, 64-bit |
-
-Needs `cargo install --locked cargo-zigbuild`. Zig 0.14–0.16 is taken from `PATH`; otherwise the script downloads 0.15.2 into `dist/zig`. Then run `setup` on the file for your machine, for example `./dist/ctxspan-macos-aarch64 setup`.
-
-One binary for the machine you are compiling on, without the other four:
-
-```bash
-cargo install --path crates/ctxspan
-ctxspan setup
-```
-
-## Quick start
-
-```bash
-cd your-repo
-ctxspan init
-ctxspan index
-ctxspan stats
-ctxspan blast-radius column:public.users.user_id
+ctxspan index                        # build .ctxspan/graph.db; re-run after changes
+ctxspan impact --files src/users.ts  # change → routes, tables, columns, env
 ctxspan route-to-data "POST /api/users"
-ctxspan env-usage JWT_SECRET
+ctxspan coverage                     # routes, operations, tables with no known data
 ```
 
-`.ctxspan/` holds `graph.db` (created by `init`; yaml lives in `~/.ctxspan/ctxspan.yaml`). `init` appends `.ctxspan/` to `.gitignore`.
+Four commands with real output and the bundled demo: [docs/QUICKSTART.md](docs/QUICKSTART.md).
+Indexing is parallel: **~1.3×** at 277 files (7.24 → 5.58 s), **2.1×** on a 401-file synthetic
+repo, **2.0–2.1×** on a real 1684-file Node/TS service (17.3 → 14.6 s, cold, jobs 1 → 8) and
+**21.3 s** for a 3647-file React app. The 4–5× target is **not met**; RSS grows ~2.0× (target
+1.5×). `--jobs 8` for larger repos, and a cold/warm table comes from
+`scripts/bench_index.sh --repo <path> --jobs 1,2,4,8 --runs 5`.
 
-Full rebuild: `ctxspan index --force`.
-
-### Try the fixtures in this repo
-
-These commands compile ctxspan from this checkout. They are not the install path.
-
-Rust (v0.1 regression):
+## `impact` in 60 seconds
 
 ```bash
-cargo run -p ctxspan -- init fixtures/rust-mini --force
-cargo run -p ctxspan -- --config fixtures/rust-mini/.ctxspan/ctxspan.yaml index
-cargo run -p ctxspan -- --config fixtures/rust-mini/.ctxspan/ctxspan.yaml check fixtures/golden/v0.1-rust.json
+git diff --name-only origin/main | ctxspan impact --stdin
+ctxspan impact --since origin/main --format markdown
+ctxspan impact --files src/users.ts --format json   # ctxspan.impact.v1
 ```
 
-Vertical slice (TS + SQL + Mongo + env + Axum):
+Both directions are walked: **dependents** (who handles or imports the change) and
+**effects** (`READS`/`WRITES`: what it touches). Defaults: depth 3, limit 50, tests
+excluded (`--include-tests` keeps them); `unmatched_files` is always listed and every
+answer carries `advisory`.
 
-```bash
-cargo run -p ctxspan -- init fixtures/data-slice --force
-cargo run -p ctxspan -- --config fixtures/data-slice/.ctxspan/ctxspan.yaml index
-cargo run -p ctxspan -- --config fixtures/data-slice/.ctxspan/ctxspan.yaml check fixtures/golden/v0.2-blast-radius.json
-cargo run -p ctxspan -- --config fixtures/data-slice/.ctxspan/ctxspan.yaml blast-radius column:public.users.user_id
-cargo run -p ctxspan -- --config fixtures/data-slice/.ctxspan/ctxspan.yaml env-usage JWT_SECRET
+| Severity | When |
+|----------|------|
+| `critical` | an API/data/infra node (`route`/`gql`, `table`/`column`, `env`, `topic`) within 2 incoming hops, or within 1 outgoing write hop |
+| `high` | such a node at 3 incoming hops, a UI component/hook within 2, or an API/data/infra effect at 2 |
+| `low` | everything further away — structural nodes, import-only chains, test paths and confidence-downgraded chains |
+
+Between them is `medium`: structural nodes and deeper hops. Read effects
+(`READS`/`CONSUMES`) are one level quieter than writes; import-only chains and test
+paths are `low`; a chain with a weakest edge `< 0.8` confidence loses one level and
+ranking is severity-first — `--limit 1` keeps the loudest target, not the nearest.
+
+CI gate: `--fail-on critical,high` exits **3** when a returned target matches
+(`severity >= level`, or a kind); the report prints first, the reason goes to
+stderr, and a `partial` page also warns there.
+
+| Exit | Meaning |
+|------|---------|
+| `0` | report produced, gate not matched |
+| `1` | runtime error |
+| `2` | CLI misuse |
+| `3` | gate matched |
+
+GitHub Action (indexes, comments on the PR, uploads the report):
+
+```yaml
+- uses: e-sulimenko/ctxspan@v1
+  with:
+    version: v0.10.0
+    fail-on: critical,high
 ```
 
-Full-stack (Express + NestJS + GraphQL + React + fetch):
+- **Cross-repo:** `ctxspan workspace init --repo api=./services/api --repo worker=./services/worker`
+  and `workspace link` build links; `impact --workspace ctxspan.workspace.yaml --repo api --files
+  src/users.ts` uses them.
+- Links are static (`topic`, `env`, `http`, `data`, `package`, explicit `links:`),
+  not runtime traffic; `graph.db` files are never merged and ids are not prefixed.
+  `--no-cross-repo` answers locally, `--no-refresh` keeps a stale artifact (`partial`).
+- A missing link is not proof another service is unaffected.
 
-```bash
-cargo run -p ctxspan -- init fixtures/fullstack-slice --force
-cargo run -p ctxspan -- --config fixtures/fullstack-slice/.ctxspan/ctxspan.yaml index
-cargo run -p ctxspan -- --config fixtures/fullstack-slice/.ctxspan/ctxspan.yaml check fixtures/golden/v0.3-fullstack.json
-cargo run -p ctxspan -- --config fixtures/fullstack-slice/.ctxspan/ctxspan.yaml route-to-data "POST /api/users"
-cargo run -p ctxspan -- --config fixtures/fullstack-slice/.ctxspan/ctxspan.yaml route-to-data "gql:Query.users"
-```
-
-`blast_radius` is **advisory only** — it never reports that a change is safe. Summary is `possibly_affected: N nodes`.
-
-## MCP in Cursor
-
-After `ctxspan index` in the repo, add the binary from `setup` to Cursor MCP settings (`mcp.json`): `~/.local/bin/ctxspan` on macOS and Ubuntu, `%USERPROFILE%\bin\ctxspan.exe` on Windows. No `--config`. If Cursor uses another cwd, set `"cwd": "${workspaceFolder}"`.
-
-```json
-{
-  "mcpServers": {
-    "ctxspan": {
-      "command": "/absolute/path/to/ctxspan",
-      "args": ["serve"],
-      "cwd": "${workspaceFolder}"
-    }
-  }
-}
-```
-
-- Run `ctxspan index` before `serve`. After re-indexing, MCP reloads petgraph without Restart. A **new binary** still needs process restart (**Cmd+Q**).
-- Tools (10): `find`, `callers`, `callees`, `references`, `neighbors`, `blast_radius`, `env_usage`, `route_to_data`, `coverage`, `stats`.
-- `blast_radius` is **advisory only** — it never reports that a change is safe.
-- More detail: [docs/CONFIG.md](docs/CONFIG.md).
+Every field of `summary`/`checklist`/`affected`, the kind list for `--fail-on`, the test filter, `omitted`/`partial` semantics and Action examples: [docs/IMPACT.md](docs/IMPACT.md).
 
 ## CLI commands
 
-| Command | Purpose |
-|---------|---------|
-| `setup` | Copy this binary onto PATH and install the OpenCode plugin and MCP server |
-| `init [PATH]` | Create repo `.ctxspan/` and `~/.ctxspan/ctxspan.yaml` if missing |
-| `index [PATH]` | Scan repo and build graph (`--force` = full rebuild). Creates `.ctxspan/` when it is missing |
-| `watch [PATH]` | Incremental index when files change. Skips `.ctxspan/`, `.git`, `target`, `node_modules` |
-| `visualize [PATH]` | Open the indexed graph in a browser on `127.0.0.1` (`--no-open` skips the browser) |
-| `find NAME` | Find symbol by name |
-| `shared NAME` | Same `topic`, `route`, or `env` id across `--config` graphs. Does not merge them |
-| `boundaries NAME` | IMPORTS that cross a `pkg`, `crate`, or `mod` |
-| `callers NAME` | Who calls this function |
-| `callees NAME` | What this function calls |
-| `references NAME` | Incident edges (except DEFINES) |
-| `neighbors NAME` | BFS around symbol (`--depth`, `--edge-kind`) |
-| `blast-radius NODE` | Incoming impact subgraph (advisory) |
-| `env-usage NAME` | Code that READS an env var (names only) |
-| `route-to-data ROUTE` | HTTP/GraphQL origin → handler → READS/WRITES (Axum, Express, NestJS, `gql:*`) |
-| `span --text TEXT` | Anchors in the text → one graph package; empty stdout if none resolve |
-| `stats` | Node/edge counts plus `indexed_at` / `index_age_seconds` |
-| `serve` | MCP server (stdio) |
-| `check FILE.json` | Compare graph to golden JSON |
+| Task | Commands |
+|------|----------|
+| Build | `init`, `index`, `watch` |
+| Explore | `visualize`, `span` |
+| Query | `find`, `explain`, `route-to-data`, `coverage` |
+| Change review | `impact`, `workspace` |
+| MCP / maintenance | `serve`, `setup`, `doctor` |
 
-OpenCode, after `ctxspan setup`, loads `~/.config/opencode/plugins/ctxspan.ts` and runs `ctxspan span` on the user message before the model. Empty span stdout adds nothing. A failed span adds one system line. See [docs/CONFIG.md](docs/CONFIG.md).
+Also: `callers`, `callees`, `references`, `neighbors`, `blast-radius`, `shared`, `boundaries`, `env-usage`, `stats`, `check`, `upgrade`, `extractors` — see [docs/CLI.md](docs/CLI.md).
 
-Global flag: `--config path/to/ctxspan.yaml` (CLI / fixtures / tests). Default: walk-up to repo `.ctxspan/` + home yaml. Not used in mcp.json.
+## MCP tools
 
-## Claimed stack (v0.7)
+`ctxspan serve` runs over stdio; run `ctxspan index` first. Re-indexing reloads the
+graph without a restart, but a **new binary** needs one (**Cmd+Q** in Cursor).
 
-Nine layers on live public OSS (not a complete graph of every table/route): Rust/Axum, NestJS, Express, Postgres (TypeORM READS/WRITES), React, GraphQL RESOLVES, Apollo `useQuery`/`useMutation`, Mongo/mongoose, ClickHouse. Skip: ident / `${}` paths, anonymous Express handlers, `blast_radius` never says “safe”.
+| Tool | Answers |
+|------|---------|
+| `find` | a symbol by name or id (`contains`, `root`) |
+| `callers` / `callees` | who calls a function / what it calls |
+| `references` | every incident edge except `DEFINES` |
+| `explain` | why a node has its edges: `why`, provenance, extractor blind spots |
+| `neighbors` | a bounded BFS subgraph around a symbol |
+| `boundaries` | `IMPORTS` across a `pkg`/`crate`/`mod` boundary |
+| `shared` | one `topic`/`route`/`env` id across graphs (never merged) |
+| `blast_radius` | what may be affected if this node changes (advisory) |
+| `env_usage` | which code reads an env var (names only) |
+| `route_to_data` | route or GraphQL operation → handler → `READS`/`WRITES` |
+| `impact` | changed paths → possibly affected nodes (git is not run) |
+| `context` | text → one bounded subgraph; `not_found` + `next_step` instead of empty output |
+| `coverage` | holes — check before trusting an empty `blast_radius` |
+| `stats` | graph size and index freshness |
 
-## Extractors
+Names are snake_case here; the CLI keeps kebab-case (`blast-radius`), and CLI `span` is the MCP `context` tool. Details: [docs/CONFIG.md](docs/CONFIG.md).
 
-| Extractor | What it adds |
-|-----------|----------------|
-| rust-core | Rust `mod` / `fn` / `struct`, IMPORTS, CALLS |
-| axum-routes | `route:METHOD path` → HANDLES → fn |
-| typescript-core | TS/JS `mod` / `fn` / `class` / `pkg`, relative + `tsconfig` `paths` + bare IMPORTS, CALLS, EXTENDS/IMPLEMENTS |
-| sql-migrations | `migration` / `table` / `column` from `CREATE TABLE` / `ALTER TABLE ADD COLUMN` |
-| pg-queries | fn → READS/WRITES from SQL string literals (`query("…")` / `.query("…")` in TS/JS and `.rs`) |
-| mongodb-queries | `collection:*`, READS/WRITES |
-| env-vars | `env:NAME` from `process.env` / `env::var`; `.env.example` → DOCUMENTS (names only) |
-| express-routes | Express `app.get/post` / `router.get` → `route` + HANDLES; `app.use`/`router.use` mount prefix |
-| nestjs-routes | `@Controller` + `@Get/@Post/…` → `route` + HANDLES |
-| graphql | Nest `@Query/@Mutation/@Subscription`; Apollo `resolvers` map; `.graphql` schema → `gql` / `gql_type` + RESOLVES |
-| react-components | `component`, `hook`; RENDERS (`<Cmp />`, `component={Cmp}`, `React.lazy`), USES_HOOK |
-| http-client | `fetch` / `axios` literal URL → CALLS seed `route` / `gql` |
+## What it understands
 
-## Limitations
+Routes (Axum, Express, NestJS, Fastify, Next.js), GraphQL (Nest decorators, Apollo
+resolvers, `.graphql`, graphql-js), data (SQL migrations and literals, Prisma,
+TypeORM, Sequelize, Mongo/Mongoose, ClickHouse), UI (React, Apollo hooks, HTTP
+clients), infra (Kafka, RabbitMQ, env names).
 
-- **CALLS** — Rust: free fn, import/path, unique method/`Type::method` → `Type.method`; macros skipped. TS: free/import (relative + `tsconfig` `paths` + bare `pkg:name`) + unique `obj.foo()` / `obj?.foo()` / `User.save()` → `Class.method`; ambiguous skipped.
-- **EXTENDS / IMPLEMENTS** — TS `class A extends B` / `implements B` → unique seed `class:` (same file, else exactly one `#B`); `interface` is not a kind; `React.Component` / qualified names skipped.
-- **Express** — `app.use('/prefix', router)` / `router.use` склеивает литеральный prefix с `router.get` (default export + relative import). Anonymous last handler, `use(fn)` без path, named re-export Router — skipped.
-- **Nest** — `setGlobalPrefix('api')` or same-file `const p = 'api'; setGlobalPrefix(p)`. Import from another file, `config.api`, `process.env` — skipped.
-- **http-client** — string literal URL only; template strings and OpenAPI-generated clients are skipped.
-- **sqlx macros** (`sqlx::query!`) — v0.4+; SQL **literals** in `.rs` / `.ts` are indexed.
+| Layer | What it adds |
+|-------|--------------|
+| Routes | `route:METHOD path` + `HANDLES`, Express mount prefixes, Next.js App/Pages |
+| GraphQL | `gql:` + `RESOLVES`; client hooks and codegen documents link to operations |
+| Data | `table`/`column`, `collection`/`mongo_field`, `ch_table`/`ch_column`, `READS`/`WRITES` — column-level for Prisma and TypeORM |
+| UI | `component`, `hook`, `RENDERS`, `USES_HOOK`, `CALLS` from `http-client` seeds |
+| Infra | `topic`, `exchanges`/`queues`/`bindings`, `env:NAME` (names only) |
+
+Live-tested on public OSS; not a complete graph of every table or route. Blind spots: [docs/EXTRACTORS.md](docs/EXTRACTORS.md).
+
+## Limits and skipped patterns
+
+- **CALLS** — Rust: free fn, import/path, unique method/`Type::method`; macros skipped. TS: free/import (relative, `tsconfig` `paths`, bare `pkg:name`) and unique `obj.foo()` / `obj?.foo()` / `User.save()`; ambiguous calls are skipped.
+- **EXTENDS / IMPLEMENTS** — `class A extends B` / `implements B` resolve to a unique `class:` node (same file, else exactly one `#B`); `interface` is not a kind; `React.Component` and qualified names are skipped.
+- **Express / Nest** — a literal `app.use('/prefix', router)` / `router.use` prefix is glued to `router.get` when the router is a default export or a relative import; `setGlobalPrefix('api')` or a same-file `const p = 'api'` works. Anonymous last handler, `use(fn)` without a path, a named re-export Router, a cross-file import, `config.api` and `process.env` are skipped.
+- **http-client** — string literal URLs only; template strings and OpenAPI-generated clients are skipped.
 - **Env** — names only, never values; `.env` is not indexed. Module-level `process.env` → `mod:`/`file:`; class method → `fn:file#Class.method`.
-- **React** — RENDERS from JSX `<UserCard />`, `component={PascalCase}`, and `React.lazy(() => import('./X'))` / `lazy` from `'react'` when the binding is used as a tag or `component={Card}`. HOC without JSX/`component={}`, lowercase/`component="…"`, html tags, missing lazy module — skipped.
-- **blast_radius** — static analysis; dynamic SQL and ORM magic may be missing.
+- **React** — `RENDERS` from JSX `<UserCard />`, `component={PascalCase}` and `React.lazy(() => import('./X'))` when the binding is used as a tag or `component={Card}`. HOCs without JSX, lowercase tags, `component="…"`, html tags and missing lazy modules are skipped.
+- **Static analysis** — dynamic SQL and ORM magic may be missing; `sqlx::query!` macro bodies are not expanded (SQL literals in `.rs`/`.ts` are), `ident`/`${}` route paths and anonymous Express handlers are skipped, and `blast_radius` never reports "safe".
+
+## Documentation
+
+- [docs/QUICKSTART.md](docs/QUICKSTART.md) — four commands with real output, bundled demo.
+- [docs/INSTALL.md](docs/INSTALL.md) — installers, Docker, Homebrew, Scoop, upgrade, troubleshooting.
+- [docs/IMPACT.md](docs/IMPACT.md) — `impact` contract: severity, report fields, `--fail-on`, workspace, CI.
+- [docs/CLI.md](docs/CLI.md) — every command and flag.
+- [docs/CONFIG.md](docs/CONFIG.md) — `ctxspan.yaml`, MCP hosts, OpenCode plugin.
+- [docs/CI.md](docs/CI.md) — GitHub Action inputs, forks, monorepos.
+- [docs/EXTRACTORS.md](docs/EXTRACTORS.md) — what each extractor covers and its blind spots.
+- [docs/STATUS.md](docs/STATUS.md) — current status and roadmap; closed phases in `docs/V0.1.md` … `docs/V0.8.md`.
+- [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) — vision, architecture, full roadmap.
 
 ## License
 
 Licensed under **MIT OR Apache-2.0** at your option.
-
 See [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).
-
-## Documentation
-
-| Document | Description |
-|----------|-------------|
-| [AGENTS.md](AGENTS.md) | Entry point for AI agents |
-| [docs/STATUS.md](docs/STATUS.md) | Current status and roadmap |
-| [docs/CONFIG.md](docs/CONFIG.md) | `ctxspan.yaml` and MCP setup |
-| [docs/V0.7.md](docs/V0.7.md) | Production contract (9 live layers) |
-| [docs/V0.6.md](docs/V0.6.md) | Closed v0.6 |
-| [docs/V0.2.md](docs/V0.2.md) | Closed v0.2 system graph |
-| [docs/V0.1.md](docs/V0.1.md) | Closed v0.1 baseline |
-| [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) | Vision, architecture, full roadmap |

@@ -1,0 +1,23 @@
+{
+  "version": "0.10.0",
+  "description": "Impact graph for code changes: routes, tables, env vars, queues",
+  "homepage": "https://github.com/e-sulimenko/ctxspan",
+  "license": "MIT OR Apache-2.0",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/e-sulimenko/ctxspan/releases/download/v0.10.0/ctxspan-windows-x86_64.exe#/ctxspan.exe",
+      "hash": "__SHA256_WINDOWS_X86_64__"
+    }
+  },
+  "bin": "ctxspan.exe",
+  "checkver": {
+    "github": "https://github.com/e-sulimenko/ctxspan"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/e-sulimenko/ctxspan/releases/download/v$version/ctxspan-windows-x86_64.exe#/ctxspan.exe"
+      }
+    }
+  }
+}

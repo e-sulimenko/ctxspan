@@ -49,6 +49,14 @@ impl Extractor for ReactComponentsExtractor {
     "react-components"
   }
 
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| is_ts_file(path))
+      .cloned()
+      .collect()
+  }
+
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
     let repo_root = ctx
       .repo_root
@@ -56,23 +64,25 @@ impl Extractor for ReactComponentsExtractor {
       .unwrap_or_else(|_| ctx.repo_root.clone());
     let indexed = indexed_file_paths(&ctx.files);
 
-    let mut files = Vec::new();
-    for relative in &ctx.files {
-      if !is_ts_file(relative) {
-        continue;
-      }
+    let ts_files: Vec<std::path::PathBuf> = ctx
+      .files
+      .iter()
+      .filter(|relative| is_ts_file(relative))
+      .cloned()
+      .collect();
+    let files = ctx.map_files(&ts_files, |_, relative| {
       let absolute = repo_root.join(relative);
       let source =
         fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source, &file_path)?;
-      files.push(collect_file(
+      Ok(collect_file(
         tree.root_node(),
         &source,
         &file_path,
         &indexed,
-      ));
-    }
+      ))
+    })?;
 
     Ok(emit_graph(&files))
   }
@@ -86,6 +96,27 @@ struct FileFacts {
   lazy_bindings: HashMap<String, String>,
   components: Vec<ComponentFacts>,
   hooks: Vec<(String, u32)>,
+  /// `export { default } from './Page'` — barrel files hide the real component
+  /// from lazy bindings unless the re-export is followed.
+  reexport_default: Option<String>,
+  /// `export const RouteNames = { key: () => '/literal' }` entries.
+  route_names: Vec<(String, String)>,
+  /// `export default [{ path: ..., component: Ident }]` entries.
+  routes: Vec<RouteFacts>,
+}
+
+#[derive(Debug, Clone)]
+struct RouteFacts {
+  /// `RouteNames.key` or a literal path.
+  path: RoutePath,
+  component: String,
+  line: u32,
+}
+
+#[derive(Debug, Clone)]
+enum RoutePath {
+  Literal(String),
+  Named(String),
 }
 
 struct ComponentFacts {
@@ -104,6 +135,9 @@ fn collect_file(root: TsNode, source: &str, file_path: &str, indexed: &[String])
     lazy_bindings: HashMap::new(),
     components: Vec::new(),
     hooks: Vec::new(),
+    reexport_default: None,
+    route_names: Vec::new(),
+    routes: Vec::new(),
   };
   let mut react_lazy_names = HashSet::new();
   collect_imports(
@@ -124,6 +158,9 @@ fn collect_file(root: TsNode, source: &str, file_path: &str, indexed: &[String])
     &mut facts.lazy_bindings,
   );
   collect_symbols(root, source, &mut facts);
+  facts.reexport_default = default_reexport(root, source, file_path, indexed);
+  collect_route_names(root, source, &mut facts);
+  collect_routes(root, source, &mut facts);
   facts
 }
 
@@ -281,6 +318,8 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
   let mut components_in_file: HashMap<String, Vec<(String, String)>> = HashMap::new();
   let mut hooks_by_path_name: HashMap<(String, String), String> = HashMap::new();
   let mut hooks_by_name: HashMap<String, Vec<String>> = HashMap::new();
+  let mut default_reexports: HashMap<String, String> = HashMap::new();
+  let mut route_names: HashMap<String, String> = HashMap::new();
 
   for file in files {
     let fid = file_id(&file.file_path);
@@ -339,6 +378,15 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
       hooks_by_path_name.insert((file.file_path.clone(), hook_name.clone()), id.clone());
       hooks_by_name.entry(hook_name.clone()).or_default().push(id);
     }
+
+    if let Some(target) = &file.reexport_default {
+      default_reexports.insert(file.file_path.clone(), target.clone());
+    }
+    for (key, path) in &file.route_names {
+      route_names
+        .entry(key.clone())
+        .or_insert_with(|| path.clone());
+    }
   }
 
   for file in files {
@@ -351,6 +399,7 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
           &components_by_path_name,
           &components_by_name,
           &components_in_file,
+          &default_reexports,
         ) else {
           continue;
         };
@@ -374,6 +423,7 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
           &components_by_path_name,
           &components_by_name,
           &components_in_file,
+          &default_reexports,
         ) else {
           continue;
         };
@@ -405,6 +455,57 @@ fn emit_graph(files: &[FileFacts]) -> ExtractResult {
     }
   }
 
+  for file in files {
+    for route in &file.routes {
+      let path = match &route.path {
+        RoutePath::Literal(path) => path.clone(),
+        RoutePath::Named(key) => {
+          let Some(path) = route_names.get(key) else {
+            continue;
+          };
+          path.clone()
+        }
+      };
+      let id = format!("route:UI {path}");
+      push_node(
+        &mut nodes,
+        Node {
+          id: id.clone(),
+          kind: "ui_route".to_owned(),
+          name: Some(format!("UI {path}")),
+          path: Some(file.file_path.clone()),
+          line: Some(route.line),
+        },
+      );
+      let fid = file_id(&file.file_path);
+      let file_name = file
+        .file_path
+        .rsplit('/')
+        .next()
+        .unwrap_or(&file.file_path)
+        .to_owned();
+      ensure_file_node(&mut nodes, &fid, &file_name, &file.file_path);
+      push_edge(
+        &mut edges,
+        Edge::new(fid, id.clone(), "DEFINES", DEFINES_CONFIDENCE),
+      );
+      let Some(dst) = resolve_render_target(
+        &route.component,
+        file,
+        &components_by_path_name,
+        &components_by_name,
+        &components_in_file,
+        &default_reexports,
+      ) else {
+        continue;
+      };
+      push_edge(
+        &mut edges,
+        Edge::new(id, dst, "RENDERS", RENDERS_EXPLICIT).observed(&file.file_path, route.line),
+      );
+    }
+  }
+
   ExtractResult { nodes, edges }
 }
 
@@ -414,6 +515,7 @@ fn resolve_render_target(
   by_path_name: &HashMap<(String, String), String>,
   by_name: &HashMap<String, Vec<String>>,
   components_in_file: &HashMap<String, Vec<(String, String)>>,
+  default_reexports: &HashMap<String, String>,
 ) -> Option<String> {
   if let Some(id) = resolve_symbol(
     name,
@@ -426,13 +528,24 @@ fn resolve_render_target(
     return Some(id);
   }
   let target_file = file.lazy_bindings.get(name)?;
-  unique_component_in_module(target_file, components_in_file)
+  unique_component_in_module(target_file, components_in_file, default_reexports, 0)
 }
 
 fn unique_component_in_module(
   file_path: &str,
   components_in_file: &HashMap<String, Vec<(String, String)>>,
+  default_reexports: &HashMap<String, String>,
+  depth: usize,
 ) -> Option<String> {
+  if depth > 8 {
+    return None;
+  }
+  // A barrel `index.ts` re-exports the page from its real file.
+  if !components_in_file.contains_key(file_path) {
+    if let Some(target) = default_reexports.get(file_path) {
+      return unique_component_in_module(target, components_in_file, default_reexports, depth + 1);
+    }
+  }
   let comps = components_in_file.get(file_path)?;
   if comps.len() == 1 {
     return Some(comps[0].1.clone());
@@ -442,7 +555,10 @@ fn unique_component_in_module(
   if matches.len() == 1 {
     Some(matches[0].1.clone())
   } else {
-    None
+    // `index.ts` itself has no component; follow its default re-export.
+    default_reexports.get(file_path).and_then(|target| {
+      unique_component_in_module(target, components_in_file, default_reexports, depth + 1)
+    })
   }
 }
 
@@ -583,38 +699,185 @@ fn lazy_target_file(
   if value.kind() != "call_expression" {
     return None;
   }
-  let function = value.child_by_field_name("function")?;
-  if !is_react_lazy_callee(function, source, react_lazy_names) {
-    return None;
-  }
+  // `ReactLazySecure(() => import('./Page'))`, `loadable(() => import(...))`
+  // and similar wrappers are lazy bindings too. The dynamic import is the
+  // signal; the wrapper name is project-specific.
   let specifier = dynamic_import_specifier(value, source)?;
+  let _ = react_lazy_names;
   let module = resolve_relative_module(file_path, &specifier)?;
   resolve_module_file(&module, indexed)
 }
 
-fn is_react_lazy_callee(
-  function: TsNode,
+fn default_reexport(
+  node: TsNode,
   source: &str,
-  react_lazy_names: &HashSet<String>,
-) -> bool {
-  match function.kind() {
-    "identifier" => {
-      let name = node_text(function, source);
-      name == "lazy" || react_lazy_names.contains(&name)
+  file_path: &str,
+  indexed: &[String],
+) -> Option<String> {
+  if node.kind() == "export_statement" {
+    if let Some(specifier) = import_source(node, source) {
+      let header = node_text(node, source);
+      let before_from = header.split(" from ").next().unwrap_or(&header);
+      if before_from.contains("default") {
+        let module = resolve_relative_module(file_path, &specifier)?;
+        return resolve_module_file(&module, indexed);
+      }
     }
-    "member_expression" => {
-      let Some(object) = function.child_by_field_name("object") else {
-        return false;
-      };
-      let Some(property) = function.child_by_field_name("property") else {
-        return false;
-      };
-      object.kind() == "identifier"
-        && node_text(object, source) == "React"
-        && node_text(property, source) == "lazy"
-    }
-    _ => false,
   }
+  for i in 0..node.named_child_count() {
+    if let Some(target) = default_reexport(node.named_child(i).unwrap(), source, file_path, indexed)
+    {
+      return Some(target);
+    }
+  }
+  None
+}
+
+/// `export const RouteNames = { noPermissions: () => '/no-permissions' }`.
+fn collect_route_names(node: TsNode, source: &str, facts: &mut FileFacts) {
+  if node.kind() == "variable_declarator" {
+    if let (Some(name), Some(value)) = (
+      node.child_by_field_name("name"),
+      node.child_by_field_name("value"),
+    ) {
+      if name.kind() == "identifier"
+        && node_text(name, source) == "RouteNames"
+        && value.kind() == "object"
+      {
+        for i in 0..value.named_child_count() {
+          let pair = value.named_child(i).unwrap();
+          if pair.kind() != "pair" {
+            continue;
+          }
+          let Some(key) = pair.child_by_field_name("key") else {
+            continue;
+          };
+          let Some(entry) = pair.child_by_field_name("value") else {
+            continue;
+          };
+          if let Some(path) = named_route_path(entry, source) {
+            facts.route_names.push((node_text(key, source), path));
+          }
+        }
+      }
+    }
+  }
+  for i in 0..node.named_child_count() {
+    collect_route_names(node.named_child(i).unwrap(), source, facts);
+  }
+}
+
+/// The array inside `export default [{ path, component }, …]`.
+fn collect_routes(node: TsNode, source: &str, facts: &mut FileFacts) {
+  if node.kind() == "export_statement" && is_default_export(node) {
+    if let Some(value) = node.child_by_field_name("value") {
+      if value.kind() == "array" {
+        collect_route_objects(value, source, facts);
+        return;
+      }
+    }
+  }
+  for i in 0..node.named_child_count() {
+    collect_routes(node.named_child(i).unwrap(), source, facts);
+  }
+}
+
+fn collect_route_objects(array: TsNode, source: &str, facts: &mut FileFacts) {
+  for i in 0..array.named_child_count() {
+    let object = array.named_child(i).unwrap();
+    if object.kind() != "object" {
+      continue;
+    }
+    let mut path = None;
+    let mut component = None;
+    let mut line = line_number(object.start_position().row);
+    for j in 0..object.named_child_count() {
+      let pair = object.named_child(j).unwrap();
+      if pair.kind() != "pair" {
+        continue;
+      }
+      let Some(key) = pair.child_by_field_name("key") else {
+        continue;
+      };
+      let Some(value) = pair.child_by_field_name("value") else {
+        continue;
+      };
+      match node_text(key, source).as_str() {
+        "path" => path = route_path_expr(value, source),
+        "component" if value.kind() == "identifier" => {
+          component = Some(node_text(value, source));
+          line = line_number(pair.start_position().row);
+        }
+        _ => {}
+      }
+    }
+    if let (Some(path), Some(component)) = (path, component) {
+      facts.routes.push(RouteFacts {
+        path,
+        component,
+        line,
+      });
+    }
+  }
+}
+
+fn route_path_expr(value: TsNode, source: &str) -> Option<RoutePath> {
+  if let Some(literal) = string_literal_text(value, source) {
+    return Some(RoutePath::Literal(literal));
+  }
+  if value.kind() == "call_expression" {
+    return route_name_from_callee(value.child_by_field_name("function")?, source);
+  }
+  route_name_from_callee(value, source)
+}
+
+fn route_name_from_callee(node: TsNode, source: &str) -> Option<RoutePath> {
+  if node.kind() != "member_expression" {
+    return None;
+  }
+  let object = node.child_by_field_name("object")?;
+  if object.kind() != "identifier" || node_text(object, source) != "RouteNames" {
+    return None;
+  }
+  let property = node.child_by_field_name("property")?;
+  Some(RoutePath::Named(node_text(property, source)))
+}
+
+/// A path from a function that returns a string or a template:
+/// `() => '/x'`, `(id = ':id') => \`/x/${id}\``.
+fn named_route_path(entry: TsNode, source: &str) -> Option<String> {
+  let mut node = entry;
+  if node.kind() == "arrow_function" {
+    node = node.child_by_field_name("body")?;
+  }
+  if let Some(literal) = string_literal_text(node, source) {
+    return Some(literal);
+  }
+  if node.kind() != "template_string" {
+    return None;
+  }
+  let mut out = String::new();
+  for i in 0..node.named_child_count() {
+    let child = node.named_child(i).unwrap();
+    match child.kind() {
+      "string_fragment" | "string_content" => out.push_str(&node_text(child, source)),
+      "template_substitution" => {
+        let inner = child.named_child(0)?;
+        let name = match inner.kind() {
+          "identifier" => node_text(inner, source),
+          "member_expression" => inner
+            .child_by_field_name("property")
+            .map(|n| node_text(n, source))
+            .unwrap_or_else(|| "param".to_owned()),
+          _ => "param".to_owned(),
+        };
+        out.push(':');
+        out.push_str(&name);
+      }
+      _ => {}
+    }
+  }
+  Some(out)
 }
 
 fn dynamic_import_specifier(node: TsNode, source: &str) -> Option<String> {
@@ -638,6 +901,15 @@ fn dynamic_import_specifier(node: TsNode, source: &str) -> Option<String> {
     }
   }
   None
+}
+
+fn is_default_export(node: TsNode) -> bool {
+  for i in 0..node.child_count() {
+    if node.child(i).is_some_and(|child| child.kind() == "default") {
+      return true;
+    }
+  }
+  false
 }
 
 fn import_source(node: TsNode, source: &str) -> Option<String> {
@@ -1262,6 +1534,71 @@ export function RegisterForm() { const Wrapped = withAuth(UserCard); return <div
       "RENDERS",
     )
     .is_some());
+  }
+
+  #[test]
+  fn route_config_and_lazy_wrapper_render_page() {
+    let result = extract_files(&[
+      (
+        "src/App/const.ts",
+        r#"
+export const RouteNames = {
+  noPermissions: () => '/no-permissions',
+  viewSegment: (id = ':id') => `/view-segment/${id}`,
+}
+"#,
+      ),
+      (
+        "src/pages/NoPermissions/index.ts",
+        "export { default } from './NoPermissions'\n",
+      ),
+      (
+        "src/pages/NoPermissions/NoPermissions.tsx",
+        "export default function NoPermissions() { return <div /> }\n",
+      ),
+      (
+        "src/route.ts",
+        r#"
+import { RouteNames } from './App/const'
+const NoPermissionsPage = ReactLazySecure(() => import('./pages/NoPermissions'))
+const ViewSegment = ReactLazySecure(() => import('./pages/NoPermissions'))
+export default [
+  { path: RouteNames.noPermissions(), component: NoPermissionsPage },
+  { path: RouteNames.viewSegment(), component: ViewSegment },
+]
+"#,
+      ),
+    ]);
+    let route = result
+      .nodes
+      .iter()
+      .find(|n| n.id == "route:UI /no-permissions")
+      .unwrap_or_else(|| {
+        panic!(
+          "nodes={:?}",
+          result.nodes.iter().map(|n| &n.id).collect::<Vec<_>>()
+        )
+      });
+    assert_eq!(route.kind, "ui_route");
+    assert!(
+      edge(
+        &result,
+        "route:UI /no-permissions",
+        "component:src/pages/NoPermissions/NoPermissions.tsx#NoPermissions",
+        "RENDERS",
+      )
+      .is_some(),
+      "edges={:?}",
+      result
+        .edges
+        .iter()
+        .map(|e| format!("{}-{}->{}", e.src, e.kind, e.dst))
+        .collect::<Vec<_>>()
+    );
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "route:UI /view-segment/:id"));
   }
 
   #[test]

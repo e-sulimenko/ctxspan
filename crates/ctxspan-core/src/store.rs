@@ -1,15 +1,18 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection};
 
 use crate::extractor::ExtractResult;
 use crate::graph::{Edge, Node};
+use crate::indexer::IndexTimings;
 
-pub const SCHEMA_VERSION: i32 = 3;
+pub const SCHEMA_VERSION: i32 = 4;
+const LAST_INDEX_AT_KEY: &str = "last_index_at";
+const LAST_INDEX_TIMINGS_KEY: &str = "last_index";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EdgeDirection {
@@ -36,6 +39,9 @@ pub struct GraphStats {
 
 pub struct GraphStore {
   conn: Connection,
+  /// `.ctxspan/graph.db` path; used to detect the repo kind (client vs server)
+  /// without threading the config through every query.
+  path: std::path::PathBuf,
 }
 
 impl GraphStore {
@@ -46,9 +52,49 @@ impl GraphStore {
     }
     let conn =
       Connection::open(path).with_context(|| format!("open graph database {}", path.display()))?;
-    let store = Self { conn };
+    // Wait for a concurrent writer/index instead of failing with SQLITE_BUSY.
+    conn
+      .busy_timeout(Duration::from_secs(5))
+      .context("set sqlite busy timeout")?;
+    let store = Self {
+      conn,
+      path: path.to_path_buf(),
+    };
     store.init_schema()?;
     Ok(store)
+  }
+
+  /// A GraphQL client app (Apollo/urql/codegen) has no server resolvers by
+  /// definition, so unresolved `gql:` nodes are not coverage holes there.
+  /// Server markers win when a repo is full-stack.
+  pub fn is_client_graph(&self) -> bool {
+    let Some(repo_root) = self.path.parent().and_then(|p| p.parent()) else {
+      return false;
+    };
+    let Ok(package) = fs::read_to_string(repo_root.join("package.json")) else {
+      return false;
+    };
+    let has_client = [
+      "@apollo/client",
+      "urql",
+      "relay-runtime",
+      "@graphql-codegen/",
+      "graphql.macro",
+    ]
+    .iter()
+    .any(|marker| package.contains(marker));
+    let has_server = [
+      "apollo-server",
+      "graphql-yoga",
+      "type-graphql",
+      "@nestjs/graphql",
+      "mercurius",
+      "express-graphql",
+      "graphql-http",
+    ]
+    .iter()
+    .any(|marker| package.contains(marker));
+    has_client && !has_server
   }
 
   fn init_schema(&self) -> Result<()> {
@@ -78,6 +124,10 @@ impl GraphStore {
       );
       CREATE INDEX IF NOT EXISTS idx_edges_src ON edges(src);
       CREATE INDEX IF NOT EXISTS idx_edges_dst ON edges(dst);
+      CREATE TABLE IF NOT EXISTS meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
       ",
     )?;
 
@@ -127,6 +177,11 @@ impl GraphStore {
           .conn
           .execute("UPDATE schema_version SET version = ?1", [SCHEMA_VERSION])?;
       }
+      Some(3) => {
+        self
+          .conn
+          .execute("UPDATE schema_version SET version = ?1", [SCHEMA_VERSION])?;
+      }
       Some(v) if v == SCHEMA_VERSION => {}
       Some(v) => {
         anyhow::bail!("unsupported graph schema version {v} (expected {SCHEMA_VERSION})");
@@ -170,14 +225,26 @@ impl GraphStore {
       .context("begin graph upsert transaction")?;
 
     {
-      let mut stmt = tx.prepare(
+      let existing_test = test_path_condition("nodes");
+      let new_test = test_path_condition("excluded");
+      let replace_with_new = format!("{existing_test} AND NOT {new_test}");
+      let mut stmt = tx.prepare(&format!(
         "INSERT INTO nodes (id, kind, name, path, line) VALUES (?1, ?2, ?3, ?4, ?5)
          ON CONFLICT(id) DO UPDATE SET
            kind = ?2,
            name = ?3,
-           path = COALESCE(nodes.path, excluded.path),
-           line = COALESCE(nodes.line, excluded.line)",
-      )?;
+           path = CASE
+             WHEN nodes.path IS NULL THEN excluded.path
+             WHEN excluded.path IS NULL THEN nodes.path
+             WHEN {replace_with_new} THEN excluded.path
+             ELSE nodes.path
+           END,
+           line = CASE
+             WHEN nodes.path IS NULL THEN excluded.line
+             WHEN {replace_with_new} THEN excluded.line
+             ELSE COALESCE(nodes.line, excluded.line)
+           END"
+      ))?;
       for node in &result.nodes {
         stmt.execute(params![node.id, node.kind, node.name, node.path, node.line])?;
       }
@@ -220,17 +287,93 @@ impl GraphStore {
       .transaction()
       .context("begin delete_by_paths transaction")?;
 
-    for path in paths {
-      tx.execute(
-        "DELETE FROM edges WHERE src IN (SELECT id FROM nodes WHERE path = ?1)
-         OR dst IN (SELECT id FROM nodes WHERE path = ?1)",
-        [path],
-      )?;
-      tx.execute("DELETE FROM nodes WHERE path = ?1", [path])?;
-    }
+    delete_paths_in(&tx, paths)?;
 
     tx.commit().context("commit delete_by_paths transaction")?;
     Ok(())
+  }
+
+  /// One transaction for the whole extract stage: optional full clear, deletes,
+  /// then every extractor's nodes/edges in plan order.
+  ///
+  /// `prepare_cached` means two statements per run, not two per extractor, and
+  /// a mid-write error rolls everything back, so the previous graph stays
+  /// readable. Returns per-extractor insert time in milliseconds.
+  pub fn write_batch(
+    &mut self,
+    outputs: &[(&str, &ExtractResult)],
+    delete_paths: &[String],
+    replace_all: bool,
+  ) -> Result<Vec<u64>> {
+    let tx = self
+      .conn
+      .transaction()
+      .context("begin graph write transaction")?;
+
+    if replace_all {
+      tx.execute("DELETE FROM edges", [])?;
+      tx.execute("DELETE FROM nodes", [])?;
+    }
+    if !delete_paths.is_empty() {
+      delete_paths_in(&tx, delete_paths)?;
+    }
+
+    let replace_with_new = {
+      let existing_test = test_path_condition("nodes");
+      let new_test = test_path_condition("excluded");
+      format!("{existing_test} AND NOT {new_test}")
+    };
+    let mut node_stmt = tx.prepare_cached(&format!(
+      "INSERT INTO nodes (id, kind, name, path, line) VALUES (?1, ?2, ?3, ?4, ?5)
+       ON CONFLICT(id) DO UPDATE SET
+         kind = ?2,
+         name = ?3,
+         path = CASE
+           WHEN nodes.path IS NULL THEN excluded.path
+           WHEN excluded.path IS NULL THEN nodes.path
+           WHEN {replace_with_new} THEN excluded.path
+           ELSE nodes.path
+         END,
+         line = CASE
+           WHEN nodes.path IS NULL THEN excluded.line
+           WHEN {replace_with_new} THEN excluded.line
+           ELSE COALESCE(nodes.line, excluded.line)
+         END"
+    ))?;
+    let mut edge_stmt = tx.prepare_cached(
+      "INSERT INTO edges (src, dst, kind, confidence, source_extractor, source_path, source_line)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+       ON CONFLICT(src, dst, kind) DO UPDATE SET
+         confidence = ?4,
+         source_extractor = ?5,
+         source_path = COALESCE(edges.source_path, excluded.source_path),
+         source_line = COALESCE(edges.source_line, excluded.source_line)",
+    )?;
+
+    let mut per_extractor = Vec::with_capacity(outputs.len());
+    for (source_extractor, result) in outputs {
+      let start = std::time::Instant::now();
+      for node in &result.nodes {
+        node_stmt.execute(params![node.id, node.kind, node.name, node.path, node.line])?;
+      }
+      for edge in &result.edges {
+        edge_stmt.execute(params![
+          edge.src,
+          edge.dst,
+          edge.kind,
+          edge.confidence,
+          source_extractor,
+          edge.source_path,
+          edge.source_line,
+        ])?;
+      }
+      per_extractor.push(start.elapsed().as_millis() as u64);
+    }
+    drop(node_stmt);
+    drop(edge_stmt);
+
+    tx.commit().context("commit graph write transaction")?;
+    Ok(per_extractor)
   }
 
   pub fn all_file_hashes(&self) -> Result<HashMap<String, String>> {
@@ -460,6 +603,27 @@ impl GraphStore {
     Ok(nodes)
   }
 
+  /// Nodes whose `kind` is one of `kinds`, ordered by id. One query per call.
+  pub fn nodes_of_kinds(&self, kinds: &[&str]) -> Result<Vec<Node>> {
+    if kinds.is_empty() {
+      return Ok(Vec::new());
+    }
+    let placeholders = std::iter::repeat("?")
+      .take(kinds.len())
+      .collect::<Vec<_>>()
+      .join(",");
+    let sql = format!(
+      "SELECT id, kind, name, path, line FROM nodes WHERE kind IN ({placeholders}) ORDER BY id"
+    );
+    let mut stmt = self.conn.prepare(&sql)?;
+    let mut rows = stmt.query(rusqlite::params_from_iter(kinds.iter()))?;
+    let mut nodes = Vec::new();
+    while let Some(row) = rows.next()? {
+      nodes.push(row_to_node(row)?);
+    }
+    Ok(nodes)
+  }
+
   pub fn edges_of_kind(&self, kind: &str) -> Result<Vec<Edge>> {
     let mut stmt = self.conn.prepare(
       "SELECT src, dst, kind, confidence, source_extractor, source_path, source_line FROM edges WHERE kind = ?1 ORDER BY src, dst",
@@ -517,6 +681,41 @@ impl GraphStore {
     let count: i64 = self.conn.query_row(
       &format!("SELECT COUNT(*) FROM nodes WHERE {FIND_MATCH_SQL}"),
       params![name, colon, hash, dot],
+      |row| row.get(0),
+    )?;
+    Ok(count as usize)
+  }
+
+  /// Case-insensitive substring match on `id` and `name`.
+  pub fn find_nodes_contains(&self, name: &str, limit: usize) -> Result<Vec<Node>> {
+    let pattern = like_contains_pattern(name);
+    let mut stmt = self.conn.prepare(
+      "SELECT id, kind, name, path, line FROM nodes
+       WHERE id LIKE ?1 ESCAPE '\\' OR name LIKE ?1 ESCAPE '\\'
+       ORDER BY
+         CASE
+           WHEN name = ?2 THEN 0
+           WHEN instr(lower(name), lower(?2)) = 1 THEN 1
+           WHEN instr(lower(id), lower(?2)) > 0 THEN 2
+           ELSE 3
+         END,
+         id
+       LIMIT ?3",
+    )?;
+    let mut rows = stmt.query(params![pattern, name, limit as i64])?;
+    let mut nodes = Vec::new();
+    while let Some(row) = rows.next()? {
+      nodes.push(row_to_node(row)?);
+    }
+    Ok(nodes)
+  }
+
+  pub fn count_matching_nodes_contains(&self, name: &str) -> Result<usize> {
+    let pattern = like_contains_pattern(name);
+    let count: i64 = self.conn.query_row(
+      "SELECT COUNT(*) FROM nodes
+       WHERE id LIKE ?1 ESCAPE '\\' OR name LIKE ?1 ESCAPE '\\'",
+      params![pattern],
       |row| row.get(0),
     )?;
     Ok(count as usize)
@@ -673,14 +872,96 @@ impl GraphStore {
 
   /// MAX(file_hashes.indexed_at), or None if the table is empty.
   pub fn max_indexed_at(&self) -> Result<Option<i64>> {
-    let indexed_at: Option<i64> =
+    let file_max: Option<i64> =
       self
         .conn
         .query_row("SELECT MAX(indexed_at) FROM file_hashes", [], |row| {
           row.get(0)
         })?;
-    Ok(indexed_at)
+    let run_at: Option<i64> = self
+      .meta(LAST_INDEX_AT_KEY)?
+      .and_then(|value| value.parse::<i64>().ok());
+    Ok(match (file_max, run_at) {
+      (Some(a), Some(b)) => Some(a.max(b)),
+      (Some(a), None) => Some(a),
+      (None, Some(b)) => Some(b),
+      (None, None) => None,
+    })
   }
+
+  /// Record that an `index` run completed, even when it found zero changed files.
+  pub fn mark_index_run(&self) -> Result<()> {
+    let now = SystemTime::now()
+      .duration_since(UNIX_EPOCH)
+      .map(|d| d.as_secs() as i64)
+      .unwrap_or(0);
+    self.set_meta(LAST_INDEX_AT_KEY, &now.to_string())
+  }
+
+  /// Record `last_index_at` and the phase/extractor timings in one transaction,
+  /// after the graph write has committed.
+  pub fn record_index_run(&self, timings: &IndexTimings) -> Result<()> {
+    let now = SystemTime::now()
+      .duration_since(UNIX_EPOCH)
+      .map(|d| d.as_secs() as i64)
+      .unwrap_or(0);
+    let json = serde_json::to_string(timings).context("serialize index timings")?;
+    let tx = self
+      .conn
+      .unchecked_transaction()
+      .context("begin index meta transaction")?;
+    tx.execute(
+      "INSERT INTO meta (key, value) VALUES (?1, ?2)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      params![LAST_INDEX_AT_KEY, now.to_string()],
+    )?;
+    tx.execute(
+      "INSERT INTO meta (key, value) VALUES (?1, ?2)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      params![LAST_INDEX_TIMINGS_KEY, json],
+    )?;
+    tx.commit().context("commit index meta transaction")?;
+    Ok(())
+  }
+
+  /// Timings written by the last `index`, or `None` if no index ran yet.
+  pub fn last_index_timings(&self) -> Result<Option<IndexTimings>> {
+    let Some(value) = self.meta(LAST_INDEX_TIMINGS_KEY)? else {
+      return Ok(None);
+    };
+    Ok(serde_json::from_str(&value).ok())
+  }
+
+  fn meta(&self, key: &str) -> Result<Option<String>> {
+    let value: Option<String> = self
+      .conn
+      .query_row("SELECT value FROM meta WHERE key = ?1", [key], |row| {
+        row.get(0)
+      })
+      .ok();
+    Ok(value)
+  }
+
+  fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+    self.conn.execute(
+      "INSERT INTO meta (key, value) VALUES (?1, ?2)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      params![key, value],
+    )?;
+    Ok(())
+  }
+}
+
+fn delete_paths_in(tx: &rusqlite::Transaction<'_>, paths: &[String]) -> Result<()> {
+  for path in paths {
+    tx.execute(
+      "DELETE FROM edges WHERE src IN (SELECT id FROM nodes WHERE path = ?1)
+       OR dst IN (SELECT id FROM nodes WHERE path = ?1)",
+      [path],
+    )?;
+    tx.execute("DELETE FROM nodes WHERE path = ?1", [path])?;
+  }
+  Ok(())
 }
 
 fn insert_nodes(tx: &rusqlite::Transaction<'_>, nodes: &[Node]) -> Result<()> {
@@ -725,6 +1006,29 @@ fn find_suffix_patterns(name: &str) -> (String, String, String) {
     format!("%#{name}"),
     format!("%.{name}"),
   )
+}
+
+/// SQL predicate for test/spec paths. Used to keep `route:` nodes pointing at
+/// production handlers when a spec file defines the same path first.
+fn test_path_condition(alias: &str) -> String {
+  format!(
+    "({alias}.path LIKE '%.spec.%' OR {alias}.path LIKE '%.test.%' \
+     OR {alias}.path LIKE 'tests/%' OR {alias}.path LIKE '%/tests/%' \
+     OR {alias}.path LIKE '%/__tests__/%' OR {alias}.path LIKE '%/__mocks__/%')"
+  )
+}
+
+fn like_contains_pattern(name: &str) -> String {
+  let mut escaped = String::with_capacity(name.len() + 2);
+  escaped.push('%');
+  for ch in name.chars() {
+    if matches!(ch, '%' | '_' | '\\') {
+      escaped.push('\\');
+    }
+    escaped.push(ch);
+  }
+  escaped.push('%');
+  escaped
 }
 
 fn row_to_node(row: &rusqlite::Row<'_>) -> Result<Node> {
@@ -947,6 +1251,42 @@ mod tests {
     let node = store.get_node("fn:demo::a").unwrap().unwrap();
     assert_eq!(node.name, Some("a_renamed".to_owned()));
     assert_eq!(store.node_count().unwrap(), 2);
+
+    let _ = fs::remove_file(&path);
+  }
+
+  #[test]
+  fn upsert_graph_prefers_non_test_path() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+
+    let mut store = GraphStore::open(&path).unwrap();
+    let spec = ExtractResult {
+      nodes: vec![Node {
+        id: "route:GET /ping".to_owned(),
+        kind: "route".to_owned(),
+        name: Some("GET /ping".to_owned()),
+        path: Some("tests/ping.spec.js".to_owned()),
+        line: Some(3),
+      }],
+      edges: vec![],
+    };
+    let source = ExtractResult {
+      nodes: vec![Node {
+        id: "route:GET /ping".to_owned(),
+        kind: "route".to_owned(),
+        name: Some("GET /ping".to_owned()),
+        path: Some("src/routes/ping.js".to_owned()),
+        line: Some(9),
+      }],
+      edges: vec![],
+    };
+    store.upsert_graph(&spec, "express-routes").unwrap();
+    store.upsert_graph(&source, "express-routes").unwrap();
+
+    let node = store.get_node("route:GET /ping").unwrap().unwrap();
+    assert_eq!(node.path.as_deref(), Some("src/routes/ping.js"));
+    assert_eq!(node.line, Some(9));
 
     let _ = fs::remove_file(&path);
   }

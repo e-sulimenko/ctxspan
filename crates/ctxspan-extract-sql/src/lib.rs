@@ -25,6 +25,18 @@ impl Extractor for SqlMigrationsExtractor {
     "sql-migrations"
   }
 
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| path.extension().is_some_and(|ext| ext == "sql"))
+      .cloned()
+      .collect()
+  }
+
+  fn per_file_independent(&self) -> bool {
+    true
+  }
+
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
     let repo_root = ctx
       .repo_root

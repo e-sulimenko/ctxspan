@@ -1,8 +1,9 @@
 mod apollo;
+mod graphql_js;
 mod parse;
 mod schema;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 
 use anyhow::{Context, Result};
@@ -10,6 +11,9 @@ use ctxspan_core::{line_number, Edge, ExtractContext, ExtractResult, Extractor, 
 use tree_sitter::Node as TsNode;
 
 use crate::apollo::extract_apollo_resolvers;
+use crate::graphql_js::{
+  collect_exported_fields, collect_local_objects, collect_roots, GraphqlJsOutput,
+};
 use crate::parse::{is_graphql_file, is_ts_file, parse_source};
 use crate::schema::extract_schema;
 
@@ -31,6 +35,14 @@ impl Extractor for GraphqlExtractor {
     "graphql"
   }
 
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| is_ts_file(path) || is_graphql_file(path))
+      .cloned()
+      .collect()
+  }
+
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
     let repo_root = ctx
       .repo_root
@@ -47,36 +59,79 @@ impl Extractor for GraphqlExtractor {
 
     let mut nodes = Vec::new();
     let mut edges = Vec::new();
-
+    // Schema files emit inline (file order); TS is parsed in parallel and
+    // processed afterwards, exactly as the sequential loop did.
     for relative in &ctx.files {
+      if !is_graphql_file(relative) {
+        continue;
+      }
       let absolute = repo_root.join(relative);
       let file_path = relative.to_string_lossy().replace('\\', "/");
-
-      if is_graphql_file(relative) {
-        let source =
-          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
-        extract_schema(&source, &file_path, &mut nodes, &mut edges);
-        continue;
-      }
-
-      if !is_ts_file(relative) {
-        continue;
-      }
       let source =
         fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
-      let tree = parse_source(&source, &file_path)?;
+      extract_schema(&source, &file_path, &mut nodes, &mut edges);
+    }
+
+    let ts_files: Vec<std::path::PathBuf> = ctx
+      .files
+      .iter()
+      .filter(|relative| is_ts_file(relative))
+      .cloned()
+      .collect();
+    let parsed: Vec<(String, String, tree_sitter::Tree)> =
+      ctx.map_files(&ts_files, |_, relative| {
+        let absolute = repo_root.join(relative);
+        let file_path = relative.to_string_lossy().replace('\\', "/");
+        let source =
+          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
+        let tree = parse_source(&source, &file_path)?;
+        Ok((file_path, source, tree))
+      })?;
+
+    // graphql-js programmatic schema: field modules first, then GraphQLObjectType roots.
+    let mut exported = HashMap::new();
+    for (file_path, source, tree) in &parsed {
+      let locals = collect_local_objects(tree.root_node(), source);
+      collect_exported_fields(tree.root_node(), source, file_path, &locals, &mut exported);
+    }
+    let indexed_files: HashSet<String> = ctx
+      .files
+      .iter()
+      .map(|p| p.to_string_lossy().replace('\\', "/"))
+      .collect();
+    let mut programmatic = GraphqlJsOutput {
+      nodes: Vec::new(),
+      edges: Vec::new(),
+    };
+    for (file_path, source, tree) in &parsed {
+      let locals = collect_local_objects(tree.root_node(), source);
+      collect_roots(
+        tree.root_node(),
+        source,
+        file_path,
+        &exported,
+        &indexed_files,
+        &resolver,
+        &locals,
+        &mut programmatic,
+      );
+    }
+    nodes.extend(programmatic.nodes);
+    edges.extend(programmatic.edges);
+
+    for (file_path, source, tree) in &parsed {
       collect_resolvers(
         tree.root_node(),
-        &source,
-        &file_path,
+        source,
+        file_path,
         &resolver,
         &mut nodes,
         &mut edges,
       );
       extract_apollo_resolvers(
         tree.root_node(),
-        &source,
-        &file_path,
+        source,
+        file_path,
         &resolver,
         &mut nodes,
         &mut edges,
@@ -115,6 +170,15 @@ impl HandlerResolver {
     if let Some(id) = self
       .by_path_name
       .get(&(file_path.to_owned(), class_method.to_owned()))
+    {
+      return Some(id.clone());
+    }
+    // `module.exports = { accessRequestCreate }` shorthand: the resolver lives
+    // on the local object constant as `accessRequestCreate.resolve`.
+    let with_resolve = format!("{class_method}.resolve");
+    if let Some(id) = self
+      .by_path_name
+      .get(&(file_path.to_owned(), with_resolve.clone()))
     {
       return Some(id.clone());
     }
@@ -506,6 +570,198 @@ type Subscription {
     assert!(result.edges.iter().any(|e| {
       e.src == "file:schema.graphql" && e.dst == "gql:Subscription.userAdded" && e.kind == "DEFINES"
     }));
+  }
+
+  #[test]
+  fn graphql_js_object_schema_and_require_spread() {
+    let seed = vec![seed_fn(
+      "fn:src/schema/queries/accessRequests.js#listUsers",
+      "listUsers",
+      "src/schema/queries/accessRequests.js",
+    )];
+    let field_module = r#"
+function listUsers() {}
+module.exports = {
+  accessRequests: {
+    type: SomeType,
+    async resolve(parent, args, context) { return parent; },
+  },
+  direct: async () => 1,
+  delegated: { resolve: listUsers },
+};
+"#;
+    let root = r#"
+const {GraphQLObjectType} = require('graphql');
+module.exports = new GraphQLSchema({
+  query: new GraphQLObjectType({
+    name: 'Query',
+    fields: {
+      ...require('./queries/accessRequests'),
+      inline: { resolve: () => 1 },
+    },
+  }),
+});
+"#;
+    let result = extract_with_seed(
+      &[
+        ("src/schema/index.js", root),
+        ("src/schema/queries/accessRequests.js", field_module),
+      ],
+      &seed,
+    );
+
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "gql:Query.accessRequests"));
+    assert!(result.edges.iter().any(|e| {
+      e.src == "gql:Query.accessRequests"
+        && e.dst == "fn:src/schema/queries/accessRequests.js#accessRequests.resolve"
+        && e.kind == "RESOLVES"
+    }));
+    assert!(result.edges.iter().any(|e| {
+      e.src == "gql:Query.direct"
+        && e.dst == "fn:src/schema/queries/accessRequests.js#direct"
+        && e.kind == "RESOLVES"
+    }));
+    assert!(result.edges.iter().any(|e| {
+      e.src == "gql:Query.delegated"
+        && e.dst == "fn:src/schema/queries/accessRequests.js#listUsers"
+        && e.kind == "RESOLVES"
+    }));
+    assert!(result.edges.iter().any(|e| {
+      e.src == "gql:Query.inline"
+        && e.dst == "fn:src/schema/index.js#inline.resolve"
+        && e.kind == "RESOLVES"
+    }));
+    assert!(result
+      .edges
+      .iter()
+      .any(|e| { e.kind == "DEFINES" && e.src == "file:src/schema/queries/accessRequests.js" }));
+  }
+
+  #[test]
+  fn graphql_js_resolver_factory_call_resolves() {
+    let seed = vec![seed_fn(
+      "fn:src/schema/mutations/orgRole.js#buildOrgRolesResolver",
+      "buildOrgRolesResolver",
+      "src/schema/mutations/orgRole.js",
+    )];
+    let field_module = r#"
+const buildOrgRolesResolver = ({permission}) => async (parent, args, context) => context;
+const orgRoleAssign = {
+  type: SomeType,
+  resolve: buildOrgRolesResolver({permission: 'users.assign_org_role'}),
+};
+module.exports = {orgRoleAssign};
+"#;
+    let root = r#"
+const {GraphQLObjectType} = require('graphql');
+module.exports = new GraphQLSchema({
+  mutation: new GraphQLObjectType({
+    name: 'Mutation',
+    fields: {
+      ...require('./mutations/orgRole'),
+    },
+  }),
+});
+"#;
+    let result = extract_with_seed(
+      &[
+        ("src/schema/index.js", root),
+        ("src/schema/mutations/orgRole.js", field_module),
+      ],
+      &seed,
+    );
+
+    assert!(resolves(
+      &result,
+      "gql:Mutation.orgRoleAssign",
+      "fn:src/schema/mutations/orgRole.js#buildOrgRolesResolver"
+    ));
+  }
+
+  #[test]
+  fn graphql_js_shorthand_const_object_resolves() {
+    let seed = vec![seed_fn(
+      "fn:src/schema/mutations/accessRequest.js#accessRequestCreate.resolve",
+      "accessRequestCreate.resolve",
+      "src/schema/mutations/accessRequest.js",
+    )];
+    let field_module = r#"
+const accessRequestCreate = {
+  type: SomeType,
+  async resolve(parent, args, context) { return parent; },
+};
+module.exports = {accessRequestCreate};
+"#;
+    let root = r#"
+const {GraphQLObjectType} = require('graphql');
+module.exports = new GraphQLSchema({
+  mutation: new GraphQLObjectType({
+    name: 'Mutation',
+    fields: {
+      ...require('./mutations/accessRequest'),
+    },
+  }),
+});
+"#;
+    let result = extract_with_seed(
+      &[
+        ("src/schema/index.js", root),
+        ("src/schema/mutations/accessRequest.js", field_module),
+      ],
+      &seed,
+    );
+
+    assert!(resolves(
+      &result,
+      "gql:Mutation.accessRequestCreate",
+      "fn:src/schema/mutations/accessRequest.js#accessRequestCreate.resolve"
+    ));
+  }
+
+  #[test]
+  fn graphql_js_mixin_common_resolve_is_field_resolver() {
+    let field_module = r#"
+const {queryMixin} = require('../../helpers/crudSchemaMixins');
+const ActivityLogType = require('../../types/ActivityLog');
+
+const queries = queryMixin({
+  type: ActivityLogType,
+  commonResolve: (parent, args, context) => {
+    return context;
+  },
+});
+
+module.exports = {
+  activityLog: queries.activityLog,
+};
+"#;
+    let root = r#"
+const {GraphQLObjectType} = require('graphql');
+module.exports = new GraphQLSchema({
+  query: new GraphQLObjectType({
+    name: 'Query',
+    fields: {
+      ...require('./queries/activityLog'),
+    },
+  }),
+});
+"#;
+    let result = extract_with_seed(
+      &[
+        ("src/schema/index.js", root),
+        ("src/schema/queries/activityLog.js", field_module),
+      ],
+      &[],
+    );
+
+    assert!(resolves(
+      &result,
+      "gql:Query.activityLog",
+      "fn:src/schema/queries/activityLog.js#commonResolve"
+    ));
   }
 
   #[test]

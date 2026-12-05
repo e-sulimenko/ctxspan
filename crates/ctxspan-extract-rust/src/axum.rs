@@ -25,6 +25,14 @@ impl Extractor for AxumRoutesExtractor {
     "axum-routes"
   }
 
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+      .cloned()
+      .collect()
+  }
+
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
     let repo_root = ctx
       .repo_root
@@ -39,18 +47,20 @@ impl Extractor for AxumRoutesExtractor {
       .collect();
     let resolver = HandlerResolver::from_seed(&seed_fns);
 
-    let mut nodes = Vec::new();
-    let mut edges = Vec::new();
-
-    for relative in &ctx.files {
-      if relative.extension().is_none_or(|ext| ext != "rs") {
-        continue;
-      }
+    let rs_files: Vec<std::path::PathBuf> = ctx
+      .files
+      .iter()
+      .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+      .cloned()
+      .collect();
+    let parts = ctx.map_files(&rs_files, |_, relative| {
       let absolute = repo_root.join(relative);
       let source =
         fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
       let file_path = relative.to_string_lossy().replace('\\', "/");
       let tree = parse_source(&source)?;
+      let mut nodes = Vec::new();
+      let mut edges = Vec::new();
       collect_routes(
         tree.root_node(),
         &source,
@@ -59,6 +69,14 @@ impl Extractor for AxumRoutesExtractor {
         &mut nodes,
         &mut edges,
       );
+      Ok((nodes, edges))
+    })?;
+
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    for (part_nodes, part_edges) in parts {
+      nodes.extend(part_nodes);
+      edges.extend(part_edges);
     }
 
     Ok(ExtractResult { nodes, edges })

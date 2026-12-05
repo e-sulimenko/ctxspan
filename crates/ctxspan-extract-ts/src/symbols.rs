@@ -2,6 +2,7 @@ use ctxspan_core::{line_number, Edge, Node};
 use tree_sitter::{Node as TsNode, Tree};
 
 use crate::ids::{class_id, fn_id};
+use crate::routes::inline_route_handler;
 
 pub const CONFIDENCE: f32 = 0.95;
 
@@ -63,6 +64,12 @@ fn walk_node(
     }
     "assignment_expression" => {
       walk_cjs_export_assignment(node, source, file_path, parent_mod_id, out);
+    }
+    "pair" => walk_resolver_pair(node, source, file_path, parent_mod_id, out),
+    "call_expression" => {
+      if let Some(handler) = inline_route_handler(node, source) {
+        push_fn(out, file_path, &handler.name, parent_mod_id, handler.line);
+      }
     }
     _ => {}
   }
@@ -145,6 +152,8 @@ fn walk_export(
           parent_mod_id,
           line_number(val.start_position().row),
         );
+      } else if val.kind() == "object" {
+        walk_exported_fields(val, source, file_path, parent_mod_id, out);
       }
       return;
     }
@@ -203,10 +212,19 @@ fn walk_cjs_export_assignment(
   let Some(right) = node.child_by_field_name("right") else {
     return;
   };
+  if right.kind() == "object" && is_module_exports(left, source) {
+    walk_exported_fields(right, source, file_path, parent_mod_id, out);
+    return;
+  }
   if !is_function_like(right) {
     return;
   }
-  if let Some(name) = cjs_export_name(left, source) {
+  // `module.exports = () => {}` is the CommonJS form of an anonymous default
+  // export. Without a synthetic node the whole file is invisible to `callers`
+  // and `impact` (real middleware files use exactly this shape).
+  let name = cjs_export_name(left, source)
+    .or_else(|| is_module_exports(left, source).then(|| "default".to_owned()));
+  if let Some(name) = name {
     push_fn(
       out,
       file_path,
@@ -215,6 +233,88 @@ fn walk_cjs_export_assignment(
       line_number(node.start_position().row),
     );
   }
+}
+
+/// Field maps such as `module.exports = { field: { resolve() {} } }` and
+/// `module.exports = { field: () => {} }`. The graphql extractor resolves these
+/// to `gql:Query.field`; creating the `fn` nodes here lets CALLS run before it.
+fn walk_exported_fields(
+  object: TsNode,
+  source: &str,
+  file_path: &str,
+  parent_mod_id: &str,
+  out: &mut SymbolExtract,
+) {
+  for i in 0..object.named_child_count() {
+    let child = object.named_child(i).unwrap();
+    if child.kind() != "pair" {
+      continue;
+    }
+    let Some(key) = field_name(child, source, "key") else {
+      continue;
+    };
+    let Some(value) = child.child_by_field_name("value") else {
+      continue;
+    };
+    let line = line_number(child.start_position().row);
+    if is_function_like(value) {
+      push_fn(out, file_path, &key, parent_mod_id, line);
+      continue;
+    }
+    if value.kind() != "object" {
+      continue;
+    }
+    let Some(resolve) = resolve_property(value, source) else {
+      continue;
+    };
+    let resolve_line = line_number(resolve.start_position().row);
+    push_fn(
+      out,
+      file_path,
+      &format!("{key}.resolve"),
+      parent_mod_id,
+      resolve_line,
+    );
+  }
+}
+
+fn resolve_property<'a>(object: TsNode<'a>, source: &str) -> Option<TsNode<'a>> {
+  for i in 0..object.named_child_count() {
+    let child = object.named_child(i).unwrap();
+    match child.kind() {
+      "method_definition" => {
+        if field_name(child, source, "name").as_deref() == Some("resolve") {
+          return Some(child);
+        }
+      }
+      "pair" => {
+        if field_name(child, source, "key").as_deref() == Some("resolve") {
+          let value = child.child_by_field_name("value")?;
+          if is_function_like(value) {
+            return Some(value);
+          }
+          return None;
+        }
+      }
+      _ => {}
+    }
+  }
+  None
+}
+
+fn is_module_exports(node: TsNode, source: &str) -> bool {
+  if node.kind() != "member_expression" {
+    return false;
+  }
+  let Some(object) = node.child_by_field_name("object") else {
+    return false;
+  };
+  let Some(property) = node.child_by_field_name("property") else {
+    return false;
+  };
+  object.kind() == "identifier"
+    && node_text(object, source) == "module"
+    && node_text(property, source) == "exports"
 }
 
 fn cjs_export_name(left: TsNode, source: &str) -> Option<String> {
@@ -272,9 +372,52 @@ fn walk_variable_declarations(
           parent_mod_id,
           line_number(child.start_position().row),
         );
+      } else if value.kind() == "object" {
+        // `const accessRequestCreate = { resolve() {} }` exported by shorthand
+        // from `module.exports = { accessRequestCreate }`.
+        if let Some(resolve) = resolve_property(value, source) {
+          push_fn(
+            out,
+            file_path,
+            &format!("{name}.resolve"),
+            parent_mod_id,
+            line_number(resolve.start_position().row),
+          );
+        }
       }
     }
   }
+}
+
+/// `field: { resolve() {} }` nested inside a schema object. Top-level
+/// `module.exports` fields are handled by `walk_exported_fields`; this catches
+/// fields nested in `new GraphQLObjectType({ fields: () => ({ ... }) })`.
+fn walk_resolver_pair(
+  node: TsNode,
+  source: &str,
+  file_path: &str,
+  parent_mod_id: &str,
+  out: &mut SymbolExtract,
+) {
+  let Some(key) = field_name(node, source, "key") else {
+    return;
+  };
+  let Some(value) = node.child_by_field_name("value") else {
+    return;
+  };
+  if value.kind() != "object" {
+    return;
+  }
+  let Some(resolve) = resolve_property(value, source) else {
+    return;
+  };
+  push_fn(
+    out,
+    file_path,
+    &format!("{key}.resolve"),
+    parent_mod_id,
+    line_number(resolve.start_position().row),
+  );
 }
 
 fn is_function_like(node: TsNode) -> bool {

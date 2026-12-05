@@ -101,6 +101,34 @@ fn discover_by_extension(
   extra_ignore: &[String],
   extension: &str,
 ) -> Result<Vec<PathBuf>> {
+  discover_with(repo_root, extra_ignore, |path| {
+    path.extension().is_some_and(|ext| ext == extension)
+  })
+}
+
+/// All extensions the indexer cares about, plus `.env.example`, in one tree walk.
+///
+/// `plan` used to walk the repository six times; one `WalkBuilder` returns the
+/// same sorted set.
+pub const SOURCE_EXTENSIONS: &[&str] = &[
+  "rs", "sql", "ts", "tsx", "js", "jsx", "mjs", "cjs", "graphql", "gql", "prisma",
+];
+
+pub fn all_source_files(repo_root: &Path, extra_ignore: &[String]) -> Result<Vec<PathBuf>> {
+  discover_with(repo_root, extra_ignore, |path| {
+    let by_ext = path
+      .extension()
+      .and_then(|ext| ext.to_str())
+      .is_some_and(|ext| SOURCE_EXTENSIONS.contains(&ext));
+    by_ext || path.file_name().and_then(|n| n.to_str()) == Some(".env.example")
+  })
+}
+
+fn discover_with(
+  repo_root: &Path,
+  extra_ignore: &[String],
+  keep: impl Fn(&Path) -> bool,
+) -> Result<Vec<PathBuf>> {
   let repo_root = repo_root
     .canonicalize()
     .unwrap_or_else(|_| repo_root.to_path_buf());
@@ -140,7 +168,7 @@ fn discover_by_extension(
       continue;
     }
 
-    if path.extension().is_none_or(|ext| ext != extension) {
+    if !keep(path) {
       continue;
     }
 
@@ -149,6 +177,7 @@ fn discover_by_extension(
   }
 
   files.sort();
+  files.dedup();
   Ok(files)
 }
 

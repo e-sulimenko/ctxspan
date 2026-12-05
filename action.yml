@@ -1,0 +1,169 @@
+name: ctxspan impact
+description: Index the repository and post or update one pull-request comment with the ctxspan impact report
+author: ctxspan
+branding:
+  icon: share-2
+  color: purple
+
+inputs:
+  base:
+    description: Base ref/SHA. Empty derives it from the GitHub event (PR base, push before, merge_group base).
+    default: ""
+  head:
+    description: Head ref/SHA. Empty uses the checked-out HEAD.
+    default: ""
+  version:
+    description: ctxspan release tag to download (vX.Y.Z) or "latest". Ignored when binary-path is set.
+    default: "latest"
+  binary-path:
+    description: Path to an existing ctxspan binary (skips the download).
+    default: ""
+  config:
+    description: ctxspan.yaml path(s), comma or newline separated. Empty auto-discovers.
+    default: ""
+  working-directory:
+    description: Directory to run in, relative to the workspace.
+    default: "."
+  comment:
+    description: "true, false, or required. required fails the step when the comment cannot be posted."
+    default: "true"
+  pr-number:
+    description: PR number for the comment. Empty reads it from the event.
+    default: ""
+  github-token:
+    description: Token used for the comment API. Empty uses the workflow's github.token.
+    default: ""
+  fail-on:
+    description: Passed to `ctxspan impact --fail-on` (e.g. critical,high). Empty disables the gate.
+    default: ""
+  depth:
+    description: Impact depth (1..5).
+    default: "3"
+  limit:
+    description: Maximum affected nodes on the returned page (1..500).
+    default: "200"
+  max-files:
+    description: Analyze at most N changed files (0 = no limit). Truncation is reported as partial.
+    default: "0"
+  include-tests:
+    description: Include test files in the report.
+    default: "false"
+  index-force:
+    description: Full rebuild instead of an incremental index.
+    default: "false"
+  index-cache:
+    description: Restore/save .ctxspan through actions/cache.
+    default: "true"
+  max-comment-bytes:
+    description: Truncate the comment body at this size (GitHub hard limit is 65536).
+    default: "60000"
+  max-summary-bytes:
+    description: Truncate the report in the step summary.
+    default: "900000"
+  marker-suffix:
+    description: "Suffix for the comment marker, e.g. :api (one comment per service)."
+    default: ""
+  artifact:
+    description: Upload impact.json / impact.md / changed-files.txt.
+    default: "true"
+  artifact-name:
+    description: Artifact name (suffix it per matrix service).
+    default: "ctxspan-impact"
+  retention-days:
+    description: Artifact retention (1..90).
+    default: "14"
+  on-error:
+    description: "fail or warn: what to do when ctxspan itself fails (exit 1/2, index failure)."
+    default: "fail"
+  comment-on-empty:
+    description: On an empty diff, update an existing comment to say "no changes".
+    default: "true"
+  verify-checksum:
+    description: Verify the release asset against SHA256SUMS when the release publishes one.
+    default: "true"
+
+outputs:
+  gate:
+    description: "pass | matched | error | no-changes"
+    value: ${{ steps.ctxspan.outputs.gate }}
+  affected:
+    description: Affected nodes on the returned page
+    value: ${{ steps.ctxspan.outputs.affected }}
+  worst-severity:
+    description: Worst severity or empty
+    value: ${{ steps.ctxspan.outputs.worst-severity }}
+  comment-id:
+    description: Comment id (created or updated)
+    value: ${{ steps.ctxspan.outputs.comment-id }}
+  comment-url:
+    description: Comment html_url
+    value: ${{ steps.ctxspan.outputs.comment-url }}
+  impact-json:
+    description: Absolute path to impact.json
+    value: ${{ steps.ctxspan.outputs.impact-json }}
+  impact-markdown:
+    description: Absolute path to impact.md
+    value: ${{ steps.ctxspan.outputs.impact-markdown }}
+  changed-files:
+    description: Absolute path to changed-files.txt
+    value: ${{ steps.ctxspan.outputs.changed-files }}
+  truncated:
+    description: "true when the comment was truncated"
+    value: ${{ steps.ctxspan.outputs.truncated }}
+
+runs:
+  using: composite
+  steps:
+    - id: cache
+      if: ${{ inputs.index-cache == 'true' }}
+      continue-on-error: true
+      # TODO(release): pin to a commit SHA before tagging v1; see docs/CI.md#release-checklist-before-tagging-v1.
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.working-directory }}/.ctxspan
+        key: ctxspan-index-${{ runner.os }}-${{ inputs.working-directory }}-${{ inputs.marker-suffix }}-${{ github.sha }}
+        restore-keys: |
+          ctxspan-index-${{ runner.os }}-${{ inputs.working-directory }}-${{ inputs.marker-suffix }}-
+          ctxspan-index-${{ runner.os }}-${{ inputs.working-directory }}-
+
+    - id: ctxspan
+      shell: bash
+      env:
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_HEAD: ${{ inputs.head }}
+        INPUT_VERSION: ${{ inputs.version }}
+        INPUT_BINARY_PATH: ${{ inputs.binary-path }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_PR_NUMBER: ${{ inputs.pr-number }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_DEPTH: ${{ inputs.depth }}
+        INPUT_LIMIT: ${{ inputs.limit }}
+        INPUT_MAX_FILES: ${{ inputs.max-files }}
+        INPUT_INCLUDE_TESTS: ${{ inputs.include-tests }}
+        INPUT_INDEX_FORCE: ${{ inputs.index-force }}
+        INPUT_MAX_COMMENT_BYTES: ${{ inputs.max-comment-bytes }}
+        INPUT_MAX_SUMMARY_BYTES: ${{ inputs.max-summary-bytes }}
+        INPUT_MARKER_SUFFIX: ${{ inputs.marker-suffix }}
+        INPUT_ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        INPUT_RETENTION_DAYS: ${{ inputs.retention-days }}
+        INPUT_ON_ERROR: ${{ inputs.on-error }}
+        INPUT_COMMENT_ON_EMPTY: ${{ inputs.comment-on-empty }}
+        INPUT_VERIFY_CHECKSUM: ${{ inputs.verify-checksum }}
+        GH_TOKEN: ${{ inputs.github-token != '' && inputs.github-token || github.token }}
+        GH_PROMPT_DISABLED: "1"
+        NO_COLOR: "1"
+      run: bash "$GITHUB_ACTION_PATH/scripts/action/impact.sh"
+
+    - if: ${{ !cancelled() && inputs.artifact == 'true' }}
+      # TODO(release): pin to a commit SHA before tagging v1; see docs/CI.md#release-checklist-before-tagging-v1.
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: |
+          ${{ steps.ctxspan.outputs.impact-json }}
+          ${{ steps.ctxspan.outputs.impact-markdown }}
+          ${{ steps.ctxspan.outputs.changed-files }}
+        if-no-files-found: ignore
+        retention-days: ${{ inputs.retention-days }}

@@ -76,7 +76,7 @@ pub fn walk_up(start: &Path, pred: impl Fn(&Path) -> bool) -> Option<PathBuf> {
   }
 }
 
-fn same_path(a: &Path, b: &Path) -> bool {
+pub fn same_path(a: &Path, b: &Path) -> bool {
   match (a.canonicalize(), b.canonicalize()) {
     (Ok(aa), Ok(bb)) => aa == bb,
     _ => a == b,

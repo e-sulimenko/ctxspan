@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 
 use anyhow::{Context, Result};
@@ -10,6 +10,8 @@ use crate::parse::{is_graphql_file, is_ts_file, parse_source};
 
 pub const CONFIDENCE: f32 = 0.70;
 pub const CONFIDENCE_PROPAGATED: f32 = 0.65;
+/// `fetch('/x')` without an explicit method is GET by default.
+pub const CONFIDENCE_DEFAULTED: f32 = 0.65;
 
 const AXIOS_METHODS: &[(&str, &str)] = &[
   ("get", "GET"),
@@ -37,6 +39,19 @@ impl Extractor for HttpClientExtractor {
     "http-client"
   }
 
+  fn files_of_interest(&self, files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    files
+      .iter()
+      .filter(|path| {
+        matches!(
+          path.extension().and_then(|ext| ext.to_str()),
+          Some("ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs")
+        )
+      })
+      .cloned()
+      .collect()
+  }
+
   fn extract(&self, ctx: &ExtractContext) -> Result<ExtractResult> {
     let repo_root = ctx
       .repo_root
@@ -46,25 +61,32 @@ impl Extractor for HttpClientExtractor {
     let seed_ids: HashSet<String> = ctx.seed_nodes.iter().map(|n| n.id.clone()).collect();
     let routes = RouteIndex::from_seed(&ctx.seed_nodes);
 
-    let mut graphql_ops: HashMap<String, Option<String>> = HashMap::new();
-    let mut parsed = Vec::new();
+    let mut graphql_ops: HashMap<String, Option<(String, Option<String>)>> = HashMap::new();
     for relative in &ctx.files {
+      if !is_graphql_file(relative) {
+        continue;
+      }
       let absolute = repo_root.join(relative);
       let file_path = relative.to_string_lossy().replace('\\', "/");
-      if is_graphql_file(relative) {
-        let source =
-          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
-        graphql_ops.insert(file_path, parse_gql_op_id(&source));
-        continue;
-      }
-      if !is_ts_file(relative) {
-        continue;
-      }
       let source =
         fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
-      let tree = parse_source(&source, &file_path)?;
-      parsed.push((file_path, source, tree));
+      graphql_ops.insert(file_path, parse_gql_op(&source));
     }
+    let ts_files: Vec<std::path::PathBuf> = ctx
+      .files
+      .iter()
+      .filter(|relative| is_ts_file(relative))
+      .cloned()
+      .collect();
+    let parsed: Vec<(String, String, tree_sitter::Tree)> =
+      ctx.map_files(&ts_files, |_, relative| {
+        let absolute = repo_root.join(relative);
+        let file_path = relative.to_string_lossy().replace('\\', "/");
+        let source =
+          fs::read_to_string(&absolute).with_context(|| format!("read {}", absolute.display()))?;
+        let tree = parse_source(&source, &file_path)?;
+        Ok((file_path, source, tree))
+      })?;
 
     let mut documents = DocumentSymbols::default();
     for (file_path, source, tree) in &parsed {
@@ -78,11 +100,12 @@ impl Extractor for HttpClientExtractor {
       );
     }
 
-    let nodes = seed_gql_from_documents(&documents, &seed_ids);
+    let (mut nodes, gql_edges) = seed_gql_from_documents(&documents, &seed_ids);
     let mut gql = GqlIndex::from_seed(&ctx.seed_nodes);
     gql.add_nodes(&nodes);
 
-    let mut edges = Vec::new();
+    let mut edges = gql_edges;
+    let mut http_calls: HashSet<String> = HashSet::new();
     for (file_path, source, tree) in &parsed {
       collect_calls(
         tree.root_node(),
@@ -93,6 +116,8 @@ impl Extractor for HttpClientExtractor {
         &routes,
         &gql,
         &documents,
+        &mut nodes,
+        &mut http_calls,
         &mut edges,
       );
     }
@@ -127,15 +152,34 @@ impl Extractor for HttpClientExtractor {
 #[derive(Debug, Default)]
 struct DocumentSymbols {
   members: HashMap<String, Option<(String, String, Option<u32>)>>,
+  /// `Type.field` → every operation name the author wrote for that field.
+  /// Several documents can share a root field (`result`), so this is a set.
+  op_names: HashMap<String, BTreeSet<String>>,
 }
 
 impl DocumentSymbols {
-  fn insert(&mut self, name: String, op: String, file_path: String, line: Option<u32>) {
+  fn insert_op(
+    &mut self,
+    name: String,
+    op: String,
+    op_name: Option<String>,
+    file_path: String,
+    line: Option<u32>,
+  ) {
     match self.members.get(&name) {
       None => {
-        self.members.insert(name, Some((op, file_path, line)));
+        self
+          .members
+          .insert(name, Some((op.clone(), file_path, line)));
+        if let Some(op_name) = op_name {
+          self.op_names.entry(op.clone()).or_default().insert(op_name);
+        }
       }
-      Some(Some((old, _, _))) if old == &op => {}
+      Some(Some((old, _, _))) if old == &op => {
+        if let Some(op_name) = op_name {
+          self.op_names.entry(op).or_default().insert(op_name);
+        }
+      }
       Some(_) => {
         self.members.insert(name, None);
       }
@@ -355,6 +399,12 @@ fn collect_propagated_calls(
 fn callee_identifier(function: TsNode, source: &str) -> Option<String> {
   match function.kind() {
     "identifier" => Some(node_text(function, source)).filter(|s| !s.is_empty()),
+    // Apollo Codegen emits `ApolloReactHooks.useMutation(Document)`; the
+    // namespace-qualified call is still a GraphQL document use.
+    "member_expression" => function
+      .child_by_field_name("property")
+      .map(|n| node_text(n, source))
+      .filter(|s| !s.is_empty()),
     "instantiation_expression" => function
       .named_child(0)
       .filter(|n| n.kind() == "identifier")
@@ -432,7 +482,7 @@ fn lookup_same_file_gql(node: TsNode, source: &str, name: &str) -> Option<String
     if let Some(binding) = node.child_by_field_name("name") {
       if binding.kind() == "identifier" && node_text(binding, source) == name {
         if let Some(value) = node.child_by_field_name("value") {
-          if let Some(op) = gql_from_value(value, source) {
+          if let Some((op, _)) = gql_from_value(value, source) {
             return Some(op);
           }
         }
@@ -447,23 +497,23 @@ fn lookup_same_file_gql(node: TsNode, source: &str, name: &str) -> Option<String
   None
 }
 
-fn gql_from_value(node: TsNode, source: &str) -> Option<String> {
+fn gql_from_value(node: TsNode, source: &str) -> Option<(String, Option<String>)> {
   if node.kind() == "call_expression" {
     let function = node.child_by_field_name("function")?;
     let name = callee_identifier(function, source)?;
     if GQL_TAGS.contains(&name.as_str()) {
       let lit = gql_template_from_call(node, source)?;
-      return parse_gql_op_id(&lit);
+      return parse_gql_op(&lit);
     }
   }
   if let Some(lit) = string_literal_text(node, source) {
-    return parse_gql_op_id(&lit);
+    return parse_gql_op(&lit);
   }
   for i in 0..node.named_child_count() {
     let child = node.named_child(i).unwrap();
     if child.kind() == "template_string" {
       if let Some(lit) = string_literal_text(child, source) {
-        return parse_gql_op_id(&lit);
+        return parse_gql_op(&lit);
       }
     }
   }
@@ -492,10 +542,57 @@ const GQL_NAME_CONTEXT: &[&str] = &[
 ];
 
 fn parse_gql_op_id(text: &str) -> Option<String> {
+  parse_gql_op(text).map(|(id, _)| id)
+}
+
+/// `(Type.rootField, operationName)`. The id stays the contract between client
+/// and server; the name is what the caller wrote (`mutation MakeOrder`).
+fn parse_gql_op(text: &str) -> Option<(String, Option<String>)> {
   let (ty, after) = find_gql_operation(text)?;
   let body = selection_set_body(after)?;
   let field = first_gql_ident(skip_gql_noise(body))?;
-  Some(format!("{ty}.{field}"))
+  Some((format!("{ty}.{field}"), gql_operation_name(after)))
+}
+
+/// The identifier between the operation keyword and its arguments/selection:
+/// `query AccountGet($id: ID!)` → `AccountGet`, `query { … }` → `None`.
+fn gql_operation_name(after: &str) -> Option<String> {
+  let mut i = 0;
+  while i < after.len() {
+    let rest = &after[i..];
+    let c = rest.chars().next()?;
+    if c.is_whitespace() || c == ',' {
+      i += c.len_utf8();
+      continue;
+    }
+    if c == '#' {
+      i = skip_gql_line(after, i);
+      continue;
+    }
+    if c == '{' || c == '(' {
+      return None;
+    }
+    if c == '_' || c.is_ascii_alphanumeric() {
+      let start = i;
+      let end = skip_gql_ident(after, i);
+      let name = &after[start..end];
+      let mut j = end;
+      while j < after.len() {
+        let next = after[j..].chars().next()?;
+        if next.is_whitespace() || next == ',' {
+          j += next.len_utf8();
+          continue;
+        }
+        if next == '(' || next == '{' {
+          return Some(name.to_owned());
+        }
+        return None;
+      }
+      return None;
+    }
+    return None;
+  }
+  None
 }
 
 fn find_gql_operation(text: &str) -> Option<(&'static str, &str)> {
@@ -692,10 +789,11 @@ fn collect_document_symbols(
       if binding.kind() == "identifier" {
         let name = node_text(binding, source);
         if let Some(value) = node.child_by_field_name("value") {
-          if let Some(op) = gql_from_value(value, source) {
-            symbols.insert(
+          if let Some((op, op_name)) = gql_from_value(value, source) {
+            symbols.insert_op(
               name,
               op,
+              op_name,
               file_path.to_owned(),
               Some(line_number(value.start_position().row)),
             );
@@ -713,7 +811,7 @@ fn collect_graphql_file_bindings(
   node: TsNode,
   source: &str,
   file_path: &str,
-  graphql_ops: &HashMap<String, Option<String>>,
+  graphql_ops: &HashMap<String, Option<(String, Option<String>)>>,
   symbols: &mut DocumentSymbols,
 ) {
   match node.kind() {
@@ -737,7 +835,7 @@ fn bind_graphql_module(
   node: TsNode,
   source: &str,
   file_path: &str,
-  graphql_ops: &HashMap<String, Option<String>>,
+  graphql_ops: &HashMap<String, Option<(String, Option<String>)>>,
   symbols: &mut DocumentSymbols,
 ) {
   let Some(source_node) = node.child_by_field_name("source") else {
@@ -752,11 +850,11 @@ fn bind_graphql_module(
   let Some(resolved) = resolve_relative(file_path, &spec) else {
     return;
   };
-  let Some(Some(op)) = graphql_ops.get(&resolved) else {
+  let Some(Some((op, op_name))) = graphql_ops.get(&resolved) else {
     return;
   };
   for name in graphql_binding_names_entry(node, source) {
-    symbols.insert(name, op.clone(), resolved.clone(), None);
+    symbols.insert_op(name, op.clone(), op_name.clone(), resolved.clone(), None);
   }
 }
 
@@ -870,8 +968,12 @@ fn is_export_const(declarator: TsNode) -> bool {
   parent.kind() == "export_statement"
 }
 
-fn seed_gql_from_documents(documents: &DocumentSymbols, seed_ids: &HashSet<String>) -> Vec<Node> {
+fn seed_gql_from_documents(
+  documents: &DocumentSymbols,
+  seed_ids: &HashSet<String>,
+) -> (Vec<Node>, Vec<Edge>) {
   let mut nodes = Vec::new();
+  let mut edges = Vec::new();
   let mut seen = HashSet::new();
   for entry in documents.members.values() {
     let Some((op, path, line)) = entry else {
@@ -881,17 +983,45 @@ fn seed_gql_from_documents(documents: &DocumentSymbols, seed_ids: &HashSet<Strin
     if seed_ids.contains(&id) || !seen.insert(id.clone()) {
       continue;
     }
+    let names = documents.op_names.get(op);
+    // The id stays `Type.field` (the FE↔BE contract) while the name is what
+    // the caller wrote, so `find MakeOrder` reaches the operation.
+    let display = names
+      .and_then(|names| names.iter().next().cloned())
+      .unwrap_or_else(|| op.clone());
     nodes.push(Node {
-      id,
+      id: id.clone(),
       kind: "gql".to_owned(),
-      name: Some(op.clone()),
+      name: Some(display),
       path: Some(path.clone()),
       line: *line,
     });
+    // Two documents with the same root field collapse into one contract node.
+    // Give every operation name its own addressable node so `find
+    // DataLabProjects` explains which document it is.
+    if let Some(names) = names.filter(|names| names.len() > 1) {
+      for name in names {
+        let alias = format!("gql_op:{name}");
+        if !seen.insert(alias.clone()) {
+          continue;
+        }
+        nodes.push(Node {
+          id: alias.clone(),
+          kind: "gql_op".to_owned(),
+          name: Some(name.clone()),
+          path: Some(path.clone()),
+          line: *line,
+        });
+        edges.push(
+          Edge::new(alias, id.clone(), "ALIASES", 0.9).observed(path, line.unwrap_or_default()),
+        );
+      }
+    }
   }
-  nodes
+  (nodes, edges)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_calls(
   node: TsNode,
   source: &str,
@@ -901,16 +1031,44 @@ fn collect_calls(
   routes: &RouteIndex,
   gql: &GqlIndex,
   documents: &DocumentSymbols,
+  nodes: &mut Vec<Node>,
+  http_calls: &mut HashSet<String>,
   edges: &mut Vec<Edge>,
 ) {
   if node.kind() == "call_expression" {
     if let Some(src) = enclosing_caller_id(node, source, file_path, seed_ids) {
       if let Some(call) = parse_http_call(node, source) {
+        let evidence_line = call_evidence_line(node, source);
         if let Some(dst) = resolve_target(&call, routes, gql) {
           push_edge(
             edges,
-            Edge::new(src.clone(), dst, "CALLS", CONFIDENCE)
-              .observed(file_path, call_evidence_line(node, source)),
+            Edge::new(src.clone(), dst, "CALLS", CONFIDENCE).observed(file_path, evidence_line),
+          );
+        } else if let Some(id) = unresolved_http_call_id(&call) {
+          // Unresolved literal client call: a stable cross-repo counterpart for
+          // a server route in another graph. Resolved calls keep the old edge
+          // only (no twin node), so existing graphs and goldens do not change.
+          if http_calls.insert(id.clone()) {
+            let (method, path) = id
+              .strip_prefix("http_call:")
+              .and_then(|rest| rest.split_once(' '))
+              .unwrap_or(("GET", ""));
+            nodes.push(Node {
+              id: id.clone(),
+              kind: "http_call".to_owned(),
+              name: Some(format!("{method} {path}")),
+              path: Some(file_path.to_owned()),
+              line: Some(evidence_line),
+            });
+          }
+          let confidence = if call.method_defaulted {
+            CONFIDENCE_DEFAULTED
+          } else {
+            CONFIDENCE
+          };
+          push_edge(
+            edges,
+            Edge::new(src.clone(), id, "CALLS", confidence).observed(file_path, evidence_line),
           );
         }
       }
@@ -935,6 +1093,8 @@ fn collect_calls(
       routes,
       gql,
       documents,
+      nodes,
+      http_calls,
       edges,
     );
   }
@@ -943,6 +1103,7 @@ fn collect_calls(
 struct HttpCall {
   method: String,
   literal: String,
+  method_defaulted: bool,
 }
 
 fn parse_http_call(node: TsNode, source: &str) -> Option<HttpCall> {
@@ -959,9 +1120,14 @@ fn parse_http_call(node: TsNode, source: &str) -> Option<HttpCall> {
   if function.kind() == "identifier" && node_text(function, source) == "fetch" {
     let method = args
       .named_child(1)
-      .and_then(|second| object_method(second, source))
-      .unwrap_or_else(|| "GET".to_owned());
-    return Some(HttpCall { method, literal });
+      .and_then(|second| object_method(second, source));
+    let method_defaulted = method.is_none();
+    let method = method.unwrap_or_else(|| "GET".to_owned());
+    return Some(HttpCall {
+      method,
+      literal,
+      method_defaulted,
+    });
   }
 
   if function.kind() == "member_expression" {
@@ -975,7 +1141,11 @@ fn parse_http_call(node: TsNode, source: &str) -> Option<HttpCall> {
       .iter()
       .find(|(name, _)| *name == prop)
       .map(|(_, method)| (*method).to_owned())?;
-    return Some(HttpCall { method, literal });
+    return Some(HttpCall {
+      method,
+      literal,
+      method_defaulted: false,
+    });
   }
 
   None
@@ -986,8 +1156,13 @@ fn object_url_call(function: TsNode, obj: TsNode, source: &str) -> Option<HttpCa
     return None;
   }
   let literal = object_prop_literal(obj, source, "url")?;
-  let method = object_method(obj, source).unwrap_or_else(|| "GET".to_owned());
-  Some(HttpCall { method, literal })
+  let method = object_method(obj, source);
+  let method_defaulted = method.is_none();
+  Some(HttpCall {
+    method: method.unwrap_or_else(|| "GET".to_owned()),
+    literal,
+    method_defaulted,
+  })
 }
 
 fn is_identifier_callee(function: TsNode) -> bool {
@@ -1005,6 +1180,39 @@ fn resolve_target(call: &HttpCall, routes: &RouteIndex, gql: &GqlIndex) -> Optio
     return routes.get(&call.method, &path).cloned();
   }
   gql.resolve(&call.literal)
+}
+
+/// `http_call:METHOD path` for an unresolved literal, or `None` for dynamic /
+/// non-URL literals (those stay unlinked instead of inventing a node).
+fn unresolved_http_call_id(call: &HttpCall) -> Option<String> {
+  let path = path_from_url(&call.literal)?;
+  let path = normalize_http_path(&path);
+  Some(format!("http_call:{} {}", call.method, path))
+}
+
+/// Drop query/hash, collapse `//`, remove a trailing `/` (except the root).
+fn normalize_http_path(path: &str) -> String {
+  let mut path = path
+    .split('?')
+    .next()
+    .unwrap_or(path)
+    .split('#')
+    .next()
+    .unwrap_or(path)
+    .replace('\\', "/");
+  while path.contains("//") {
+    path = path.replace("//", "/");
+  }
+  if path.len() > 1 && path.ends_with('/') {
+    path.pop();
+  }
+  if path.is_empty() {
+    "/".to_owned()
+  } else if path.starts_with('/') {
+    path
+  } else {
+    format!("/{path}")
+  }
 }
 
 fn path_from_url(raw: &str) -> Option<String> {
@@ -1296,6 +1504,110 @@ mod tests {
   }
 
   #[test]
+  fn unresolved_fetch_creates_http_call_node() {
+    let seed = vec![fn_register()];
+    let result = extract_with_seed(
+      &[(
+        "src/RegisterForm.ts",
+        "export function RegisterForm() { fetch('/api/users') }\n",
+      )],
+      &seed,
+    );
+    assert!(result
+      .nodes
+      .iter()
+      .any(|node| node.id == "http_call:GET /api/users" && node.kind == "http_call"));
+    assert!(calls(
+      &result,
+      "fn:src/RegisterForm.ts#RegisterForm",
+      "http_call:GET /api/users"
+    ));
+  }
+
+  #[test]
+  fn unresolved_fetch_post_method_option_creates_http_call() {
+    let seed = vec![fn_register()];
+    let result = extract_with_seed(
+      &[(
+        "src/RegisterForm.ts",
+        "export function RegisterForm() { fetch('/api/users', { method: 'POST' }) }\n",
+      )],
+      &seed,
+    );
+    assert!(calls(
+      &result,
+      "fn:src/RegisterForm.ts#RegisterForm",
+      "http_call:POST /api/users"
+    ));
+  }
+
+  #[test]
+  fn unresolved_axios_post_creates_http_call() {
+    let seed = vec![fn_register()];
+    let result = extract_with_seed(
+      &[(
+        "src/RegisterForm.ts",
+        "export function RegisterForm() { axios.post('/api/users') }\n",
+      )],
+      &seed,
+    );
+    assert!(calls(
+      &result,
+      "fn:src/RegisterForm.ts#RegisterForm",
+      "http_call:POST /api/users"
+    ));
+  }
+
+  #[test]
+  fn unresolved_api_client_object_creates_http_call() {
+    let seed = vec![fn_register()];
+    let result = extract_with_seed(
+      &[(
+        "src/RegisterForm.ts",
+        "export function RegisterForm() { apiClient({ url: '/api/x', method: 'PUT' }) }\n",
+      )],
+      &seed,
+    );
+    assert!(calls(
+      &result,
+      "fn:src/RegisterForm.ts#RegisterForm",
+      "http_call:PUT /api/x"
+    ));
+  }
+
+  #[test]
+  fn unresolved_dynamic_url_creates_no_http_call() {
+    let seed = vec![fn_register()];
+    let result = extract_with_seed(
+      &[(
+        "src/RegisterForm.ts",
+        "export function RegisterForm(id) { fetch(`/api/users/${id}`) }\n",
+      )],
+      &seed,
+    );
+    assert!(!result.nodes.iter().any(|node| node.kind == "http_call"));
+    assert!(result.edges.is_empty());
+  }
+
+  #[test]
+  fn resolved_route_does_not_create_http_call_twin() {
+    let seed = vec![fn_register(), route_get_users()];
+    let result = extract_with_seed(
+      &[(
+        "src/RegisterForm.ts",
+        "export function RegisterForm() { fetch('/api/users') }\n",
+      )],
+      &seed,
+    );
+    assert!(!result.nodes.iter().any(|node| node.kind == "http_call"));
+    assert!(calls(
+      &result,
+      "fn:src/RegisterForm.ts#RegisterForm",
+      "route:GET /api/users"
+    ));
+  }
+
+  #[test]
   fn fetch_defaults_to_get() {
     let seed = vec![fn_register(), route_get_users()];
     let result = extract_with_seed(
@@ -1434,7 +1746,7 @@ mod tests {
   }
 
   #[test]
-  fn skips_without_seed_route() {
+  fn without_seed_route_reports_unresolved_http_call_not_a_route() {
     let seed = vec![fn_register()];
     let result = extract_with_seed(
       &[(
@@ -1443,7 +1755,15 @@ mod tests {
       )],
       &seed,
     );
-    assert!(result.edges.is_empty());
+    assert!(!result
+      .edges
+      .iter()
+      .any(|edge| edge.dst.starts_with("route:")));
+    assert!(calls(
+      &result,
+      "fn:src/RegisterForm.ts#RegisterForm",
+      "http_call:GET /api/users"
+    ));
   }
 
   #[test]
@@ -1581,6 +1901,50 @@ export function useGetBroadcastsActive(params) {
   }
 
   #[test]
+  fn gql_documents_sharing_root_field_get_operation_aliases() {
+    let result = extract_with_seed(
+      &[(
+        "src/gql/generated.ts",
+        r#"
+export const ProjectsDocument = gql`
+  query DataLabProjects {
+    result { id }
+  }
+`;
+export const VmsDocument = gql`
+  query DataLabVMs {
+    result { id }
+  }
+`;
+"#,
+      )],
+      &[],
+    );
+    let ids: Vec<&str> = result.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert!(ids.contains(&"gql:Query.result"), "{ids:?}");
+    assert!(ids.contains(&"gql_op:DataLabProjects"), "{ids:?}");
+    assert!(ids.contains(&"gql_op:DataLabVMs"), "{ids:?}");
+    assert!(result.edges.iter().any(|edge| {
+      edge.kind == "ALIASES"
+        && edge.src == "gql_op:DataLabProjects"
+        && edge.dst == "gql:Query.result"
+    }));
+    // A single document keeps one node: the alias would be pure noise.
+    let single = extract_with_seed(
+      &[(
+        "src/gql/one.ts",
+        "export const OneDocument = gql`query OnlyOne { result { id } }`;\n",
+      )],
+      &[],
+    );
+    assert!(single
+      .nodes
+      .iter()
+      .any(|node| node.id == "gql:Query.result" && node.name.as_deref() == Some("OnlyOne")));
+    assert!(!single.nodes.iter().any(|node| node.kind == "gql_op"));
+  }
+
+  #[test]
   fn gql_tagged_template_use_query() {
     let seed = vec![
       seed_node(
@@ -1662,6 +2026,46 @@ export function Login() {
       "component:src/login.tsx#Login",
       "gql:Mutation.login"
     ));
+  }
+
+  #[test]
+  fn apollo_codegen_namespaced_hook_links_document() {
+    let seed = vec![seed_node(
+      "fn:src/generated.ts#useLoginMutation",
+      "fn",
+      "useLoginMutation",
+      "src/generated.ts",
+    )];
+    let result = extract_with_seed(
+      &[(
+        "src/generated.ts",
+        r#"
+import * as ApolloReactHooks from '@apollo/client';
+export const LoginDocument = gql`
+  mutation Login($email: String!) {
+    login(email: $email) { id }
+  }
+`;
+export function useLoginMutation(baseOptions) {
+  return ApolloReactHooks.useMutation(LoginDocument, baseOptions);
+}
+"#,
+      )],
+      &seed,
+    );
+    assert!(
+      calls(
+        &result,
+        "fn:src/generated.ts#useLoginMutation",
+        "gql:Mutation.login"
+      ),
+      "edges={:?}",
+      result
+        .edges
+        .iter()
+        .map(|e| format!("{}-{}->{}", e.src, e.kind, e.dst))
+        .collect::<Vec<_>>()
+    );
   }
 
   #[test]

@@ -1,0 +1,9 @@
+{
+  "name": "workspace-producer",
+  "private": true,
+  "version": "0.0.0",
+  "dependencies": {
+    "express": "^4.19.0",
+    "kafkajs": "^2.2.4"
+  }
+}

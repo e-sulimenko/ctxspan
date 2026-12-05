@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "description": "v0.10-field: Prisma/TypeORM field-level READS/WRITES on column:",
+  "nodes": [
+    {
+      "id": "table:public.users",
+      "kind": "table",
+      "name": "users"
+    },
+    {
+      "id": "column:public.users.email_address",
+      "kind": "column",
+      "name": "email_address"
+    },
+    {
+      "id": "column:public.users.name",
+      "kind": "column",
+      "name": "name"
+    },
+    {
+      "id": "column:public.users.status_col",
+      "kind": "column",
+      "name": "status_col"
+    },
+    {
+      "id": "column:public.posts.title",
+      "kind": "column",
+      "name": "title"
+    }
+  ],
+  "edges": [
+    {
+      "src": "table:public.users",
+      "dst": "column:public.users.email_address",
+      "kind": "CONTAINS",
+      "min_confidence": 0.95
+    },
+    {
+      "src": "fn:src/users.prisma.ts#listEmails",
+      "dst": "table:public.users",
+      "kind": "READS",
+      "min_confidence": 0.8
+    },
+    {
+      "src": "fn:src/users.prisma.ts#listEmails",
+      "dst": "column:public.users.email_address",
+      "kind": "READS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/users.prisma.ts#searchByEmail",
+      "dst": "column:public.users.email_address",
+      "kind": "READS",
+      "min_confidence": 0.75
+    },
+    {
+      "src": "fn:src/users.prisma.ts#createUser",
+      "dst": "column:public.users.email_address",
+      "kind": "WRITES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/users.prisma.ts#createUser",
+      "dst": "column:public.users.name",
+      "kind": "WRITES",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/users.prisma.ts#listStatus",
+      "dst": "column:public.users.status_col",
+      "kind": "READS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/users.prisma.ts#listWithPosts",
+      "dst": "column:public.posts.title",
+      "kind": "READS",
+      "min_confidence": 0.75
+    },
+    {
+      "src": "fn:src/user.typeorm.ts#UserService.emails",
+      "dst": "column:public.users.email_address",
+      "kind": "READS",
+      "min_confidence": 0.85
+    },
+    {
+      "src": "fn:src/user.typeorm.ts#UserService.save",
+      "dst": "column:public.users.name",
+      "kind": "WRITES",
+      "min_confidence": 0.85
+    }
+  ],
+  "options": {
+    "allow_extra_nodes": true,
+    "allow_extra_edges": true
+  }
+}
