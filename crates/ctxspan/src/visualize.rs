@@ -29,6 +29,11 @@ const CALLERS_OVERLAY_NOTE: &str =
 /// `GET /api/impact` accepts a bounded number of paths per request.
 const MAX_IMPACT_FILES: usize = 500;
 
+/// Discovery-only ceiling for `/api/kinds`: the `Путь`/`Граница` lists need
+/// every operation id (a repository with 404 `gql` fields, ADR-035), while the
+/// impact/walk endpoints keep the tighter `MAX_IMPACT_LIMIT`.
+const MAX_DISCOVERY_LIMIT: usize = 2000;
+
 /// `--direction` on the CLI. Core owns the traversal enum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum PathDirectionArg {
@@ -695,7 +700,7 @@ fn handle_kinds(graphs: &mut MultiGraph, request: Request, query: &str) {
     return;
   };
   let limit = limit.unwrap_or(DEFAULT_LIMIT);
-  if !(1..=MAX_IMPACT_LIMIT).contains(&limit) {
+  if !(1..=MAX_DISCOVERY_LIMIT).contains(&limit) {
     respond_empty(request, 400);
     return;
   }

@@ -1105,13 +1105,56 @@ Without telemetry you cannot see which tools/commands are actually used and wher
 
 ---
 
+### P-37. GraphQL schema: root operations, not flattened fields
+
+**Wave:** 3 — **pulled forward before v0.10.1** (a correctness bug in the shipped API layer, not new scope) · **Priority:** P0 for GraphQL repos · **Estimate:** 1–1.5 days · **Depends on:** — · **Status:** `done` 2026-12-06 in the working tree — [ADR-034](KNOWLEDGE_BASE.md#adr-034-graphql-gql-nodes-are-root-operations-nested-resolvers-are-attached-not-promoted-p-37); independent tester verdict **PASS**.
+
+#### Problem
+
+On `dmp-backend` the graph holds 140 `gql` nodes, but only 34 are real root fields: `queryMixin`/`mutationsMixin` return `{<typeName>: {fields}}`, and the extractor publishes the nested `extensions` as roots. True roots (`order`, `account`, `user`, `providerConfig`, `me`, …) are missing, subscriptions are 0/12 (computed enum keys), and two Query roots are lost to barrel re-exports. Cross-repo matching with the frontend codegen: **30 of 107** client operations.
+
+#### Result
+
+- `gql` id = root operation field only (`Type.rootField`); nested explicit resolvers are attached to the root with `RESOLVES` (wrapper + each `extensions` resolver). No nested `gql` nodes.
+- Computed keys resolved through enum/const tables (subscriptions); barrel re-exports; namespace from `new CustomGraphQLObjectType({name})`; `subscribe` as a resolver target.
+- Client alias (`result: project { … }`) resolves to the real field for the `gql:` id.
+- Docs: [NODE_IDS.md](NODE_IDS.md), [EXTRACTORS.md](EXTRACTORS.md), changelog; golden snapshot updated deliberately.
+
+#### Acceptance criteria
+
+- [x] dmp-backend: Query **61** / Mutation **52** / Subscription **12** (125 total), phantom **0** (was 106), missing **0** (was 91); 12/12 subscriptions `RESOLVES` 0.70.
+- [x] dmp workspace: matched client operations **104/107** on the reference set (was 30), subscriptions **10/10**; fresh frontend extraction **114/115**, the only miss is the pre-existing `gql:Query.const` false positive.
+- [x] Every resolved root has `RESOLVES`; `gql_without_resolves` 0; data paths kept for all 34 shared roots and **no client-facing operation lost a data path** (old 76/140 → 23/125; the rest are 70 external, 14 CRUD-only → P-38, 12 event subscriptions, 4 deep, 2 static catalog).
+- [x] Unit fixtures: namespaced mixin, computed enum keys, barrel, `subscribe`, alias, negative factory case (T6′), `scope`-on-mutation guard.
+- [x] `cargo test --workspace --no-fail-fast` **919 passed / 104 suites / 0 failed**, fmt clean, no existing golden changed; `ctxspan index` on fresh backend/frontend copies; docs + STATUS measurements updated.
+- [x] No nested-field model, no `gql_field` kind, no 3-segment ids (deferred — ADR-034; **superseded by P-38 / [ADR-035](KNOWLEDGE_BASE.md#adr-035-field-level-gql-nodes-under-a-root--p-38-generated-crud--collection), 2026-12-06**).
+
+---
+
+### P-38. GraphQL: nested operation fields + generated CRUD → collection
+
+**Wave:** 3 · **Priority:** P2 · **Estimate:** 1–2 days · **Depends on:** P-37 · **Status:** `done` (2026-12-06, [ADR-035](KNOWLEDGE_BASE.md#adr-035-field-level-gql-nodes-under-a-root--p-38-generated-crud--collection)).
+
+`get`/`list`/`create`/… from `queryMixin`/`mutationsMixin` come from shared helpers, so after P-37 a CRUD-only namespace (`Query.job`) had `RESOLVES → commonResolve` and ended at `no_data`. P-38 promotes the fields the mixin actually builds to nested `gql` nodes under the unchanged root (`gql:Query.job.list`, `gql:Mutation.audienceQuery.advertiser.create`) and gives a generated leaf a **direct** `READS`/`WRITES` edge to `collection:<Model>` when the type provably maps to a service model (`super('<Lit>')`, `super(Model.modelName)`, `this._model = mongoose.model('<Lit>')`, or a guarded factory by name equality / model literal). No proof → no edge (the leaf stays `no_data`); inherited CRUD methods get no `RESOLVES`. A nested field is not a coverage hole, is a server candidate in `workspace`, and does not flood `span`/`impact`.
+
+#### Acceptance criteria
+
+- [x] Root ids/edges byte-identical: 2-segment subset **125 = Query 61 / Mutation 52 / Subscription 12**; total `gql` nodes **404** = 125 + 274 (3-seg) + 5 (4-seg); leaf projection **325** == the `resolvers.map.json` oracle, **missing 0 / phantom 0**; containers 79.
+- [x] P-38 data reach **64 / 113** generated leaves (gate ≥ 62): 10 explicit-service + 54 factory name equality; extensions stay on their own resolvers; `route-to-data gql:Query.job.list` → `collection:Job` + `JobService.list`.
+- [x] `gql_without_resolves 0` (roots only); `--jobs 1` ≡ `--jobs 4`; `/api/kinds?kinds=gql&limit=2000` returns all 404.
+- [x] dmp-frontend workspace match **114/115** fresh (≥ 104/107 reference), subscriptions **10/10**, `client_operations 114` unchanged.
+- [x] Unit tests (18 extractor + core: `is_root_gql_id`, root-only coverage/`no_resolver`, nested impact→collection, workspace server role, span flood control, explain text) + fixtures/goldens `v0.10.2-graphql-nested`, `v0.10.2-gql-crud` + E2E `v0102_graphql_nested`; existing goldens unchanged.
+- [x] `cargo fmt --all --check` clean; `cargo test --workspace --no-fail-fast` **956 passed / 105 suites / 0 failed**.
+
+---
+
 ## 7. Work order and gates
 
 | Wave | Items | What must be true to move on |
 |---|---|---|
 | **1. First impact** | P-01, P-02, P-03, P-04 | On 3 external repos: installation → `impact` < 5 min; impact finds ≥1 route/table in ≥80% of changed files; no golden regressions |
 | **2. Impact in the process** | P-05, P-06, P-07, P-08 | ≥5 PRs with one updatable comment; reviewers use the checklist; false criticals < 20%; `explain` answers "why" |
-| **3. System depth** | P-09, P-10, P-11 | Cross-repo demo (producer → consumer); field-level precision ≥ 80%; a decision on `this._model` recorded |
+| **3. System depth** | P-09, P-10, P-11, P-37 | Cross-repo demo (producer → consumer); field-level precision ≥ 80%; a decision on `this._model` recorded; GraphQL root-operation contract (P-37, before v0.10.1) |
 | **4. Coverage** | P-12…P-17 | Only after demand: Go / OpenAPI / packages / parallel / registry / usage log |
 
 **Rule:** do not start P-12 (Go) and P-15 (OpenAPI) until wave 2 is closed and there is confirmed user demand. Do not start embeddings, HTTP MCP, tsc, lazy serve — they stay out of scope (AGENTS.md).

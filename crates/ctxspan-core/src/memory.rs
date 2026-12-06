@@ -777,7 +777,7 @@ fn suppress_test_handlers(start_id: &str, subgraph: &mut NeighborsSubgraph) {
     .retain(|node| used.contains(node.id.as_str()));
 }
 
-fn merge_subgraphs(a: NeighborsSubgraph, b: NeighborsSubgraph) -> NeighborsSubgraph {
+pub(crate) fn merge_subgraphs(a: NeighborsSubgraph, b: NeighborsSubgraph) -> NeighborsSubgraph {
   let mut seen_ids: HashSet<String> = a.nodes.iter().map(|n| n.id.clone()).collect();
   let mut nodes = a.nodes;
   for node in b.nodes {

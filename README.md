@@ -82,7 +82,10 @@ Air-gapped: copy the binary from [Releases](https://github.com/e-sulimenko/ctxsp
 uninstall and troubleshooting: [docs/INSTALL.md](docs/INSTALL.md).
 
 Update with `ctxspan upgrade` (verifies `SHA256SUMS`). Build from source: `cargo install
---path crates/ctxspan`; the five release files: `./scripts/build-binaries.sh` (macOS only).
+--path crates/ctxspan`; the release files, one script per host named after it:
+`./scripts/build-binaries-macos.sh` on macOS (all five), `./scripts/build-binaries-ubuntu.sh`
+on Ubuntu/Linux (Linux and Windows), `./scripts/build-binaries-windows.ps1` on Windows
+(the Windows file).
 
 ## Wire it into your editor
 

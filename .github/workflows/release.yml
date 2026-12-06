@@ -76,7 +76,7 @@ jobs:
       - name: cargo-zigbuild
         run: cargo install --locked cargo-zigbuild
       - name: build 4 unix assets (glibc 2.35, macOS 11+)
-        run: ./scripts/build-binaries.sh macos-aarch64 macos-x86_64 linux-x86_64 linux-aarch64
+        run: ./scripts/build-binaries-macos.sh macos-aarch64 macos-x86_64 linux-x86_64 linux-aarch64
       - uses: actions/upload-artifact@v4
         with:
           name: ctxspan-macos-aarch64

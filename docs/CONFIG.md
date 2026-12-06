@@ -140,7 +140,9 @@ Check: `where.exe ctxspan`, then `ctxspan --version`.
 
 Build the file yourself if there is no ready one: `cargo install --path crates/ctxspan` (puts the binary into `~/.cargo/bin`, that directory is already in `PATH`) or `cargo build --release -p ctxspan` and then copy `target/release/ctxspan` as above.
 
-All five files at once: `./scripts/build-binaries.sh` on macOS. It puts Apple Silicon and Intel (macOS 11 and newer), Ubuntu x86_64 and arm64 (22.04 and newer, glibc 2.35) and Windows 10/11 x64 into `dist/`. Requires `cargo install --locked cargo-zigbuild`. Zig 0.14–0.16 is taken from PATH, otherwise the script downloads 0.15.2 into `dist/zig`. Which file is for which system — `dist/README.txt`.
+All five files at once: `./scripts/build-binaries-macos.sh` on macOS. It puts Apple Silicon and Intel (macOS 11 and newer), Ubuntu x86_64 and arm64 (22.04 and newer, glibc 2.35) and Windows 10/11 x64 into `dist/`. Requires `cargo install --locked cargo-zigbuild`. Zig 0.14–0.16 is taken from PATH, otherwise the script downloads 0.15.2 into `dist/zig`. Which file is for which system — `dist/README.txt`.
+
+One script per host, and the host is in the file name: `scripts/build-binaries-macos.sh` (all five), `scripts/build-binaries-ubuntu.sh` on Ubuntu/Linux (both Linux files plus the mingw Windows file; Apple files need macOS and Xcode) and `scripts/build-binaries-windows.ps1` on Windows (the Windows file, MSVC). Each one refuses to run on another host and names the scripts for the others.
 
 ---
 

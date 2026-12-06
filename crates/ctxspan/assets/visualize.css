@@ -1439,6 +1439,22 @@ button.row.pair .match-name {
 
 .suggestions .row { flex-direction: row; align-items: baseline; gap: 8px; }
 
+/* The operation list is complete (roots + nested fields), so it scrolls
+   instead of hiding rows behind a sample. */
+#route-suggest { max-height: 42vh; }
+
+#route-suggest .route-group {
+  margin: 8px 0 2px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+#route-suggest .row.nested {
+  padding-left: 20px;
+}
+
+#route-suggest .row.nested .match-name { color: var(--muted); }
+
 .suggestions .row .match-name { flex: 1; min-width: 0; }
 
 .hubs-search { display: flex; margin-top: 6px; width: 100%; }

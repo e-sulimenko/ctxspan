@@ -1436,6 +1436,12 @@ fn run_index(
     print_timings(&report.timings);
   }
 
+  if let Some(reason) = report.rebuild_reason {
+    if !options.quiet {
+      eprintln!("note: {reason} since the last index — the graph was rebuilt from scratch");
+    }
+  }
+
   if options.json {
     print_index_json(&report, &repo_root, &graph_path)?;
   } else if !options.quiet {
@@ -1516,6 +1522,7 @@ fn print_index_json(
     "root": repo_root.display().to_string(),
     "graph_db": graph_db.display().to_string(),
     "mode": report.mode.as_str(),
+    "rebuild_reason": report.rebuild_reason,
     "files_discovered": report.files_discovered,
     "files_indexed": report.files_indexed,
     "files_skipped": report.files_skipped,

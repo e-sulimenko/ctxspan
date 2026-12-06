@@ -421,10 +421,12 @@ pub fn build_candidates(store: &GraphStore) -> Result<Vec<CandidateNode>> {
       // A GraphQL operation is a server field when it has resolvers and a
       // client document when the app only consumes it. The id
       // (`gql:Query.users`) is the contract, so it links FE↔BE without a
-      // shared HTTP route.
+      // shared HTTP route. A nested field (3+ segments, ADR-035) is always a
+      // server-side field of its root: it may reach data directly (P-38), so
+      // only a 2-segment id without RESOLVES is a client site.
       "gql" => {
         let resolves = store.edges_out(&node.id, "RESOLVES")?;
-        if resolves.is_empty() {
+        if resolves.is_empty() && crate::graph::is_root_gql_id(&node.id) {
           roles.insert("client");
           for (edge, neighbor) in store.edges_in(&node.id, "CALLS")? {
             sites_truncated |= push_site(&mut sites, site_from_edge(&neighbor, &edge, "CALLS"));
@@ -433,6 +435,14 @@ pub fn build_candidates(store: &GraphStore) -> Result<Vec<CandidateNode>> {
           roles.insert("server");
           for (edge, neighbor) in resolves {
             sites_truncated |= push_site(&mut sites, site_from_edge(&neighbor, &edge, "RESOLVES"));
+          }
+          if !crate::graph::is_root_gql_id(&node.id) {
+            for (edge, neighbor) in store.edges_out(&node.id, "READS")? {
+              sites_truncated |= push_site(&mut sites, site_from_edge(&neighbor, &edge, "READS"));
+            }
+            for (edge, neighbor) in store.edges_out(&node.id, "WRITES")? {
+              sites_truncated |= push_site(&mut sites, site_from_edge(&neighbor, &edge, "WRITES"));
+            }
           }
         }
         sites_truncated |= push_site(&mut sites, node_site(&node, ""));
@@ -2338,5 +2348,90 @@ mod tests {
     let text = serde_json::to_string(&artifact).unwrap();
     let back: WorkspaceArtifact = serde_json::from_str(&text).unwrap();
     assert_eq!(artifact.links, back.links);
+  }
+
+  #[test]
+  fn nested_gql_field_is_a_server_candidate() {
+    use crate::extractor::ExtractResult;
+    use crate::graph::{Edge, Node};
+
+    let path = std::env::temp_dir().join(format!(
+      "ctxspan-workspace-gql-{}-{}",
+      std::process::id(),
+      std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos()
+    ));
+    let _ = std::fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    let candidate = |id: &str, kind: &str, path: &str| Node {
+      id: id.to_owned(),
+      kind: kind.to_owned(),
+      name: Some(id.rsplit([':', '#']).next().unwrap_or(id).to_owned()),
+      path: Some(path.to_owned()),
+      line: Some(5),
+    };
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            candidate("gql:Query.job", "gql", "src/schema/queries/job.js"),
+            candidate("gql:Query.job.list", "gql", "src/schema/queries/job.js"),
+            candidate(
+              "fn:src/schema/queries/job.js#resolve",
+              "fn",
+              "src/schema/queries/job.js",
+            ),
+            candidate("collection:Job", "collection", "src/models/Job.js"),
+            candidate("gql:Query.clientDoc", "gql", "src/app/queries.ts"),
+            candidate("fn:src/app/page.tsx#useDoc", "fn", "src/app/page.tsx"),
+          ],
+          edges: vec![
+            Edge::new(
+              "gql:Query.job",
+              "fn:src/schema/queries/job.js#resolve",
+              "RESOLVES",
+              0.9,
+            ),
+            Edge::new("gql:Query.job.list", "collection:Job", "READS", 0.85),
+            Edge::new(
+              "fn:src/app/page.tsx#useDoc",
+              "gql:Query.clientDoc",
+              "CALLS",
+              0.9,
+            ),
+          ],
+        },
+        "test",
+      )
+      .unwrap();
+
+    let candidates = build_candidates(&store).unwrap();
+    let find = |id: &str| {
+      candidates
+        .iter()
+        .find(|candidate| candidate.id == id)
+        .unwrap_or_else(|| panic!("{id} not a candidate"))
+    };
+    let has_role =
+      |candidate: &CandidateNode, role: &str| candidate.roles.iter().any(|own| own == role);
+
+    // A nested field with a direct data edge belongs to the server.
+    let nested = find("gql:Query.job.list");
+    assert!(has_role(nested, "server"));
+    assert!(!has_role(nested, "client"));
+    assert!(nested
+      .sites
+      .iter()
+      .any(|site| site.usage.iter().any(|usage| usage == "READS")));
+    // The root keeps its RESOLVES role.
+    assert!(has_role(find("gql:Query.job"), "server"));
+    // A 2-segment document with no resolvers stays a client site.
+    let client = find("gql:Query.clientDoc");
+    assert!(has_role(client, "client"));
+    assert!(!has_role(client, "server"));
+
+    let _ = std::fs::remove_file(path);
   }
 }

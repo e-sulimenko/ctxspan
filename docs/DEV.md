@@ -271,6 +271,8 @@ A fixture is indexed by **absolute path**; `graph.db` lives only in the temp wor
 4. `cargo test -p ctxspan` (parallel is fine) and `cargo test --workspace`.
 5. Workspace: `cargo run -p ctxspan -- index .` + reload MCP; `find`/`stats` on the new thing.
 
+**Extractor changes invalidate the graph automatically.** `crates/ctxspan-core/build.rs` hashes every `crates/ctxspan*/src/**/*.rs` file into `CTXSPAN_EXTRACTOR_FP`; the indexer stores it in `graph.db` (`meta.extractor_fingerprint`) and rebuilds from scratch when a binary with a different fingerprint runs, so an upgraded binary never silently reuses nodes/edges of unchanged files. No `--force` needed after editing an extractor; the run prints `note: extractor code changed since the last index`.
+
 ### Manual check
 
 | Scenario | Command |

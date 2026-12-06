@@ -92,6 +92,9 @@ fn jobs_invariance_full_fixtures() {
     ("fullstack-slice", vec![1usize, 2, 4, 8]),
     ("data-slice", vec![1, 8]),
     ("v0.9-usage", vec![1, 8]),
+    ("v0.10.1-graphql-roots", vec![1, 4]),
+    ("v0.10.2-graphql-nested", vec![1, 4]),
+    ("v0.10.2-gql-crud", vec![1, 4]),
   ] {
     let target = workspace.join("fixtures").join(name);
     compare_jobs(&format!("jobs-{name}"), &target, &jobs);

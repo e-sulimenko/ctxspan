@@ -1600,7 +1600,12 @@ fn seed_unlinked(store: &GraphStore, id: &str, kind: &str) -> Result<Option<Impa
       "no HANDLES from this route. Dynamic and anonymous handlers are not in the graph.".to_owned(),
     )));
   }
-  if kind == "gql" && store.edges_out(id, "RESOLVES")?.is_empty() {
+  // Only the root operation needs RESOLVES; a nested field may reach data
+  // directly (ADR-035), so it falls through to the data test.
+  if kind == "gql"
+    && crate::graph::is_root_gql_id(id)
+    && store.edges_out(id, "RESOLVES")?.is_empty()
+  {
     return Ok(Some(build(
       "no_resolver",
       "no RESOLVES from this operation.".to_owned(),
@@ -2663,6 +2668,93 @@ mod tests {
       page.affected.len() + page.summary.omitted_by_limit,
       full.affected.len()
     );
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn nested_gql_seed_reaches_collection() {
+    let (store, memory, path) = store_with(
+      vec![
+        node(
+          "mod:src/schema/queries/job",
+          "mod",
+          "src/schema/queries/job.js",
+          None,
+        ),
+        node("gql:Query.job", "gql", "src/schema/queries/job.js", Some(5)),
+        node(
+          "gql:Query.job.list",
+          "gql",
+          "src/schema/queries/job.js",
+          Some(5),
+        ),
+        node(
+          "fn:src/services/JobService.ts#JobService.list",
+          "fn",
+          "src/services/JobService.ts",
+          Some(8),
+        ),
+        node("collection:Job", "collection", "src/models/Job.js", Some(3)),
+      ],
+      vec![
+        Edge::new(
+          "gql:Query.job",
+          "fn:src/services/JobService.ts#JobService.list",
+          "RESOLVES",
+          0.85,
+        ),
+        Edge::new("gql:Query.job.list", "collection:Job", "READS", 0.85),
+      ],
+    );
+    let response = run(&store, &memory, &query(&["src/schema/queries/job.js"]));
+    let collection = target(&response, "collection:Job").expect("collection:Job in impact");
+    assert_eq!(collection.distance, 1);
+    assert_eq!(collection.relation.as_deref(), Some("READS"));
+    // A nested field with a data edge is linked, not `no_resolver`.
+    assert!(response
+      .unlinked
+      .iter()
+      .all(|item| item.id != "gql:Query.job.list"));
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn unlinked_reason_is_root_only_for_gql() {
+    let (store, memory, path) = store_with(
+      vec![
+        node(
+          "gql:Query.orphan",
+          "gql",
+          "src/schema/queries/orphan.js",
+          Some(5),
+        ),
+        node(
+          "gql:Query.loose.list",
+          "gql",
+          "src/schema/queries/loose.js",
+          Some(5),
+        ),
+      ],
+      vec![],
+    );
+    let response = run(
+      &store,
+      &memory,
+      &query(&[
+        "src/schema/queries/orphan.js",
+        "src/schema/queries/loose.js",
+      ]),
+    );
+    let reason = |id: &str| {
+      response
+        .unlinked
+        .iter()
+        .find(|item| item.id == id)
+        .map(|item| item.reason_kind.as_str())
+    };
+    assert_eq!(reason("gql:Query.orphan"), Some("no_resolver"));
+    // Nested: RESOLVES is not required; the leaf simply has no edges.
+    assert_eq!(reason("gql:Query.loose.list"), Some("no_edges"));
     let _ = fs::remove_file(path);
   }
 }

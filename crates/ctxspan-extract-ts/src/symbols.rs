@@ -247,6 +247,42 @@ fn walk_exported_fields(
 ) {
   for i in 0..object.named_child_count() {
     let child = object.named_child(i).unwrap();
+    // `module.exports = { async getConfig(req, res) {} }`: a shorthand method,
+    // not a `key: value` pair. Express controllers are written this way, and
+    // without the `fn` node the route extractor cannot attach `HANDLES`.
+    if child.kind() == "method_definition" {
+      if let Some(key) = field_name(child, source, "name") {
+        push_fn(
+          out,
+          file_path,
+          &key,
+          parent_mod_id,
+          line_number(child.start_position().row),
+        );
+      }
+      continue;
+    }
+    // tree-sitter-typescript wraps the first `async method() {}` member of an
+    // object literal in an `ERROR` node; the method is still there, just one
+    // level down (real Express controllers are exactly this shape).
+    if child.kind() == "ERROR" {
+      for j in 0..child.named_child_count() {
+        let inner = child.named_child(j).unwrap();
+        if inner.kind() != "method_definition" {
+          continue;
+        }
+        if let Some(key) = field_name(inner, source, "name") {
+          push_fn(
+            out,
+            file_path,
+            &key,
+            parent_mod_id,
+            line_number(inner.start_position().row),
+          );
+        }
+      }
+      continue;
+    }
     if child.kind() != "pair" {
       continue;
     }
@@ -342,6 +378,44 @@ fn cjs_export_name(left: TsNode, source: &str) -> Option<String> {
   }
 }
 
+/// `const/export const obj = { async method() {} }` → `fn:<file>#obj.method`.
+/// The first `async method() {}` member may sit inside a tree-sitter `ERROR`
+/// node, so both shapes are handled.
+fn push_object_methods(
+  object_name: &str,
+  object: TsNode,
+  source: &str,
+  file_path: &str,
+  parent_mod_id: &str,
+  out: &mut SymbolExtract,
+) {
+  for i in 0..object.named_child_count() {
+    let member = object.named_child(i).unwrap();
+    let mut methods: Vec<TsNode> = Vec::new();
+    if member.kind() == "method_definition" {
+      methods.push(member);
+    } else if member.kind() == "ERROR" {
+      for j in 0..member.named_child_count() {
+        let inner = member.named_child(j).unwrap();
+        if inner.kind() == "method_definition" {
+          methods.push(inner);
+        }
+      }
+    }
+    for method in methods {
+      if let Some(name) = field_name(method, source, "name") {
+        push_fn(
+          out,
+          file_path,
+          &format!("{object_name}.{name}"),
+          parent_mod_id,
+          line_number(method.start_position().row),
+        );
+      }
+    }
+  }
+}
+
 fn walk_variable_declarations(
   node: TsNode,
   source: &str,
@@ -349,6 +423,12 @@ fn walk_variable_declarations(
   parent_mod_id: &str,
   out: &mut SymbolExtract,
 ) {
+  // Only an exported/module-level object is a controller-style container whose
+  // methods another module imports by name. A local object literal is not.
+  let module_scope = node
+    .parent()
+    .map(|parent| matches!(parent.kind(), "program" | "export_statement"))
+    .unwrap_or(false);
   for i in 0..node.named_child_count() {
     let child = node.named_child(i).unwrap();
     if child.kind() != "variable_declarator" {
@@ -373,6 +453,12 @@ fn walk_variable_declarations(
           line_number(child.start_position().row),
         );
       } else if value.kind() == "object" {
+        // `export const systemSettingsController = { async getSystemSettings() {} }`
+        // is imported by an Express route as `systemSettingsController.method`;
+        // the qualified `fn` id is what the route extractor looks up.
+        if module_scope {
+          push_object_methods(&name, value, source, file_path, parent_mod_id, out);
+        }
         // `const accessRequestCreate = { resolve() {} }` exported by shorthand
         // from `module.exports = { accessRequestCreate }`.
         if let Some(resolve) = resolve_property(value, source) {

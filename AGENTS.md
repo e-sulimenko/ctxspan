@@ -8,7 +8,7 @@
 ## What this project is
 
 **ctxspan** is a Rust CLI + MCP server. It indexes the repository and builds a **knowledge graph** (code → API → DB → …) for AI agents.  
-Current: **v0.10.0 + product-review fixes (P-18…P-36, working tree)** — the impact vertical slice per [PRODUCT_BACKLOG.md](docs/PRODUCT_BACKLOG.md): `impact` (CLI + MCP), `explain`, `setup` multi-host + `doctor`, demo, severity/`--fail-on`, field-level Prisma/TypeORM, GitHub Action, visualize overlay, workspace/cross-repo, parallel index, distribution, extractor registry ([STATUS.md](docs/STATUS.md)). Before it, **v0.9.6** — `boundaries` pagination; **v0.9.5 closed** — usage reports v1–v6 for dmp-backend. **v0.8 closed** — large live stacks ([V0.8.md](docs/V0.8.md)). **v0.7 closed** — [V0.7.md](docs/V0.7.md), ready for production. Do not start embeddings / HTTP MCP / tsc / OQ-22 without an explicit request.
+Current: **v0.10.3 + product-review fixes P-18…P-36, P-37 GraphQL root operations, ADR-035/P-38 field-level `gql` and the route-extraction quality pass (working tree)** — the impact vertical slice per [PRODUCT_BACKLOG.md](docs/PRODUCT_BACKLOG.md): `impact` (CLI + MCP), `explain`, `setup` multi-host + `doctor`, demo, severity/`--fail-on`, field-level Prisma/TypeORM, GitHub Action, visualize overlay, workspace/cross-repo, parallel index, distribution, extractor registry ([STATUS.md](docs/STATUS.md)). Before it, **v0.9.6** — `boundaries` pagination; **v0.9.5 closed** — usage reports v1–v6 for dmp-backend. **v0.8 closed** — large live stacks ([V0.8.md](docs/V0.8.md)). **v0.7 closed** — [V0.7.md](docs/V0.7.md), ready for production. Do not start embeddings / HTTP MCP / tsc / OQ-22 without an explicit request.
 
 Brief overview: [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
 
@@ -134,7 +134,9 @@ MCP (when `ctxspan` is ready): `find` / `callers` / `callees` / `references` / `
 | **v0.9.5** | Usage report v6: `unlinked_kind` (`no_handler`/`no_resolver`/`no_data`) | ✅ closed 2026-12-04 |
 | **v0.9.6** | `boundaries` pagination: `offset` (CLI/MCP), pages of 50, `next_step` | ✅ 2026-12-04 |
 | **v0.10.0** | Impact vertical slice (P-01…P-11, P-13, P-14, P-16): `impact` CLI/MCP, `explain`, `setup` 7 hosts + `doctor`, demo, severity/`--fail-on` (exit 3), field-level, GitHub Action, visualize, workspace, parallel index, distribution, registry | ✅ 2026-12-05 |
-| **v0.10.1** | Product-review fixes P-18…P-36 on dmp-frontend/dmp-backend: mod-seeds and middleware in `impact`, Apollo codegen, route config (`route:UI`), Next.js gate, client coverage, GraphQL mixins + Mongoose fields, `LinkKind::Gql`, test policy, span, `shared/find --workspace`, `doctor`, `blind_spots` | ✅ working tree 2026-12-05 |
+| **v0.10.1** | Product-review fixes P-18…P-36 on dmp-frontend/dmp-backend plus P-37 (`gql` = root operation, nested resolvers via `RESOLVES`, 125 roots on dmp-backend): mod-seeds and middleware in `impact`, Apollo codegen, route config (`route:UI`), Next.js gate, client coverage, GraphQL mixins + Mongoose fields, `LinkKind::Gql`, test policy, span, `shared/find --workspace`, `doctor`, `blind_spots` | ✅ working tree 2026-12-05 |
+| **v0.10.2** | ADR-035/P-38: field-level `gql:Type.root.field` nodes (404 on dmp-backend, leaf projection 325 = oracle), generated CRUD → `collection:<Model>` (`READS`/`WRITES`, 64/113 leaves), root ids/edges unchanged, root-only coverage, span/`/api/kinds` guards | ✅ working tree 2026-12-06 |
+| **v0.10.3** | Route-extraction quality: NestJS decorator stacks with comments (pipeline-manager 14/14), Express routes emitted without a resolved handler (`no_handler`), `router.all`, import-based handler resolution, object shorthand methods → `fn`; dmp-backend routes 48 → 56; «Путь» lists all ids with counts | ✅ working tree 2026-12-06 |
 
 Details: [docs/PROJECT_OVERVIEW.md §8](docs/PROJECT_OVERVIEW.md#8-roadmap).
 

@@ -449,6 +449,12 @@ fn extract_controller_class(
       pending_decorators.push(member);
       continue;
     }
+    // A comment between decorators is trivia, not a member boundary:
+    // `@Post(...)` … `// @TODO` … `@ApiOkResponse(...)` still decorates the
+    // method below it (pipeline-manager lost three POST routes to this).
+    if member.kind() == "comment" {
+      continue;
+    }
     if member.kind() != "method_definition" {
       pending_decorators.clear();
       continue;
@@ -878,6 +884,49 @@ export class UsersController {
       "route:GET /users/:id",
       "fn:src/users.controller.ts#UsersController.findOne"
     ));
+  }
+
+  #[test]
+  fn decorator_stack_with_comments_still_emits_route() {
+    // A comment between decorators must not break the pending-decorator list:
+    // pipeline-manager has `@Post('/pipelines')` … `// @TODO` … `@ApiOkResponse()`
+    // before the handler, and those three routes used to disappear.
+    let seed = vec![
+      seed_fn(
+        "fn:src/api.controller.ts#ApiController.createPipeline",
+        "ApiController.createPipeline",
+        "src/api.controller.ts",
+      ),
+      seed_fn(
+        "fn:src/api.controller.ts#ApiController.getPipelineStatus",
+        "ApiController.getPipelineStatus",
+        "src/api.controller.ts",
+      ),
+    ];
+    let source = r#"
+@Controller('api/v1')
+export class ApiController {
+  @Post('/pipelines')
+  @ApiOperation({ summary: 'Create pipeline' })
+  @UseGuards(AuthByTokenGuard)
+  // @TODO(ikos): swagger is not wired yet
+  // @ApiBody({ type: PipelineInputDTO })
+  @ApiOkResponse({ type: PipelineCreateOutputDTO })
+  @ApiUnauthorizedResponse({ description: 'Unauthorized' })
+  public async createPipeline(@Body() data: unknown): Promise<PipelineCreateOutputDTO> {
+    return data;
+  }
+
+  @Get('/pipelines/:id/status')
+  @ApiOkResponse({ type: PipelineStatusOutputDTO })
+  public async getPipelineStatus(@Param('id') id: string): Promise<PipelineStatusOutputDTO> {
+    return id;
+  }
+}
+"#;
+    let result = extract_with_seed(&[("src/api.controller.ts", source)], &seed);
+    assert!(has_route(&result, "route:POST /api/v1/pipelines"));
+    assert!(has_route(&result, "route:GET /api/v1/pipelines/:id/status"));
   }
 
   #[test]

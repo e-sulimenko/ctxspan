@@ -726,6 +726,10 @@ impl GraphQuery {
         "table" => summary.table_without_reads_writes += 1,
         "ch_table" => summary.ch_table_without_reads_writes += 1,
         "collection" => summary.collection_without_reads_writes += 1,
+        // Nested operation fields are not operations; the root answers for the
+        // pair (ADR-035). A generated CRUD leaf without proof is `no_data` in
+        // `route_to_data`, not a new coverage hole.
+        "gql" if !crate::graph::is_root_gql_id(&node.id) => continue,
         // A client app has no server resolvers: its operations are not holes.
         "gql" if client_graph => summary.client_operations += 1,
         "gql" => summary.gql_without_resolves += 1,
@@ -1208,13 +1212,54 @@ pub fn route_to_data_with_memory(
     );
   }
 
+  // `CONTAINS` is an identity hop between a root operation and its fields
+  // (ADR-035), not a data edge: it is added for the default walk and whenever
+  // the caller asks for it explicitly.
+  let keep_contains = edge_kinds.as_ref().is_none_or(|kinds| {
+    kinds
+      .iter()
+      .any(|kind| kind.eq_ignore_ascii_case("CONTAINS"))
+  });
   let (edge_kind_labels, edge_kind_filter) = effective_route_to_data_edge_kinds(edge_kinds);
   let resolved = prefer_route_kind(resolve_symbol(store, name)?);
   let mut symbol = symbol_response(name, &resolved);
 
   let (origin, nodes, edges, subgraph_partial, omitted_by_limit) = match resolved {
     ResolveResult::Unique(id) => {
-      let subgraph = memory.route_to_data(&id, depth, Some(&edge_kind_filter), limit)?;
+      let mut subgraph = memory.route_to_data(&id, depth, Some(&edge_kind_filter), limit)?;
+      // A root operation is the client contract, but its nested fields are where
+      // the data path starts (ADR-035). Follow `CONTAINS` into the root's `gql`
+      // descendants so `Query.job` is not `no_data` while `Query.job.list`
+      // reads `collection:Job`.
+      if crate::graph::is_root_gql_id(&id) {
+        let (descendants, mut contains) = gql_root_descendants(store, &id)?;
+        for child in descendants {
+          let remaining = limit.saturating_sub(subgraph.nodes.len());
+          if remaining == 0 {
+            subgraph.partial = true;
+            subgraph.omitted += 1;
+            continue;
+          }
+          let extra = memory.route_to_data(&child, depth, Some(&edge_kind_filter), remaining)?;
+          subgraph = crate::memory::merge_subgraphs(subgraph, extra);
+        }
+        // A child skipped by the node budget must not leave a dangling
+        // `CONTAINS` edge behind: keep only the edges whose child is present.
+        let present: std::collections::HashSet<String> =
+          subgraph.nodes.iter().map(|node| node.id.clone()).collect();
+        contains.retain(|edge| present.contains(&edge.dst));
+        if keep_contains && !contains.is_empty() {
+          subgraph = crate::memory::merge_subgraphs(
+            subgraph,
+            crate::memory::NeighborsSubgraph {
+              nodes: Vec::new(),
+              edges: contains,
+              partial: false,
+              omitted: 0,
+            },
+          );
+        }
+      }
       (
         Some(id),
         subgraph.nodes.into_iter().map(node_ref).collect(),
@@ -1314,6 +1359,42 @@ pub(crate) fn unlinked_reason_kind(
   })
 }
 
+/// `gql` descendants of a root operation plus the parent → child `CONTAINS`
+/// edges that connect them (ADR-035). Depth is bounded: the id grammar allows at
+/// most two containers under a root.
+fn gql_root_descendants(
+  store: &GraphStore,
+  id: &str,
+) -> Result<(Vec<String>, Vec<crate::memory::SubgraphEdge>)> {
+  let mut children = Vec::new();
+  let mut edges = Vec::new();
+  let mut queue = std::collections::VecDeque::from([(id.to_owned(), 0usize)]);
+  while let Some((parent, depth)) = queue.pop_front() {
+    if depth >= 3 {
+      continue;
+    }
+    for (edge, child) in store.edges_out(&parent, "CONTAINS")? {
+      if child.kind != "gql" {
+        continue;
+      }
+      edges.push(crate::memory::SubgraphEdge {
+        src: edge.src.clone(),
+        dst: edge.dst.clone(),
+        kind: edge.kind.clone(),
+        confidence: edge.confidence,
+        source_extractor: edge.source_extractor.clone(),
+        source_path: edge.source_path.clone(),
+        source_line: edge.source_line,
+      });
+      if !children.contains(&child.id) {
+        children.push(child.id.clone());
+        queue.push_back((child.id, depth + 1));
+      }
+    }
+  }
+  Ok((children, edges))
+}
+
 fn route_unlinked(
   store: &GraphStore,
   id: &str,
@@ -1339,7 +1420,9 @@ fn route_unlinked(
   if node.kind == "route" && outgoing("HANDLES")? == 0 {
     return Ok(Some(("no_handler", UNLINKED_NO_HANDLER.to_owned())));
   }
-  if node.kind == "gql" && outgoing("RESOLVES")? == 0 {
+  // Only the root operation needs RESOLVES; a nested field may reach data
+  // directly (P-38) or be `no_data` (ADR-035).
+  if node.kind == "gql" && crate::graph::is_root_gql_id(id) && outgoing("RESOLVES")? == 0 {
     return Ok(Some(("no_resolver", UNLINKED_NO_RESOLVER.to_owned())));
   }
   if truncated || !matches!(node.kind.as_str(), "route" | "gql") {
@@ -2283,6 +2366,123 @@ mod tests {
   }
 
   #[test]
+  fn route_to_data_root_gql_follows_children_to_data() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    let gql = |id: &str| Node {
+      id: id.to_owned(),
+      kind: "gql".to_owned(),
+      name: Some(id.trim_start_matches("gql:").to_owned()),
+      path: Some("src/schema/queries/job.ts".to_owned()),
+      line: None,
+    };
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            gql("gql:Query.job"),
+            gql("gql:Query.job.list"),
+            Node {
+              id: "collection:Job".to_owned(),
+              kind: "collection".to_owned(),
+              name: Some("Job".to_owned()),
+              path: Some("src/models/Job.ts".to_owned()),
+              line: None,
+            },
+            Node {
+              id: "fn:src/schema/queries/job.ts#commonResolve".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("commonResolve".to_owned()),
+              path: Some("src/schema/queries/job.ts".to_owned()),
+              line: None,
+            },
+            Node {
+              id: "fn:src/services/JobService.ts#JobService.list".to_owned(),
+              kind: "fn".to_owned(),
+              name: Some("JobService.list".to_owned()),
+              path: Some("src/services/JobService.ts".to_owned()),
+              line: None,
+            },
+          ],
+          edges: vec![
+            Edge::new(
+              "gql:Query.job",
+              "fn:src/schema/queries/job.ts#commonResolve",
+              "RESOLVES",
+              0.9,
+            ),
+            Edge::new("gql:Query.job", "gql:Query.job.list", "CONTAINS", 0.9),
+            Edge::new("gql:Query.job.list", "collection:Job", "READS", 0.85),
+            Edge::new(
+              "gql:Query.job.list",
+              "fn:src/services/JobService.ts#JobService.list",
+              "RESOLVES",
+              0.85,
+            ),
+          ],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let result = query
+      .route_to_data("gql:Query.job", 3, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert_eq!(result.symbol.status, "ok");
+    assert!(result.unlinked.is_none(), "{:?}", result.unlinked);
+    let ids: Vec<&str> = result.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert!(ids.contains(&"gql:Query.job.list"), "{ids:?}");
+    assert!(ids.contains(&"collection:Job"), "{ids:?}");
+    let edges: Vec<(&str, &str)> = result
+      .edges
+      .iter()
+      .map(|edge| (edge.kind.as_str(), edge.dst.as_str()))
+      .collect();
+    assert!(
+      edges.contains(&("CONTAINS", "gql:Query.job.list")),
+      "{edges:?}"
+    );
+    assert!(edges.contains(&("READS", "collection:Job")), "{edges:?}");
+
+    // A child skipped by the node budget leaves no dangling CONTAINS edge.
+    let small = query.route_to_data("gql:Query.job", 3, None, 3).unwrap();
+    let ids: std::collections::HashSet<&str> =
+      small.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert!(small.nodes.len() <= 3, "{:?}", small.nodes);
+    assert!(
+      small
+        .edges
+        .iter()
+        .all(|edge| ids.contains(edge.src.as_str()) && ids.contains(edge.dst.as_str())),
+      "edge to a node outside the subgraph: {:?}",
+      small.edges
+    );
+
+    // An explicit edge-kind filter is not bypassed by the CONTAINS hop.
+    let reads = query
+      .route_to_data(
+        "gql:Query.job",
+        3,
+        Some(vec!["READS".to_owned()]),
+        DEFAULT_LIMIT,
+      )
+      .unwrap();
+    assert!(
+      reads.edges.iter().all(|edge| edge.kind == "READS"),
+      "{:?}",
+      reads.edges
+    );
+    assert!(
+      reads.edges.iter().any(|edge| edge.dst == "collection:Job"),
+      "no READS on the subset"
+    );
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
   fn route_to_data_handler_without_data_is_unlinked() {
     let path = temp_db_path();
     let _ = fs::remove_file(&path);
@@ -3150,5 +3350,69 @@ mod tests {
       .map(|hub| (hub.id.as_str(), hub.degree))
       .collect();
     assert_eq!(calls, vec![("fn:c", 2), ("fn:d", 1), ("fn:e", 1)]);
+  }
+
+  fn gql_node(id: &str, path: &str) -> Node {
+    Node {
+      id: id.to_owned(),
+      kind: "gql".to_owned(),
+      name: Some(id.trim_start_matches("gql:").to_owned()),
+      path: Some(path.to_owned()),
+      line: Some(5),
+    }
+  }
+
+  #[test]
+  fn coverage_counts_root_operations_only() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            gql_node("gql:Query.orphan", "src/schema/queries/orphan.js"),
+            gql_node("gql:Query.job.list", "src/schema/queries/job.js"),
+          ],
+          edges: vec![],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    let coverage = query.coverage(DEFAULT_LIMIT).unwrap();
+    assert_eq!(coverage.summary.gql_without_resolves, 1);
+    let holes: Vec<_> = coverage.holes.iter().map(|hole| hole.id.as_str()).collect();
+    assert_eq!(holes, vec!["gql:Query.orphan"]);
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn route_to_data_nested_gql_without_data_is_no_data() {
+    let path = temp_db_path();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![gql_node("gql:Query.job.list", "src/schema/queries/job.js")],
+          edges: vec![],
+        },
+        "test",
+      )
+      .unwrap();
+    let query = GraphQuery::open(&path).unwrap();
+
+    // No RESOLVES is normal for a nested field: the reason is `no_data`, not
+    // the root-only `no_resolver`.
+    let result = query
+      .route_to_data("gql:Query.job.list", 2, None, DEFAULT_LIMIT)
+      .unwrap();
+    assert_eq!(result.unlinked_kind.as_deref(), Some("no_data"));
+    assert!(!result.unlinked.unwrap().contains("no RESOLVES"));
+
+    let _ = fs::remove_file(path);
   }
 }

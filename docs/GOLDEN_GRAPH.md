@@ -53,6 +53,10 @@ golden/
   v0.6-mongo.json               # native db.collection + mongoose model/Schema, users + orders
   v0.6-apollo.json              # unique *Document (codegen) → gql:Query.users + UsersPage CALLS
   v0.10-impact.json             # snapshot of the `impact` response (not a `check` golden)
+  v0.10.1-graphql-roots.json    # graphql-js namespace root + `extensions` RESOLVES + computed subscription key (P-37)
+  v0.10.1-gql-alias.json        # client alias `result: project` → `gql:Query.project` (P-37)
+  v0.10.2-graphql-nested.json   # nested operation fields under a root: picks, extensions, spreads, containers (ADR-035)
+  v0.10.2-gql-crud.json         # generated CRUD leaf → collection READS/WRITES + declared-method RESOLVES (P-38)
   v0.11-http-call.json          # http_call for unresolved literals (P-09)
   v0.11-workspace-links.json    # normalized workspace artifact (repo names, no timestamps)
 ```
@@ -63,6 +67,10 @@ The `check` command compares SQLite after indexing with the JSON reference.
 **Automated tests:** E2E in `crates/ctxspan/tests/` (`golden*.rs`, `regression.rs`) — `init` → `index fixture` → `check golden`. Isolation via `tests/common/mod.rs` (temp `.ctxspan`, not the workspace). With a new scenario — JSON here **and** a test. See [DEV.md § Testing](DEV.md#testing).
 
 `v0.10-impact.json` — a **snapshot of the `impact` response**, not a `check` reference: `ctxspan check` does not read it.
+`v0.10.1-graphql-roots.json` — `fixtures/v0.10.1-graphql-roots`: mixin/barrel namespace roots (`gql:Query.account`, `gql:Query.dict`), `extensions` attached with `RESOLVES` 0.90, a computed `[SUBSCRIPTIONS.JOB]` → `gql:Subscription.job` with the `subscribe` filter at 0.70, and a guarded factory (`broken.js`) that must emit nothing. Test: `crates/ctxspan/tests/v0101_graphql.rs` (also asserts the **2-segment** gql subset is exactly the roots; the fixture's mixins add nested children under them since v0.10.2, and the golden stays a subset because extra nodes are allowed).
+`v0.10.1-gql-alias.json` — `fixtures/v0.10.1-gql-alias`: the client alias `result: project` collapses to `gql:Query.project` (no `gql:Query.result`), with the component `CALLS` edge.
+`v0.10.2-graphql-nested.json` — `fixtures/v0.10.2-graphql-nested` (ADR-035): the default picks, an explicit `pickedQueries` intersected with the names the mixin creates, an unknown pick set (extensions only), an `extensions` member, a `...require('./r/extra')` spread and a local `...obj` spread (the leaf is `DEFINES`-ed by the target module; the barrel form — `...require('./r')` resolving through `r/index.js` — is covered by the unit test `nested_extension_spread_require`), the `mutationsMixin({namespace})` container, the `queryMixin({scope})` container, the `activityLog: queries.activityLog` alias form, a non-literal `namespace` (root only), and an unreadable `...require` (nothing). Test: `crates/ctxspan/tests/v0102_graphql_nested.rs` (also asserts the exact id set).
+`v0.10.2-gql-crud.json` — `fixtures/v0.10.2-gql-crud` (P-38): `JobService extends CrudService` with `super('Job')` → `READS collection:Job` 0.85 and `WRITES` for the mutation leaves, `RESOLVES` 0.85 only for the declared `list`; the factory type `Order` → `READS collection:Order` 0.85 by name equality; a second root namespace on the same model (`jobArchive`); an unprovable service → node only, no data edge. The golden also asserts `collection:Job`/`collection:Order` as nodes (the Mongo extractor owns them). Test: `crates/ctxspan/tests/v0102_graphql_nested.rs` (`route-to-data`, `impact`, `coverage`, `explain`).
 `v0.11-http-call.json` — a regular `check` reference for `fixtures/v0.11-http-call`: `http_call:` nodes and CALLS.
 `v0.11-workspace-links.json` — a normalized artifact: `repos[].root` replaced with names, `generated_at`/`config_hash`/`evidence` dropped. The test `crates/ctxspan/tests/workspace.rs::workspace_links_match_normalized_golden` builds it from two fixture repos.
 The test `crates/ctxspan/tests/impact.rs::impact_snapshot_matches_golden` compares the projection of the response

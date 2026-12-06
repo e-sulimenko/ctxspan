@@ -102,6 +102,7 @@ Built-in `useState` / `useEffect` are **not required** to be nodes in v0.3; cust
 | `route` | `METHOD path` | `route:POST /api/users` |
 | `http_call` | `METHOD path` | `http_call:POST /api/users` |
 | `gql` | `OperationType.name` | `gql:Query.users`, `gql:Mutation.createUser`, `gql:Subscription.userAdded` |
+| `gql` (nested, v0.10.2) | `OperationType.root[.container].field` | `gql:Query.job.list`, `gql:Mutation.audienceQuery.advertiser.create` |
 | `gql_op` | `OperationName` | `gql_op:DataLabProjects` — a named client document whose root field shares a node with other operations |
 | `gql_type` | `TypeName` | `gql_type:User` |
 
@@ -109,7 +110,9 @@ Built-in `useState` / `useEffect` are **not required** to be nodes in v0.3; cust
 
 REST: the method is uppercase. GraphQL (v0.3): `Query`, `Mutation`, `Subscription` + field name. OpenAPI-only — spike v0.5 #8 without a crate (ADR-027).  
 The schema type kind is **`gql_type`**, not `gql:Type.User`.  
-The client `gql:` id is a **contract** `Type.rootField`; the node name is the author's operation. If several documents use the same root field (a common Relay-like `result`), each operation gets an addressable `gql_op:<OperationName>` and an `ALIASES → gql:` edge. For a single document no alias is created.  
+**`gql` is a root operation first (v0.10.1, [ADR-034](KNOWLEDGE_BASE.md#adr-034-graphql-gql-nodes-are-root-operations-nested-resolvers-are-attached-not-promoted-p-37)); nested fields are implementation-level nodes (v0.10.2, [ADR-035](KNOWLEDGE_BASE.md#adr-035-field-level-gql-nodes-under-a-root--p-38-generated-crud--collection)).** A namespaced schema (`queryMixin`/`mutationsMixin`, a barrel) yields one `gql:<Type>.<root>` (2 segments, byte-identical to v0.10.1); the fields the mixin builds are children: `gql:<Type>.<root>.<field>` and, for a literal inner container (`namespace`/`scope`), `<Type>.<root>.<container>.<field>` (at most 4 segments, i.e. 3 dots, after `gql:`). The root keeps its aggregate `RESOLVES` (`commonResolve` plus every explicit `extensions` resolver); each child gets `CONTAINS` from its parent (0.90), `DEFINES` from its own declaring file (0.85) and its precise `RESOLVES`. A container (`Mutation.audienceQuery.advertiser`) is a `gql` node too, so `404 = 125 roots + 274 three-segment + 5 four-segment` on dmp-backend. Field names are never de-capitalized (`getDistinctByRegex`). If the namespace name — or an inner `namespace`/`scope` literal — cannot be proven, that level is not emitted (false negative over false positive).  
+Generated CRUD children (`get`/`list`/`getDistinctByRegex`, `create`/`replace`/…/`remove`) carry a direct `READS`/`WRITES` edge to the service's `collection:<Model>` when the type is provably bound to one (P-38); no collection node is invented. An inherited method gets no `RESOLVES` (only a class that *declares* it does). The generated-name convention is an assumption: the name comes from the shared mixin helper, the line is the mixin call (or the pick literal).  
+The client `gql:` id is a **contract** `Type.rootField`; the node name is the author's operation. If several documents use the same root field (a common Relay-like `result`), each operation gets an addressable `gql_op:<OperationName>` and an `ALIASES → gql:` edge. For a single document no alias is created. An alias (`result: project`) is not part of the identity: the id uses the field after the colon, so `result: project` is `gql:Query.project`, not `gql:Query.result`. The frontend extractor keeps emitting 2-segment ids only, so client↔backend matching is unchanged by nested nodes.  
 One `route:METHOD path` can have several HANDLES (Next + Fastify + Express on the same URL); the node's `path` is the first extractor's file (ADR-030).
 
 ### Express: inline handler (v0.9.2)
@@ -331,7 +334,7 @@ column:public.users.user_id <-[WRITES]- fn:server::save_user
 |------|-------------|--------|
 | `HANDLES` | route → fn | Express/NestJS, like Axum |
 | `RESOLVES` | gql operation → fn | `gql:Query.users --RESOLVES--> fn:…#UsersResolver.users` |
-| `ALIASES` | gql_op → gql | `gql_op:DataLabProjects --ALIASES--> gql:Query.result` |
+| `ALIASES` | gql_op → gql | `gql_op:DataLabProjects --ALIASES--> gql:Query.project` |
 | `RENDERS` | component → component | `<UserCard />` in the parent's JSX |
 | `USES_HOOK` | component → hook | `useAuth()` in a component |
 | `CALLS` | fn/component/hook → route or gql | `fetch` / orval / `gql` tagged / a hop from `useGetX` |

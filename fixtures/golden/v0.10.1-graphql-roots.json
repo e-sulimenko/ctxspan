@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "description": "P-37: graphql-js namespace roots (queryMixin/mutationsMixin), extensions attached by RESOLVES, computed subscription keys, barrels, guarded factory names",
+  "nodes": [
+    {"id": "collection:Account", "kind": "collection"},
+    {"id": "fn:src/schema/queries/account.js#commonResolve", "kind": "fn"},
+    {"id": "fn:src/schema/queries/account.js#count.resolve", "kind": "fn"},
+    {"id": "fn:src/schema/queries/account.js#getById.resolve", "kind": "fn"},
+    {"id": "fn:src/schema/subscriptions/job.ts#jobFilter", "kind": "fn"},
+    {"id": "fn:src/services/AccountService.js#AccountService.count", "kind": "fn"},
+    {"id": "gql:Mutation.audienceQuery", "kind": "gql"},
+    {"id": "gql:Query.account", "kind": "gql"},
+    {"id": "gql:Query.dataProviders", "kind": "gql"},
+    {"id": "gql:Query.dict", "kind": "gql"},
+    {"id": "gql:Query.order", "kind": "gql"},
+    {"id": "gql:Query.user", "kind": "gql"},
+    {"id": "gql:Query.vcs", "kind": "gql"},
+    {"id": "gql:Subscription.job", "kind": "gql"}
+  ],
+  "edges": [
+    {"src": "file:src/schema/mutations/audienceQuery.js", "dst": "gql:Mutation.audienceQuery", "kind": "DEFINES", "min_confidence": 0.85},
+    {"src": "file:src/schema/queries/account.js", "dst": "gql:Query.account", "kind": "DEFINES", "min_confidence": 0.85},
+    {"src": "file:src/schema/queries/dict/dict.js", "dst": "gql:Query.dict", "kind": "DEFINES", "min_confidence": 0.85},
+    {"src": "file:src/schema/queries/order.js", "dst": "gql:Query.order", "kind": "DEFINES", "min_confidence": 0.85},
+    {"src": "file:src/schema/queries/user.js", "dst": "gql:Query.dataProviders", "kind": "DEFINES", "min_confidence": 0.85},
+    {"src": "file:src/schema/queries/user.js", "dst": "gql:Query.user", "kind": "DEFINES", "min_confidence": 0.85},
+    {"src": "file:src/schema/queries/vcs.ts", "dst": "gql:Query.vcs", "kind": "DEFINES", "min_confidence": 0.85},
+    {"src": "file:src/schema/subscriptions/index.ts", "dst": "gql:Subscription.job", "kind": "DEFINES", "min_confidence": 0.85},
+    {"src": "gql:Mutation.audienceQuery", "dst": "fn:src/schema/mutations/audienceQuery.js#commonResolve", "kind": "RESOLVES", "min_confidence": 0.90},
+    {"src": "gql:Mutation.audienceQuery", "dst": "fn:src/schema/mutations/audienceQuery.js#archive.resolve", "kind": "RESOLVES", "min_confidence": 0.90},
+    {"src": "gql:Mutation.audienceQuery", "dst": "fn:src/schema/mutations/audienceQuery.js#copy.resolve", "kind": "RESOLVES", "min_confidence": 0.90},
+    {"src": "gql:Query.account", "dst": "fn:src/schema/queries/account.js#commonResolve", "kind": "RESOLVES", "min_confidence": 0.90},
+    {"src": "gql:Query.account", "dst": "fn:src/schema/queries/account.js#count.resolve", "kind": "RESOLVES", "min_confidence": 0.90},
+    {"src": "gql:Query.account", "dst": "fn:src/schema/queries/account.js#getById.resolve", "kind": "RESOLVES", "min_confidence": 0.90},
+    {"src": "gql:Query.vcs", "dst": "fn:src/schema/queries/vcs.ts#getRepositories.resolve", "kind": "RESOLVES", "min_confidence": 0.90},
+    {"src": "gql:Query.order", "dst": "fn:src/schema/queries/order.js#calcReport.resolve", "kind": "RESOLVES", "min_confidence": 0.90},
+    {"src": "gql:Subscription.job", "dst": "fn:src/schema/subscriptions/job.ts#jobFilter", "kind": "RESOLVES", "min_confidence": 0.70},
+    {"src": "fn:src/schema/queries/account.js#count.resolve", "dst": "fn:src/services/AccountService.js#AccountService.count", "kind": "CALLS", "min_confidence": 0.80},
+    {"src": "fn:src/services/AccountService.js#AccountService.count", "dst": "collection:Account", "kind": "READS", "min_confidence": 0.80}
+  ]
+}

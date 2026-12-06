@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "P-37: a client-side alias (`result: project`) is presentation-only; the gql id is the real root field",
+  "nodes": [
+    {"id": "component:src/Page.tsx#Page", "kind": "component"},
+    {"id": "gql:Query.project", "kind": "gql"}
+  ],
+  "edges": [
+    {"src": "file:schema.graphql", "dst": "gql:Query.project", "kind": "DEFINES", "min_confidence": 0.85},
+    {"src": "component:src/Page.tsx#Page", "dst": "gql:Query.project", "kind": "CALLS", "min_confidence": 0.65}
+  ]
+}

@@ -465,6 +465,7 @@
           <h2>Путь</h2>
           <p class="note">Начните с маршрута из списка — точный id не нужен.</p>
           <div id="route-suggest" class="list compact suggestions"></div>
+          <p id="route-count" class="note" hidden></p>
           <p id="route-empty" class="note" hidden>Маршрутов и операций в графе нет.</p>
           <form id="route-form" class="mini-form">
             <label>
@@ -3682,7 +3683,8 @@
     }
   }
 
-  async function loadDiscoveryKinds(kinds) {
+  async function loadDiscoveryKinds(kinds, limit) {
+    var capped = limit || 20;
     // One request per kind so a long `mod:` list cannot crowd out `pkg:`.
     // In an all-repos workspace `/api/kinds` only returns the first graph, so
     // ask every repo with the same limit and merge the copies by (root, id).
@@ -3694,7 +3696,7 @@
     var jobs = [];
     scopes.forEach(function (scope) {
       kinds.forEach(function (kind) {
-        jobs.push(getJson(withRoot("/api/kinds?kinds=" + encodeURIComponent(kind) + "&limit=20", scope))
+        jobs.push(getJson(withRoot("/api/kinds?kinds=" + encodeURIComponent(kind) + "&limit=" + capped, scope))
           .then(function (data) { return Array.isArray(data.nodes) ? data.nodes : []; })
           .catch(function () { return []; }));
       });
@@ -3754,24 +3756,116 @@
     if (!nodes.length) boundarySuggestLoaded = false;
   }
 
+  var routeSuggestAll = [];
+
+  // The list used to be one 20-id page sorted by id, so `gql:Mutation.*`
+  // crowded out every `Query` operation on dmp-backend (125 roots). Load the
+  // whole set, show a balanced sample and filter as the user types.
+  function routeSuggestGroup(node) {
+    if (node.kind === "route") return "route";
+    var id = node.id || "";
+    if (id.indexOf("gql:Query.") === 0) return "query";
+    if (id.indexOf("gql:Mutation.") === 0) return "mutation";
+    if (id.indexOf("gql:Subscription.") === 0) return "subscription";
+    return "other";
+  }
+
+  // `gql:Type.root` is the client-visible operation; `gql:Type.root.field`
+  // (ADR-035) is a nested implementation field. The untyped sample shows the
+  // roots first so 404 nested ids cannot bury every Query operation.
+  function isRootGqlNode(node) {
+    return (node.id || "").split(".").length === 2;
+  }
+
+  var ROUTE_GROUPS = [
+    ["route", "Маршруты"],
+    ["query", "Query"],
+    ["mutation", "Mutation"],
+    ["subscription", "Subscription"],
+    ["other", "Прочее"],
+  ];
+
+  // Roots first, then the nested fields of the same operation type. Nothing is
+  // hidden behind a page or a sample: the list shows every id the server knows.
+  function rootsFirst(list) {
+    var roots = list.filter(isRootGqlNode);
+    var nested = list.filter(function (node) { return !isRootGqlNode(node); });
+    return roots.concat(nested);
+  }
+
+  function routeRow(node, input) {
+    var row = suggestionRow(node, function (picked) {
+      if (input) input.value = picked.id;
+      runRoute(picked.root || null);
+    });
+    if (node.kind === "gql" && !isRootGqlNode(node)) row.classList.add("nested");
+    return row;
+  }
+
+  function routeGroupHeader(label, count) {
+    var head = document.createElement("p");
+    head.className = "note route-group";
+    head.textContent = label + " — " + count;
+    return head;
+  }
+
+  function renderRouteSuggestions() {
+    var box = document.getElementById("route-suggest");
+    var counter = document.getElementById("route-count");
+    var empty = document.getElementById("route-empty");
+    var input = document.getElementById("route-id");
+    if (!box) return;
+    var query = input && input.value ? input.value.trim().toLowerCase() : "";
+    var matches = query
+      ? routeSuggestAll.filter(function (node) {
+          return (node.id || "").toLowerCase().indexOf(query) >= 0
+            || (node.name || "").toLowerCase().indexOf(query) >= 0;
+        })
+      : null;
+    box.replaceChildren();
+    if (matches) {
+      matches.forEach(function (node) { box.append(routeRow(node, input)); });
+      if (counter) {
+        counter.textContent = matches.length
+          ? "найдено " + matches.length
+          : "Ничего не найдено.";
+        counter.hidden = false;
+      }
+    } else {
+      var grouped = {};
+      routeSuggestAll.forEach(function (node) {
+        var key = routeSuggestGroup(node);
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(node);
+      });
+      ROUTE_GROUPS.forEach(function (pair) {
+        var list = rootsFirst(grouped[pair[0]] || []);
+        if (!list.length) return;
+        box.append(routeGroupHeader(pair[1], list.length));
+        list.forEach(function (node) { box.append(routeRow(node, input)); });
+      });
+      if (counter) {
+        counter.textContent = "всего " + routeSuggestAll.length
+          + " — начните вводить id, чтобы отфильтровать";
+        counter.hidden = routeSuggestAll.length === 0;
+      }
+    }
+    box.hidden = routeSuggestAll.length === 0;
+    if (empty) empty.hidden = routeSuggestAll.length !== 0;
+  }
+
   async function loadRouteSuggestions() {
     if (routeSuggestLoaded) return;
     routeSuggestLoaded = true;
-    var box = document.getElementById("route-suggest");
-    var empty = document.getElementById("route-empty");
-    if (!box) return;
-    var nodes = await loadDiscoveryKinds(["route", "gql"]);
-    box.replaceChildren();
-    nodes.forEach(function (node) {
-      box.append(suggestionRow(node, function (picked) {
-        var input = document.getElementById("route-id");
-        if (input) input.value = picked.id;
-        runRoute(picked.root || null);
-      }));
-    });
-    box.hidden = nodes.length === 0;
-    if (empty) empty.hidden = nodes.length !== 0;
-    if (!nodes.length) routeSuggestLoaded = false;
+    var lists = await Promise.all([
+      loadDiscoveryKinds(["route"], 500),
+      loadDiscoveryKinds(["gql"], 2000),
+    ]);
+    routeSuggestAll = lists[0].concat(lists[1]);
+    var input = document.getElementById("route-id");
+    if (input) input.addEventListener("input", renderRouteSuggestions);
+    renderRouteSuggestions();
+    if (!routeSuggestAll.length) routeSuggestLoaded = false;
   }
 
   var modulesNote = document.getElementById("modules-note");

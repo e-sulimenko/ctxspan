@@ -90,7 +90,10 @@ const WHY: &[(&str, &str)] = &[
     "a binding declaration connects this exchange and queue",
   ),
   ("DOCUMENTS", "an env example file lists this variable"),
-  ("CONTAINS", "a schema declaration contains this column"),
+  (
+    "CONTAINS",
+    "a schema declaration contains this field or column",
+  ),
   (
     "ALIASES",
     "a named client operation points at the shared Type.field contract node",
@@ -108,6 +111,19 @@ pub(crate) fn why_for(kind: &str) -> String {
   match WHY.iter().find(|(name, _)| *name == kind) {
     Some((_, why)) => (*why).to_owned(),
     None => format!("static {kind} edge; see provenance for the extractor"),
+  }
+}
+
+/// `why` for one incident edge, with the P-38 shape (ADR-035) spelled out:
+/// a generated GraphQL leaf `READS`/`WRITES` a collection directly, so the
+/// generic SQL/ORM phrase would be misleading.
+fn why_for_incident(central_kind: &str, neighbor_kind: &str, kind: &str) -> String {
+  match (kind, central_kind, neighbor_kind) {
+    ("READS", "gql", "collection") => "the operation reads this collection".to_owned(),
+    ("WRITES", "gql", "collection") => "the operation writes this collection".to_owned(),
+    ("READS", "collection", "gql") => "a GraphQL operation reads this collection".to_owned(),
+    ("WRITES", "collection", "gql") => "a GraphQL operation writes this collection".to_owned(),
+    _ => why_for(kind),
   }
 }
 
@@ -206,7 +222,9 @@ const EXTRACTOR_DOCS: &[ExtractorDoc] = &[
       r#"stitched schemas"#,
       r#"Apollo arrow/anonymous"#,
       r#"`@Get`/`@Post` (that is nestjs-routes)"#,
-      r#"mixin-generated `get`/`list`/`create` (for example `fields.get.resolve = ...` after `queryMixin`)"#,
+      r#"a non-literal pick set, `namespace`/`scope`, more than one container level"#,
+      r#"an imported `...object` spread (only a local object literal is expanded)"#,
+      r#"an inherited CRUD method (no `RESOLVES`)"#,
       r#"dynamic field names"#,
       r#"a schema assembled from SDL strings in JS."#,
     ],
@@ -486,7 +504,7 @@ pub(crate) fn explain_with_store(
       "add a `why` phrase for new edge kind `{}`",
       incident.edge.kind
     );
-    let why = why_for(&incident.edge.kind);
+    let why = why_for_incident(&node.kind, &incident.neighbor.kind, &incident.edge.kind);
     let edge = ExplainEdge {
       edge: edge_ref(incident),
       why,
@@ -1162,5 +1180,59 @@ mod tests {
         "node kind {kind} is neither mapped nor explicitly unmapped"
       );
     }
+  }
+
+  #[test]
+  fn explain_gql_leaf_spells_out_the_collection_direction() {
+    let fixture = ExtractResult {
+      nodes: vec![
+        node(
+          "gql:Query.job",
+          "gql",
+          "Query.job",
+          "src/schema/queries/job.js",
+        ),
+        node(
+          "gql:Query.job.list",
+          "gql",
+          "Query.job.list",
+          "src/schema/queries/job.js",
+        ),
+        node("collection:Job", "collection", "Job", "src/models/Job.js"),
+      ],
+      edges: vec![
+        observed("gql:Query.job", "gql:Query.job.list", "CONTAINS", 0.9),
+        observed("gql:Query.job.list", "collection:Job", "READS", 0.85),
+      ],
+    };
+    let (path, store) = store_with(fixture, "graphql");
+    let resp = explain_with_store(&store, "gql:Query.job.list", 50).unwrap();
+
+    let reads = resp
+      .outgoing
+      .iter()
+      .find(|edge| edge.edge.edge_kind == "READS")
+      .expect("READS");
+    assert_eq!(reads.why, "the operation reads this collection");
+    let contains = resp
+      .incoming
+      .iter()
+      .find(|edge| edge.edge.edge_kind == "CONTAINS")
+      .expect("CONTAINS");
+    assert_eq!(
+      contains.why,
+      "a schema declaration contains this field or column"
+    );
+
+    // From the collection side the same edge is phrased for the reader.
+    let collection = explain_with_store(&store, "collection:Job", 50).unwrap();
+    let incoming = collection
+      .incoming
+      .iter()
+      .find(|edge| edge.edge.edge_kind == "READS")
+      .expect("collection READS");
+    assert_eq!(incoming.why, "a GraphQL operation reads this collection");
+
+    let _ = fs::remove_file(path);
   }
 }

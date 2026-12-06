@@ -19,6 +19,9 @@ const HTTP_METHODS: &[(&str, &str)] = &[
   ("put", "PUT"),
   ("delete", "DELETE"),
   ("patch", "PATCH"),
+  // `router.all('/x', handler)` — matches every method (dmp-backend uses it for
+  // the enclave permission probe).
+  ("all", "ALL"),
 ];
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -104,20 +107,19 @@ impl Extractor for ExpressRoutesExtractor {
     let mut route_records: Vec<(String, Option<RouterKey>, String)> = Vec::new();
     for facts in &all_facts {
       for route in &facts.routes {
+        // A route is a contract even when its handler cannot be resolved
+        // (a factory, an unknown controller method). Emit the node without
+        // `HANDLES` and let coverage report `no_handler` instead of hiding the
+        // endpoint from the graph.
         let fn_id = match &route.handler {
-          RouteHandler::Named(name) => {
-            let Some(fn_id) = resolver.resolve_handler(facts, name) else {
-              continue;
-            };
-            fn_id
-          }
-          RouteHandler::Inline { line } => inline_handler_id(
+          RouteHandler::Named(name) => resolver.resolve_handler(facts, name),
+          RouteHandler::Inline { line } => Some(inline_handler_id(
             &mut nodes,
             &facts.file_path,
             &route.method,
             &route.path,
             *line,
-          ),
+          )),
         };
         let paths = mounted_route_paths(
           &route.object,
@@ -132,7 +134,7 @@ impl Extractor for ExpressRoutesExtractor {
             &mut edges,
             &route.method,
             &path,
-            &fn_id,
+            fn_id.as_deref(),
             &facts.file_path,
             route.line,
           );
@@ -187,6 +189,21 @@ impl HandlerResolver {
         if let Some(id) = self.by_path_name.get(&(target.clone(), method.to_owned())) {
           return Some(id.clone());
         }
+      }
+      // `const {controller} = require('./x')` — the object itself is named.
+      if let Some((target, exported)) = facts.named_imports.get(object) {
+        if let Some(id) = self
+          .by_path_name
+          .get(&(target.clone(), format!("{exported}.{method}")))
+        {
+          return Some(id.clone());
+        }
+      }
+    } else if let Some((target, exported)) = facts.named_imports.get(handler) {
+      // `import {downloadLog} from './download-log'`: resolve through the import,
+      // not by a global name that another module may also define.
+      if let Some(id) = self.by_path_name.get(&(target.clone(), exported.clone())) {
+        return Some(id.clone());
       }
     }
     self.resolve(&facts.file_path, handler)
@@ -998,7 +1015,7 @@ fn push_route(
   edges: &mut Vec<Edge>,
   method: &str,
   path: &str,
-  fn_id: &str,
+  fn_id: Option<&str>,
   file_path: &str,
   line: u32,
 ) -> String {
@@ -1013,6 +1030,9 @@ fn push_route(
       line: Some(line),
     });
   }
+  let Some(fn_id) = fn_id else {
+    return route_id;
+  };
   if edges
     .iter()
     .any(|e| e.src == route_id && e.dst == fn_id && e.kind == "HANDLES")
@@ -1549,7 +1569,9 @@ export function routes(router) {
   }
 
   #[test]
-  fn skips_without_seed() {
+  fn unresolved_handler_keeps_the_route_without_handles() {
+    // The endpoint is a contract: an unresolved handler is a `no_handler`
+    // coverage hole, not a reason to hide the route from the graph.
     let result = extract_with_seed(
       &[(
         "src/a.ts",
@@ -1557,8 +1579,8 @@ export function routes(router) {
       )],
       &[],
     );
+    assert!(result.nodes.iter().any(|n| n.id == "route:GET /users"));
     assert!(result.edges.is_empty());
-    assert!(result.nodes.is_empty());
   }
 
   #[test]
@@ -1572,6 +1594,136 @@ export function routes(router) {
       &seed,
     );
     assert!(result.edges.is_empty());
+  }
+
+  #[test]
+  fn all_method_and_unresolved_factory_handler_keep_the_route() {
+    let result = extract_with_seed(
+      &[(
+        "src/routes.ts",
+        r#"
+import {Router} from 'express';
+const router = Router();
+const check = (perm: string) => (req: any, res: any) => {};
+router.all('/vm/check-request', check('ALL /vm/check-request'), handler);
+router.get('/archive/:id', wrapMiddleware(), makeHandler(TYPES.VCS));
+"#,
+      )],
+      &[],
+    );
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "route:ALL /vm/check-request"));
+    assert!(
+      result
+        .nodes
+        .iter()
+        .any(|n| n.id == "route:GET /archive/:id"),
+      "a route with a factory handler must stay visible"
+    );
+    assert!(
+      result.edges.is_empty(),
+      "unresolved handlers get no HANDLES"
+    );
+  }
+
+  #[test]
+  fn named_import_beats_an_ambiguous_global_name() {
+    // Two modules export `downloadLog`; the import says which one the route uses.
+    let seed = vec![
+      seed_fn(
+        "fn:src/routes/download-log.ts#downloadLog",
+        "downloadLog",
+        "src/routes/download-log.ts",
+      ),
+      seed_fn(
+        "fn:src/other/panellog.ts#downloadLog",
+        "downloadLog",
+        "src/other/panellog.ts",
+      ),
+    ];
+    let files = [
+      (
+        "src/routes/index.ts",
+        r#"
+import {Router} from 'express';
+import {downloadLog} from './download-log';
+const router = Router();
+router.get('/jobs/:id/log', downloadLog);
+"#,
+      ),
+      (
+        "src/routes/download-log.ts",
+        "export const downloadLog = async (req: any, res: any) => {};",
+      ),
+    ];
+    let result = extract_with_seed(&files, &seed);
+    assert!(handles(
+      &result,
+      "route:GET /jobs/:id/log",
+      "fn:src/routes/download-log.ts#downloadLog"
+    ));
+  }
+
+  #[test]
+  fn controller_object_method_resolves_through_the_import() {
+    let seed = vec![seed_fn(
+      "fn:src/routes/ads.controller.js#getConfig",
+      "getConfig",
+      "src/routes/ads.controller.js",
+    )];
+    let files = [
+      (
+        "src/routes/index.js",
+        r#"
+const express = require('express');
+const controller = require('./ads.controller');
+const router = express.Router();
+router.get('/getConfig', controller.getConfig);
+"#,
+      ),
+      (
+        "src/routes/ads.controller.js",
+        "module.exports = { async getConfig(req, res) {} };",
+      ),
+    ];
+    let result = extract_with_seed(&files, &seed);
+    assert!(handles(
+      &result,
+      "route:GET /getConfig",
+      "fn:src/routes/ads.controller.js#getConfig"
+    ));
+  }
+
+  #[test]
+  fn named_import_object_method_resolves() {
+    let seed = vec![seed_fn(
+      "fn:src/routes/settings/settings.controller.ts#systemSettingsController.getSystemSettings",
+      "systemSettingsController.getSystemSettings",
+      "src/routes/settings/settings.controller.ts",
+    )];
+    let files = [
+      (
+        "src/routes/settings/index.ts",
+        r#"
+import {Router} from 'express';
+import {systemSettingsController} from './settings.controller';
+const router = Router();
+router.get('/', systemSettingsController.getSystemSettings);
+"#,
+      ),
+      (
+        "src/routes/settings/settings.controller.ts",
+        "export const systemSettingsController = { async getSystemSettings(req: any) {} };",
+      ),
+    ];
+    let result = extract_with_seed(&files, &seed);
+    assert!(handles(
+      &result,
+      "route:GET /",
+      "fn:src/routes/settings/settings.controller.ts#systemSettingsController.getSystemSettings"
+    ));
   }
 
   #[test]

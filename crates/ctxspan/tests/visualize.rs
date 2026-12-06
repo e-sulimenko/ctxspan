@@ -967,6 +967,15 @@ fn visualize_cycles_limit_and_coverage_test_policy() {
   let (status, _) = http_get(&viz.url, "/api/kinds?limit=10");
   assert_eq!(status, 400);
 
+  // Discovery has its own ceiling (2000): a repository with 404 `gql` ids
+  // must fit, while the walk endpoints keep `MAX_IMPACT_LIMIT` (500).
+  let (status, _) = http_get(&viz.url, "/api/kinds?kinds=gql&limit=2000");
+  assert_eq!(status, 200);
+  let (status, _) = http_get(&viz.url, "/api/kinds?kinds=gql&limit=2001");
+  assert_eq!(status, 400);
+  let (status, _) = http_get(&viz.url, "/api/explain?id=pkg:pg&limit=2000");
+  assert_eq!(status, 400);
+
   drop(viz);
   cleanup_work_dir(&work);
 }
@@ -1037,6 +1046,25 @@ fn visualize_p1_page_markers() {
     html.contains("function prefillRoutePath") && html.contains("все дыры в тестах/фикстурах"),
     "the P1 defect fixes are missing"
   );
+  assert!(
+    html.contains("id=\"route-count\"")
+      && html.contains("function renderRouteSuggestions")
+      && html.contains("function routeSuggestGroup")
+      && html.contains("gql:Query.")
+      && html.contains("loadDiscoveryKinds([\"gql\"], 2000)")
+      && html.contains("var ROUTE_GROUPS = [")
+      && html.contains("[\"route\", \"Маршруты\"]")
+      && html.contains("[\"subscription\", \"Subscription\"]"),
+    "the gql discovery list is capped below the operation count again"
+  );
+  assert!(
+    html.contains("function isRootGqlNode")
+      && html.contains("function rootsFirst")
+      && html.contains("rootsFirst(grouped[pair[0]] || [])")
+      && html.contains("function routeGroupHeader")
+      && !html.contains("grouped[key] || []).slice(0, 6)"),
+    "the operation list must show every id, roots before nested fields"
+  );
   let (status, css) = http_get(&viz.url, "/visualize.css");
   assert_eq!(status, 200);
   assert!(
@@ -1044,6 +1072,11 @@ fn visualize_p1_page_markers() {
     "sidebar is not widened"
   );
   assert!(css.contains("right: 0"), "export menu is not right aligned");
+  assert!(
+    css.contains("#route-suggest { max-height: 42vh; }")
+      && css.contains("#route-suggest .row.nested"),
+    "the complete operation list is not scrollable / nested rows are not marked"
+  );
   assert!(
     css.contains("max-width: calc(100vw - 16px)"),
     "export menu width is unbounded"
@@ -1496,7 +1529,7 @@ fn visualize_p2_page_markers() {
     html.contains("var scopes = [null]")
       && html.contains("if (roots.length > 1) scopes = roots")
       && html.contains(
-        "withRoot(\"/api/kinds?kinds=\" + encodeURIComponent(kind) + \"&limit=20\", scope)"
+        "withRoot(\"/api/kinds?kinds=\" + encodeURIComponent(kind) + \"&limit=\" + capped, scope)"
       ),
     "all-repos discovery must query every workspace repo"
   );

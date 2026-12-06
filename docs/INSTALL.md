@@ -26,8 +26,9 @@ files plus `SHA256SUMS`:
 | `ctxspan-windows-x86_64.exe` | Windows 10/11 x64 (MSVC build) |
 
 Not published: Linux musl/Alpine, Windows arm64 (Scoop runs the x64 file under
-emulation), 32-bit anything. `scripts/build-binaries.sh` also builds a mingw
-Windows file for local testing; the release uses MSVC.
+emulation), 32-bit anything. `scripts/build-binaries-macos.sh` and
+`scripts/build-binaries-ubuntu.sh` also build a mingw Windows file for local testing;
+the release uses MSVC.
 
 Verify a download against the checksum file:
 

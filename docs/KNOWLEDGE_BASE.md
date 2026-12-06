@@ -463,6 +463,77 @@ Repo `graph-ai` — until finalization. **Before the release** — revise the na
 
 **Related:** [CONFIG.md](CONFIG.md), [GOLDEN_GRAPH.md](GOLDEN_GRAPH.md), ADR-030.
 
+### ADR-034: GraphQL `gql` nodes are root operations; nested resolvers are attached, not promoted (P-37)
+
+**Decision (2026-12-06, product owner):** a `gql` node is a **root operation field** of `Query` / `Mutation` / `Subscription` — id `gql:Query.order`, `gql:Mutation.account`, `gql:Subscription.job`. Nested fields of a namespaced schema are **not** `gql` nodes and do not get a second identity. Their resolvers are attached to the root with `RESOLVES` (namespace-level over-approximation): the root operation gets `RESOLVES → commonResolve` plus `RESOLVES →` every explicitly declared nested resolver (`extensions`). Generated CRUD names (`get`/`list`/`create`/…) are still skipped until a per-namespace service binding exists (P-38).
+
+**Why:** on `dmp-backend` the graph had 140 `gql` nodes but only 34 were real root fields. `queryMixin`/`mutationsMixin` return `{<typeName>: {fields}}`, so the true roots are `order`, `account`, `user`, `providerConfig`, `me`, …; the extractor published the nested `extensions` (`list`, `accept`, `updateGlobalOrgInfo`) as roots. Result: 106 phantom ids, 91 missing roots, 0 of 12 subscriptions, and cross-repo matching with the frontend at **30 of 107** client operations. The frontend codegen produces root fields (`gql:Query.order`), so only root identity can link UI → API → data. Promoting nested fields invents a contract the client does not use; a 3-segment id (`gql:Query.order.list`) or a new `gql_field` kind would preserve field-level discovery but adds a contract, an edge and traversal changes for a precision the client documents cannot currently supply (they do not store selection paths).
+
+**Rejected alternatives:**
+- **Keep flattening `extensions` to roots.** Cheap, but false ids and broken workspace links; silently wrong answers in `impact`/`route_to_data`.
+- **Nested nodes with qualified ids (`gql:Query.order.list`) or a `gql_field` kind.** Correct but premature: `find`/`impact`/coverage/visualizer must learn a second identity, and precision still needs client selection paths. Revisit only if a user asks “which resolver implements `order.list`”.
+- **Root-only without nested resolver links.** Correct client link, but `route_to_data(gql:Query.order)` would stop at `commonResolve` (auth/context) and return `no_data` — it would destroy the existing “API → data” mapping that the nested resolvers carry.
+
+**Consequences:**
+- `gql` ids change on namespaced schemas; `impact`, `route_to_data`, `coverage`, saved hashes and workspace links are recomputed. Allowed because v0.10.1 is unreleased (working tree), documented in the changelog; no compatibility layer.
+- `explain` on a namespace root can list several `RESOLVES` (all nested explicit resolvers). This is deliberate: it answers “which operations may this resolver serve” (advisory over-approximation), not “the single resolver”.
+- Discoverability of a nested business action (`updateGlobalOrgInfo`) is via its `fn` node and the root's reverse `RESOLVES`; nested names are not separate `gql` nodes.
+- Schema shapes the extractor cannot resolve statically emit **no** node (false negative over false positive); the blind spot is documented in [EXTRACTORS.md](EXTRACTORS.md).
+
+**Same item — mandatory correctness fixes (found while auditing dmp-backend):**
+- computed keys `[SUBSCRIPTIONS.ALL_NOTIFICATIONS]` → resolve enum/const values (12/12 subscriptions);
+- barrel `module.exports = require('./dict')` / `export {x} from` for schema modules (`dict`, `analytics`);
+- namespace from `type: new CustomGraphQLObjectType({name: 'vcs'})`;
+- `subscribe` (not only `resolve`) as the subscription resolver target;
+- client-side alias `result: project { … }` — `gql:` id must use the real root field, not the alias (frontend extractor).
+
+**Acceptance (dmp-frontend + dmp-backend, measured statically 2026-12-06):**
+- backend: 125 root operations = Query 61 / Mutation 52 / Subscription 12 (was 52/88/0 with 34 correct); phantom 0 (was 106); missing roots 0 (was 91);
+- workspace: matched client operations **≥ 104 / 107** (was 30), subscriptions 10/10; the remaining 3 are client artifacts (2 aliases → fixed by the alias fix, 1 `gql:Query.const` false positive to investigate);
+- no client-facing operation loses its data path: nested resolver data stays reachable from the root through `RESOLVES`, and `gql` coverage holes stay 0 for resolved roots;
+- `cargo test --workspace` green, goldens updated deliberately, page/endpoint sizes unchanged.
+
+**Product principles this sets:** the client-visible contract (root field, route, topic) is the node identity; implementation details are edges to it, never promoted to a fake contract. Cross-repo match rate becomes a dogfooding KPI, not an anecdote.
+
+**Revisit trigger:** a concrete request for field-level GraphQL precision, or client extraction starts storing selection paths — then decide `gql_field` + parent edge as its own ADR.
+
+**Related:** [NODE_IDS.md](NODE_IDS.md), [EXTRACTORS.md](EXTRACTORS.md), [PRODUCT_BACKLOG.md](PRODUCT_BACKLOG.md) P-37/P-38, ADR-009, ADR-032.
+
+### ADR-035: field-level `gql` nodes under a root + P-38 (generated CRUD → collection)
+
+**Decision (2026-12-06, product owner; supersedes the "no 3-segment ids" clause of ADR-034, keeps the root identity):** a nested operation field of a namespaced schema is a `gql` node again, but **below** its root: `gql:<Type>.<root>.<field>` (3 segments) and `gql:<Type>.<root>.<container>.<field>` (4). The 2-segment root ids and their edges stay **byte-identical** (`gql:Query.job`, 125 on dmp-backend). A container (a literal `mutationsMixin({namespace})` or `queryMixin({scope})` level) is a `gql` node too, so discovery can address it. Edges use existing kinds only: parent → child `CONTAINS` (0.90), declaring file → child `DEFINES` (0.85), child → explicit extension resolver `RESOLVES` (0.90 / 0.70). The root keeps its aggregate `RESOLVES` from ADR-034.
+
+**Which fields:** only what the mixin itself builds — `pickedQueries` ∩ `{get, list, getDistinctByRegex}` (absent → `get, list`), `pickedMutations` ∩ the six mutation names (absent → all six), explicit `extensions` in source order, and a `...require('./x')` / local `...obj` spread expanded from the target module's shape. One node per name; a name that is both generated and extended keeps the generated position but the extension resolver wins. A non-literal pick set / `namespace` / `scope` emits no generated children / no container (false negative). Return-type fields are never promoted.
+
+**P-38 — generated CRUD leaf → data:** a generated child gets a direct `READS` (query names) or `WRITES` (mutation names) edge to `collection:<Model>` **only when the type provably maps to a model**: `service: <Ident>` → a class with `super('<Lit>')` (0.85), `super(<Model>.modelName)` resolved to a model module literal (0.75), or `this._model = mongoose.model('<Lit>')` (0.85); a guarded factory type whose second argument is imported under the proved type's name (0.85) or resolves to a model module literal (0.80). Otherwise no edge: the leaf is `no_data`, which is the truth. No `collection:` node is invented (the Mongo extractor owns it); the GraphQL crate does not depend on it. A leaf also gets `RESOLVES` to the service method **only when the class declares it** (0.85) — inherited `CrudService.*` gets none (no ~90 fake edges).
+
+**Why:** ADR-034 fixed the client contract (root field) but left the backend with no way to say `Query.job.list` → `JobService.list` → `collection:Job`: the root reaches `commonResolve` (auth/context), so CRUD namespaces stayed `no_data` (14 of 125 roots on dmp-backend). The oracle (`resolvers.map.json`) and the schema assembly both know the nested fields; the missing piece was identity plus a service→model proof. Nested ids are an implementation-level identity under the root, not a second contract: the frontend keeps 2-segment ids, so matching is untouched.
+
+**Rejected alternatives:** a `gql_field` kind (new kind for no new information); flattening `extensions` to roots (ADR-034's phantom ids); synthesized inherited-method `fn` nodes (fake source locations, still `no_data`); `RESOLVES`-only to the service (reaches a fn, not data); name guessing for the model (false `collection:` is worse than `no_data`).
+
+**Core adjustments (surgical):**
+- `coverage` counts `gql_without_resolves` for 2-segment ids only; a nested field is not a new hole (a root without `RESOLVES` still is).
+- `route_to_data` / `impact` `no_resolver` is root-only; a nested leaf falls through to `no_data` / `external` / `test_fixture`. `explain` phrases a gql→collection edge as "the operation reads/writes this collection".
+- `route_to_data` on a 2-segment root follows its `gql` descendants through `CONTAINS` (identity hop, depth ≤ 3), merges their walks and keeps the `CONTAINS` edges — the client calls the root, so `Query.job` must not be `no_data` while `Query.job.list` reads `collection:Job`. The hop honours the node budget (a child skipped by the limit leaves no dangling edge; verified over all 125 roots) and an explicit `--edge-kind` filter (default walk only, or `CONTAINS` requested).
+- `workspace`: a 3+ segment `gql` is always a **server** candidate (collect sites from `RESOLVES` and `READS`/`WRITES`); only a 2-segment id without `RESOLVES` is a client site.
+- `span`: nested `gql` ranks below concrete nodes and is dropped from the candidate set when a root/collection/fn exists; an exact id anchor still works (404 ids must not flood a bare word).
+- `/api/kinds` gets a discovery-only ceiling (`MAX_DISCOVERY_LIMIT = 2000`, independent of the 500 impact limit); the page requests `gql` with 2000 and lists roots first. 404 ids on dmp-backend are returned; 2001 is still 400.
+
+**Acceptance (fresh `/tmp` copies, dmp-backend with the `resolvers.map.json` oracle; 2026-12-06):**
+- `gql` nodes **404** = 125 (2-seg) + 274 (3-seg) + 5 (4-seg); leaf projection **325** == oracle, **missing 0 / phantom 0**; containers **79**; 2-segment subset **125 = Query 61 / Mutation 52 / Subscription 12**, ids unchanged;
+- `coverage`: `gql_without_resolves 0`; `route-to-data gql:Query.job.list` → `ok` with `collection:Job` and `JobService.list`;
+- P-38 reach **64 / 113** generated leaves (gate ≥ 62): 10 explicit-service (`super`/`this._model`) + 54 factory name equality; rules 2 and 5 are implemented but unexercised on dmp; extension-only names stay on their own resolvers, overridden generated names get the data edge;
+- `--jobs 1` ≡ `--jobs 4` byte-identical (node/edge dump); dmp-frontend workspace match **114 / 115** fresh (≥ 104/107 reference), subscriptions **10/10**, `client_operations 114`, holes 0;
+- `cargo fmt --all --check` clean; `cargo test --workspace --no-fail-fast` **956 passed / 105 suites / 0 failed**.
+
+**Deviations from the design note:** `FileCtx.modules` was not added; the emitter takes `&ModuleIndex` explicitly. An `...identifier` spread is expanded only from a local object literal (an imported object contributes nothing — documented false negative). The `impact` root-only guard lives in `seed_unlinked` (`unlinked_reason_kind` has no `gql` branch). The `commit`/version bump is out of scope (working tree).
+
+**Product principles this sets:** discovery precision lives *under* the contract node, never instead of it; a data edge is only as good as its proof — no proof, no edge, and the honest reason is `no_data`.
+
+**Revisit trigger:** a need for return-type fields or selection paths (then a `gql_field`/path model is its own ADR); a service→model proof that needs ORM metadata beyond the four rules above.
+
+**Related:** [NODE_IDS.md](NODE_IDS.md), [EXTRACTORS.md](EXTRACTORS.md), [GOLDEN_GRAPH.md](GOLDEN_GRAPH.md), [PRODUCT_BACKLOG.md](PRODUCT_BACKLOG.md) P-38, ADR-034, ADR-033. Working notes from the design review (`ARCH.md` / `PO_DECISIONS.md`) are not part of the repository.
+
 ## Links
 
 - [Background and landscape](BACKGROUND.md) · [Competitors](LANDSCAPE.md)

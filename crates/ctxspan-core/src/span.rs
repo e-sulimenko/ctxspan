@@ -154,7 +154,12 @@ impl MultiGraph {
         if !concrete.is_empty() {
           matches = concrete;
         }
-        let rank = |node: &NodeRef| anchor_kind_rank(&node.kind);
+        // 404 nested `gql` fields would crowd out the concrete answer (D-6):
+        // keep them only when nothing better matched.
+        if matches.iter().any(|node| !is_nested_gql(node)) {
+          matches.retain(|node| !is_nested_gql(node));
+        }
+        let rank = |node: &NodeRef| anchor_kind_rank(node);
         matches.sort_by(|a, b| rank(a).cmp(&rank(b)).then_with(|| a.id.cmp(&b.id)));
         let total = matches.len();
         let walked: Vec<NodeRef> = matches.into_iter().take(MAX_ANCHOR_CANDIDATES).collect();
@@ -283,8 +288,15 @@ pub fn extract_anchors(text: &str) -> Vec<String> {
 /// Prefer the concrete graph node over its structural wrappers when a bare
 /// word is ambiguous: `collection:DatasetRequest` answers the question,
 /// `mod:src/models/schemes/DatasetRequest` only lists importers.
-fn anchor_kind_rank(kind: &str) -> u8 {
-  match kind {
+///
+/// A nested `gql` field (`gql:Query.job.list`, ADR-035) ranks below every
+/// concrete node and is dropped from the candidate set when a root/collection/
+/// fn exists — 404 operation fields must not drown a bare word (D-6).
+fn anchor_kind_rank(node: &NodeRef) -> u8 {
+  if is_nested_gql(node) {
+    return 5;
+  }
+  match node.kind.as_str() {
     "route" | "gql" | "gql_op" | "component" | "hook" => 0,
     "collection" | "table" | "ch_table" => 1,
     "column" | "ch_column" | "mongo_field" => 2,
@@ -293,6 +305,10 @@ fn anchor_kind_rank(kind: &str) -> u8 {
     "mod" | "file" | "pkg" => 6,
     _ => 5,
   }
+}
+
+fn is_nested_gql(node: &NodeRef) -> bool {
+  node.kind == "gql" && !crate::graph::is_root_gql_id(&node.id)
 }
 
 fn walk_resolved(
@@ -918,6 +934,86 @@ mod tests {
 
     let err = graphs.span("JWT_SECRET", 0, None).unwrap_err();
     assert!(err.to_string().contains("budget"));
+
+    let _ = fs::remove_file(path);
+  }
+
+  #[test]
+  fn nested_gql_fields_do_not_flood_a_concrete_anchor() {
+    let path = temp_db();
+    let _ = fs::remove_file(&path);
+    let mut store = GraphStore::open(&path).unwrap();
+    let node = |id: &str, kind: &str, path: &str| Node {
+      id: id.to_owned(),
+      kind: kind.to_owned(),
+      name: Some(id.rsplit([':', '#']).next().unwrap_or(id).to_owned()),
+      path: Some(path.to_owned()),
+
+      line: Some(5),
+    };
+    store
+      .replace_all(
+        &ExtractResult {
+          nodes: vec![
+            node(
+              "fn:src/services/CrudService.js#CrudService.getDistinctByRegex",
+              "fn",
+              "src/services/CrudService.js",
+            ),
+            node(
+              "gql:Query.a.getDistinctByRegex",
+              "gql",
+              "src/schema/queries/a.js",
+            ),
+            node(
+              "gql:Query.b.getDistinctByRegex",
+              "gql",
+              "src/schema/queries/b.js",
+            ),
+            node(
+              "gql:Query.c.getDistinctByRegex",
+              "gql",
+              "src/schema/queries/c.js",
+            ),
+          ],
+          edges: vec![],
+        },
+        "test",
+      )
+      .unwrap();
+    drop(store);
+
+    let mut graphs = MultiGraph::open_metas(vec![GraphMeta {
+      root: std::env::temp_dir(),
+      config: path.with_extension("yaml"),
+      graph_db: path.clone(),
+    }])
+    .unwrap();
+
+    let package = graphs
+      .span("что заденет getDistinctByRegex", DEFAULT_SPAN_BUDGET, None)
+      .unwrap()
+      .expect("anchor");
+    let ids: HashSet<_> = package.nodes.iter().map(|n| n.id.as_str()).collect();
+    assert!(
+      ids.contains("fn:src/services/CrudService.js#CrudService.getDistinctByRegex"),
+      "{ids:?}"
+    );
+    // The concrete fn outranks the 3 nested leaves: none of them floods the
+    // package (D-6).
+    assert!(
+      ids.iter().all(|id| !id.starts_with("gql:Query.")),
+      "{ids:?}"
+    );
+    assert!(
+      package
+        .limits
+        .iter()
+        .any(|note| note.contains("getDistinctByRegex")
+          && note.contains("fn:src/services/CrudService.js#CrudService.getDistinctByRegex")),
+      "{:?}",
+      package.limits
+    );
 
     let _ = fs::remove_file(path);
   }

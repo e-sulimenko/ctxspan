@@ -18,6 +18,13 @@ pub mod store;
 pub mod test_paths;
 pub mod workspace;
 
+/// Hash of every `ctxspan*/src/**/*.rs` file, from `build.rs`.
+///
+/// The indexer stores it in `graph.db`; when a new binary has a different
+/// value it rebuilds the whole graph, because unchanged files may still
+/// produce different nodes/edges after an extractor change.
+pub const EXTRACTOR_FINGERPRINT: &str = env!("CTXSPAN_EXTRACTOR_FP");
+
 pub use ctxspan_config::{ExtractOptions, ExtractorsConfig, OptionValue};
 pub use discover::{rust_files, sql_files, typescript_files};
 pub use explain::{ExplainEdge, ExplainResponse, ExtractorNote};

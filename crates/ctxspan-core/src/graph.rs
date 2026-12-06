@@ -13,6 +13,18 @@ pub fn line_number(row: usize) -> u32 {
   u32::try_from(row.saturating_add(1)).unwrap_or(u32::MAX)
 }
 
+/// `gql:Type.root` — the client-visible operation contract (ADR-034).
+///
+/// Nested operation fields (`gql:Type.root.field`, ADR-035) are implementation
+/// detail: coverage holes, `no_resolver` reasons and workspace roles are
+/// decided by the root only.
+pub fn is_root_gql_id(id: &str) -> bool {
+  let Some(qualifier) = id.strip_prefix("gql:") else {
+    return false;
+  };
+  qualifier.matches('.').count() == 1
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Edge {
   pub src: String,
@@ -48,5 +60,22 @@ impl Edge {
     self.source_path = Some(path.into());
     self.source_line = Some(line);
     self
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::is_root_gql_id;
+
+  #[test]
+  fn root_gql_ids_are_two_segment() {
+    assert!(is_root_gql_id("gql:Query.job"));
+    assert!(is_root_gql_id("gql:Mutation.audienceQuery"));
+    assert!(is_root_gql_id("gql:Subscription.job"));
+    assert!(!is_root_gql_id("gql:Query.job.list"));
+    assert!(!is_root_gql_id("gql:Mutation.a.b.c"));
+    assert!(!is_root_gql_id("gql:Query"));
+    assert!(!is_root_gql_id("route:GET /x"));
+    assert!(!is_root_gql_id("gql_op:Query.job"));
   }
 }

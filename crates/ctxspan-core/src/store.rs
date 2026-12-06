@@ -13,6 +13,7 @@ use crate::indexer::IndexTimings;
 pub const SCHEMA_VERSION: i32 = 4;
 const LAST_INDEX_AT_KEY: &str = "last_index_at";
 const LAST_INDEX_TIMINGS_KEY: &str = "last_index";
+const EXTRACTOR_FP_KEY: &str = "extractor_fingerprint";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EdgeDirection {
@@ -887,6 +888,16 @@ impl GraphStore {
       (None, Some(b)) => Some(b),
       (None, None) => None,
     })
+  }
+
+  /// Fingerprint of the extractor sources that produced this graph, if known.
+  pub fn extractor_fingerprint(&self) -> Result<Option<String>> {
+    self.meta(EXTRACTOR_FP_KEY)
+  }
+
+  /// Record the extractor fingerprint after a successful index.
+  pub fn set_extractor_fingerprint(&self, fingerprint: &str) -> Result<()> {
+    self.set_meta(EXTRACTOR_FP_KEY, fingerprint)
   }
 
   /// Record that an `index` run completed, even when it found zero changed files.

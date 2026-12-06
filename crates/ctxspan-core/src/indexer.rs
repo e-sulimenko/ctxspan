@@ -14,6 +14,7 @@ use crate::hash::hash_file;
 use crate::parallel::{self, PanicError};
 use crate::progress::ProgressState;
 use crate::store::GraphStore;
+use crate::EXTRACTOR_FINGERPRINT;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexPlan {
@@ -96,6 +97,8 @@ pub struct IndexReport {
   pub nodes: usize,
   pub edges: usize,
   pub mode: IndexMode,
+  /// Why the graph was rebuilt from scratch, when the caller did not ask for it.
+  pub rebuild_reason: Option<&'static str>,
   /// An extractor failed or panicked; the graph is usable but incomplete.
   pub partial: bool,
   pub failures: Vec<ExtractorFailure>,
@@ -469,7 +472,15 @@ pub fn run_with_progress(
   let stored_hashes = store.all_file_hashes()?;
   let load_ms = load_start.elapsed().as_millis() as u64;
 
-  let full_rebuild = options.force || !options.incremental || stored_hashes.is_empty();
+  // An extractor change can alter nodes/edges of unchanged files, so the file
+  // hashes alone are not enough to trust an existing graph.
+  let fingerprint_changed =
+    store.extractor_fingerprint()?.as_deref() != Some(EXTRACTOR_FINGERPRINT);
+  // A brand-new graph is rebuilt anyway; the note is only for an existing graph
+  // that an older binary produced.
+  let fingerprint_upgrade = fingerprint_changed && !stored_hashes.is_empty();
+  let full_rebuild =
+    options.force || !options.incremental || stored_hashes.is_empty() || fingerprint_changed;
 
   let mut timings = IndexTimings {
     discover_ms: options.discover_ms,
@@ -495,6 +506,7 @@ pub fn run_with_progress(
         .collect();
       hash_entries.sort_by(|a, b| a.0.cmp(&b.0));
       store.replace_file_hashes(&hash_entries)?;
+      store.set_extractor_fingerprint(EXTRACTOR_FINGERPRINT)?;
     }
     timings.total_ms = options.discover_ms + total_start.elapsed().as_millis() as u64;
     timings = finish_timings(&store, timings, &outputs)?;
@@ -506,6 +518,7 @@ pub fn run_with_progress(
       nodes: stage.merged.nodes.len(),
       edges: stage.merged.edges.len(),
       mode: IndexMode::Full,
+      rebuild_reason: fingerprint_upgrade.then_some("extractor code changed"),
       partial,
       failures: stage.failures,
       timings,
@@ -562,6 +575,7 @@ pub fn run_with_progress(
       nodes: store.node_count()?,
       edges: store.edge_count()?,
       mode: IndexMode::Noop,
+      rebuild_reason: None,
       partial: false,
       failures: Vec::new(),
       timings,
@@ -613,6 +627,7 @@ pub fn run_with_progress(
       store.upsert_file_hashes(&hash_entries)?;
     }
     store.delete_file_hashes(&removed_paths)?;
+    store.set_extractor_fingerprint(EXTRACTOR_FINGERPRINT)?;
   }
   timings.total_ms = options.discover_ms + total_start.elapsed().as_millis() as u64;
   timings = finish_timings(&store, timings, &outputs)?;
@@ -624,6 +639,7 @@ pub fn run_with_progress(
     nodes: store.node_count()?,
     edges: store.edge_count()?,
     mode: IndexMode::Incremental,
+    rebuild_reason: None,
     partial,
     failures: stage.failures,
     timings,
@@ -814,6 +830,61 @@ mod tests {
     assert_eq!(report.files_indexed, 1);
     assert_eq!(report.files_skipped, 0);
     assert!(!report.partial);
+
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn index_records_extractor_fingerprint() {
+    let root = temp_dir();
+    write(&root.join("src/a.txt"), "content a");
+    let plan = IndexPlan {
+      repo_root: root.clone(),
+      files: vec![PathBuf::from("src/a.txt")],
+    };
+    let db = root.join("graph.db");
+    let extractor: &dyn Extractor = &MockExtractor;
+
+    run(&plan, &[extractor], &db, IndexOptions::default()).unwrap();
+    let store = GraphStore::open(&db).unwrap();
+    assert_eq!(
+      store.extractor_fingerprint().unwrap().as_deref(),
+      Some(EXTRACTOR_FINGERPRINT)
+    );
+
+    let _ = fs::remove_dir_all(&root);
+  }
+
+  #[test]
+  fn changed_extractor_fingerprint_forces_full_rebuild() {
+    let root = temp_dir();
+    write(&root.join("src/a.txt"), "content a");
+    write(&root.join("src/b.txt"), "content b");
+    let plan = IndexPlan {
+      repo_root: root.clone(),
+      files: vec![PathBuf::from("src/a.txt"), PathBuf::from("src/b.txt")],
+    };
+    let db = root.join("graph.db");
+    let extractor: &dyn Extractor = &MockExtractor;
+
+    run(&plan, &[extractor], &db, IndexOptions::default()).unwrap();
+    // Simulate a graph written by an older binary with different extractors.
+    {
+      let store = GraphStore::open(&db).unwrap();
+      store.set_extractor_fingerprint("older-extractors").unwrap();
+    }
+
+    let report = run(&plan, &[extractor], &db, IndexOptions::default()).unwrap();
+    assert_eq!(report.mode, IndexMode::Full);
+    assert_eq!(report.files_indexed, 2);
+    assert_eq!(report.files_skipped, 0);
+    assert_eq!(report.rebuild_reason, Some("extractor code changed"));
+
+    let store = GraphStore::open(&db).unwrap();
+    assert_eq!(
+      store.extractor_fingerprint().unwrap().as_deref(),
+      Some(EXTRACTOR_FINGERPRINT)
+    );
 
     let _ = fs::remove_dir_all(&root);
   }

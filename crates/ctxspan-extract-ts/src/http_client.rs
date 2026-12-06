@@ -550,8 +550,26 @@ fn parse_gql_op_id(text: &str) -> Option<String> {
 fn parse_gql_op(text: &str) -> Option<(String, Option<String>)> {
   let (ty, after) = find_gql_operation(text)?;
   let body = selection_set_body(after)?;
-  let field = first_gql_ident(skip_gql_noise(body))?;
+  let field = first_gql_field(body)?;
   Some((format!("{ty}.{field}"), gql_operation_name(after)))
+}
+
+/// The selected root field, ignoring a client-side alias:
+/// `result: project { … }` → `project`, `...on X` → `None`.
+///
+/// The `gql:` id is the client↔server contract (the server schema and the
+/// codegen both use the real field), so the alias must not become part of it.
+fn first_gql_field(s: &str) -> Option<&str> {
+  let rest = skip_gql_noise(s);
+  if rest.starts_with("...") {
+    return None;
+  }
+  let first = first_gql_ident(rest)?;
+  let after = skip_gql_noise(&rest[first.len()..]);
+  let Some(after_colon) = after.strip_prefix(':') else {
+    return Some(first);
+  };
+  first_gql_ident(skip_gql_noise(after_colon))
 }
 
 /// The identifier between the operation keyword and its arguments/selection:
@@ -2166,6 +2184,186 @@ export function useLoginMutation(baseOptions) {
       parse_gql_op_id("# комментарий\nmutation Login {\n  login { id }\n}\n").as_deref(),
       Some("Mutation.login")
     );
+  }
+
+  #[test]
+  fn gql_alias_resolves_real_root_field() {
+    let result = extract_with_seed(
+      &[(
+        "src/gql/doc.ts",
+        "export const ProjectsDocument = gql`\n  query DataLabProjects {\n    result: project { id }\n  }\n`;\n",
+      )],
+      &[],
+    );
+    let ids: Vec<&str> = result.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert!(ids.contains(&"gql:Query.project"), "{ids:?}");
+    assert!(!ids.contains(&"gql:Query.result"), "{ids:?}");
+  }
+
+  #[test]
+  fn gql_alias_in_mutation_with_args() {
+    let result = extract_with_seed(
+      &[(
+        "src/gql/doc.ts",
+        "export const LoginDocument = gql`\n  mutation Login($email: String!) {\n    res: login(email: $email) { id }\n  }\n`;\n",
+      )],
+      &[],
+    );
+    let ids: Vec<&str> = result.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert!(ids.contains(&"gql:Mutation.login"), "{ids:?}");
+    assert!(!ids.contains(&"gql:Mutation.res"), "{ids:?}");
+  }
+
+  #[test]
+  fn gql_alias_in_graphql_file() {
+    let seed = vec![
+      seed_node(
+        "component:src/Page.tsx#Page",
+        "component",
+        "Page",
+        "src/Page.tsx",
+      ),
+      seed_node("fn:src/Page.tsx#Page", "fn", "Page", "src/Page.tsx"),
+      seed_node(
+        "gql:Query.project",
+        "gql",
+        "Query.project",
+        "schema.graphql",
+      ),
+    ];
+    let result = extract_with_seed(
+      &[
+        (
+          "src/graphql/Projects.graphql",
+          "query X {\n  channel: project { id }\n}\n",
+        ),
+        (
+          "src/Page.tsx",
+          "import { useQuery } from '@apollo/client';\nimport PROJECTS from './graphql/Projects.graphql';\nexport function Page() {\n  useQuery(PROJECTS);\n  return null;\n}\n",
+        ),
+      ],
+      &seed,
+    );
+    assert!(
+      calls(&result, "component:src/Page.tsx#Page", "gql:Query.project"),
+      "edges={:?}",
+      result
+        .edges
+        .iter()
+        .map(|e| format!("{}-{}->{}", e.src, e.kind, e.dst))
+        .collect::<Vec<_>>()
+    );
+    assert!(!result
+      .edges
+      .iter()
+      .any(|edge| edge.dst == "gql:Query.channel"));
+  }
+
+  #[test]
+  fn gql_alias_document_links_component() {
+    let seed = vec![
+      seed_node(
+        "component:src/Page.tsx#Page",
+        "component",
+        "Page",
+        "src/Page.tsx",
+      ),
+      seed_node("fn:src/Page.tsx#Page", "fn", "Page", "src/Page.tsx"),
+      seed_node(
+        "gql:Query.project",
+        "gql",
+        "Query.project",
+        "schema.graphql",
+      ),
+    ];
+    let result = extract_with_seed(
+      &[(
+        "src/Page.tsx",
+        r#"
+import { gql, useQuery } from '@apollo/client';
+export const D = gql`query Q { result: project { id } }`;
+export function Page() {
+  useQuery(D);
+  return null;
+}
+"#,
+      )],
+      &seed,
+    );
+    assert!(
+      calls(&result, "component:src/Page.tsx#Page", "gql:Query.project"),
+      "edges={:?}",
+      result
+        .edges
+        .iter()
+        .map(|e| format!("{}-{}->{}", e.src, e.kind, e.dst))
+        .collect::<Vec<_>>()
+    );
+    assert!(!result
+      .edges
+      .iter()
+      .any(|edge| edge.dst == "gql:Query.result"));
+  }
+
+  #[test]
+  fn gql_alias_splits_documents_by_real_field() {
+    // Different aliases for the same real root field keep one contract node:
+    // the alias is presentation-only, so the two documents collapse together.
+    let shared = extract_with_seed(
+      &[(
+        "src/gql/generated.ts",
+        r#"
+export const ProjectsDocument = gql`
+  query Q1 {
+    rows: project { id }
+  }
+`;
+export const MoreProjectsDocument = gql`
+  query Q2 {
+    result: project { id }
+  }
+`;
+"#,
+      )],
+      &[],
+    );
+    let ids: Vec<&str> = shared.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert!(ids.contains(&"gql:Query.project"), "{ids:?}");
+    assert!(!ids.contains(&"gql:Query.rows"), "{ids:?}");
+    assert!(!ids.contains(&"gql:Query.result"), "{ids:?}");
+    assert!(ids.contains(&"gql_op:Q1"), "{ids:?}");
+    assert!(ids.contains(&"gql_op:Q2"), "{ids:?}");
+    assert!(shared.edges.iter().any(|edge| {
+      edge.kind == "ALIASES" && edge.src == "gql_op:Q1" && edge.dst == "gql:Query.project"
+    }));
+    assert!(shared.edges.iter().any(|edge| {
+      edge.kind == "ALIASES" && edge.src == "gql_op:Q2" && edge.dst == "gql:Query.project"
+    }));
+
+    // Two documents whose real fields differ stay two contracts, even when both
+    // use the same alias text.
+    let split = extract_with_seed(
+      &[(
+        "src/gql/generated.ts",
+        r#"
+export const ProjectsDocument = gql`
+  query Q1 {
+    result: project { id }
+  }
+`;
+export const AccountsDocument = gql`
+  query Q2 {
+    result: account { id }
+  }
+`;
+"#,
+      )],
+      &[],
+    );
+    let ids: Vec<&str> = split.nodes.iter().map(|node| node.id.as_str()).collect();
+    assert!(ids.contains(&"gql:Query.project"), "{ids:?}");
+    assert!(ids.contains(&"gql:Query.account"), "{ids:?}");
+    assert!(!ids.contains(&"gql:Query.result"), "{ids:?}");
   }
 
   #[test]

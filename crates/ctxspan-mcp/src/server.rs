@@ -607,7 +607,7 @@ impl CtxspanServer {
   }
 
   #[tool(
-    description = "Subgraph from an HTTP route or GraphQL operation: outgoing HANDLES/RESOLVES → handler → CALLS/READS/WRITES/PUBLISHES/CONSUMES, plus incoming CALLS (UI component/hook/fn → route or gql). Check `status` before reading empty arrays: `not_found`, `ambiguous`, and `unlinked` include `next_step`. `unlinked` is set when the route has no HANDLES, the operation has no RESOLVES, or the path has no static data edge; `unlinked_kind` says which (`no_handler`, `no_resolver`, `no_data`, `external` when the chain ends at another service/ClickHouse/blockchain/outbox, or `test_fixture` when the node is defined in a test file), and `partial` is then true. A `gql_op:<OperationName>` start follows ALIASES to the shared `gql:` contract node. `omitted_by_limit` counts neighbors dropped by the cap. Optional `root` filters which graph when several --config are loaded."
+    description = "Subgraph from an HTTP route or GraphQL operation: outgoing HANDLES/RESOLVES → handler → CALLS/READS/WRITES/PUBLISHES/CONSUMES, plus incoming CALLS (UI component/hook/fn → route or gql). Check `status` before reading empty arrays: `not_found`, `ambiguous`, and `unlinked` include `next_step`. `unlinked` is set when the route has no HANDLES, the *root* operation has no RESOLVES (a nested field such as `Query.job.list` may reach data directly through READS/WRITES, ADR-035 — only `gql:Type.root` needs RESOLVES), or the path has no static data edge; `unlinked_kind` says which (`no_handler`, `no_resolver`, `no_data`, `external` when the chain ends at another service/ClickHouse/blockchain/outbox, or `test_fixture` when the node is defined in a test file), and `partial` is then true. A `gql_op:<OperationName>` start follows ALIASES to the shared `gql:` contract node. `omitted_by_limit` counts neighbors dropped by the cap. Optional `root` filters which graph when several --config are loaded."
   )]
   fn route_to_data(
     &self,
@@ -644,7 +644,7 @@ impl CtxspanServer {
   }
 
   #[tool(
-    description = "Holes in the graph: route without HANDLES, table/ch_table/collection without incoming READS|WRITES, gql without RESOLVES. Prefer this over guessing from empty blast_radius/neighbors — empty impact is not the same as a failed tool. Optional `root` filters which graph when several --config are loaded."
+    description = "Holes in the graph: route without HANDLES, table/ch_table/collection without incoming READS|WRITES, **root** gql operation without RESOLVES (nested fields are not operations, ADR-035). Prefer this over guessing from empty blast_radius/neighbors — empty impact is not the same as a failed tool. Optional `root` filters which graph when several --config are loaded."
   )]
   fn coverage(
     &self,

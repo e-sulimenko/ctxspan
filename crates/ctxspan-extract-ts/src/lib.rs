@@ -481,6 +481,39 @@ mod tests {
   }
 
   #[test]
+  fn exported_object_shorthand_methods_become_functions() {
+    // Express controllers: `module.exports = { async getConfig(req, res) {} }`.
+    // Without these `fn` nodes the route extractor cannot attach HANDLES.
+    let result = extract_repo(&[(
+      "src/ads.controller.js",
+      "module.exports = {\n  async getConfig(req, res) {}\n  done(req, res) {}\n};\n",
+    )]);
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:src/ads.controller.js#getConfig"));
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id == "fn:src/ads.controller.js#done"));
+  }
+
+  #[test]
+  fn exported_const_object_methods_are_qualified() {
+    // `export const systemSettingsController = { async getSystemSettings() {} }`
+    // imported by a route as `systemSettingsController.getSystemSettings`.
+    let result = extract_repo(&[(
+      "src/system-settings.controller.ts",
+      "export const systemSettingsController = {\n  async getSystemSettings(req: any) {}\n};\n",
+    )]);
+    assert!(result
+      .nodes
+      .iter()
+      .any(|n| n.id
+        == "fn:src/system-settings.controller.ts#systemSettingsController.getSystemSettings"));
+  }
+
+  #[test]
   fn calls_method_on_local_new_instance() {
     let result = extract_repo(&[(
       "src/job.js",
